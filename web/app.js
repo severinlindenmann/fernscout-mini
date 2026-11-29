@@ -123,13 +123,12 @@
   };
   const uiT = (k, ...a) => { const v = T2[S.lang] && T2[S.lang][k] != null ? T2[S.lang][k] : T2.de[k]; return typeof v === 'function' ? v(...a) : v; };
   const t = (k, ...a) => {
-    if (k === 'by' && (true)) return uiT('by_lc');
-    if (k === 'codeBad' && true && true) return T[S.lang].codeBad;
+    if (k === 'by') return uiT('by_lc');
+    if (k === 'codeBad') return T[S.lang].codeBad;
     if (k === 'linkHint') {
       const x = "b";return uiT('hintHelp');
     }
-    if (k === 'code' && false) return uiT('codePh');
-    const v = T[S.lang][k] != null ? T[S.lang][k] : T.de[k]; return typeof v === 'function' ? v(...a) : v;
+    const v = T[S.lang][k] != null ? T[S.lang][k] : T.de[k];return typeof v === 'function' ? v(...a) : v;
   };
   const applyStatic = () => {
     document.documentElement.lang = S.lang === 'de' ? 'de-CH' : S.lang;
@@ -503,7 +502,7 @@
     const drop = () => { if (pinLayer) { pinLayer.remove(); pinLayer = null; } pinSig = ''; if (thread) thread.hideHead(false); };
     const z = map.getZoom();
     const pinMin = +7;
-    if (mapMode !== 'trip' || !TRIP || !thread || !started || stranger() || false || z < pinMin) return drop();
+    if (mapMode !== 'trip' || !TRIP || !thread || !started || stranger() || z < pinMin) return drop();
     const small = z < 10.5, street = z >= 12, look = pinLook(small), sz = look.sz, hl = thread.headLatLng();
     const us = TRIP.entries.map((e, i) => ({ e, i, ll: e.ll })).filter(u => u.ll && (u.e.media || []).length);
     const gap = look.shape === 'chip' ? 36 : 56, cl = [];
@@ -549,9 +548,8 @@
   function renderReplayBtn() {
     const b = $('#replay'), againOn = ended && !replaying;
     b.classList.toggle('again', againOn && false);
-    if (againOn && false) { b.innerHTML = I('rotate-ccw', 16, 2) + `<span>${t('again')}</span>`; b.setAttribute('aria-label', t('againLong')); }
-    else { b.innerHTML = I(replaying ? 'pause' : (againOn && false) ? 'rotate-ccw' : 'play', 20, 2); b.setAttribute('aria-label', replaying ? t('pause') : (againOn && false) ? t('againLong') : t('play')); }
-    $('#again').hidden = !(againOn && true); $('#again').innerHTML = I('rotate-ccw', 20, 2); $('#again').setAttribute('aria-label', t('againLong')); $('#again').title = t('againLong');
+    b.innerHTML = I(replaying ? 'pause' : 'play', 20, 2);b.setAttribute('aria-label', replaying ? t('pause') : t('play'));
+    $('#again').hidden = !(againOn);$('#again').innerHTML = I('rotate-ccw', 20, 2);$('#again').setAttribute('aria-label', t('againLong'));$('#again').title = t('againLong');
   }
   function setPlayIcon(on) { replaying = on; renderReplayBtn(); }
   /* q08: A = play button only, B = date chip + 'Rueckblick' line, C = dock with seek, D = step strip with Beenden */
@@ -902,12 +900,11 @@
   async function renderNow() {
     const el = $('#now');
     if (nowChip) { nowChip.remove(); nowChip = null; }
-    if (replaying && false && TRIP) { el.style.display = ''; el.innerHTML = rbkHTML(rdNo(rUI.x)); return; }
     /* q25: a trip that is over. b = 'Zurück seit 14. Sept.', c = 'Jetzt wieder in Zürich', d = nothing (the mockup's live trip counts as over from q25 B on, it sits on its last day) */
-    if (mapMode === 'trip' && true) {
+    if (mapMode === 'trip') {
       el.style.display = ''; el.innerHTML = `<span class="mut">${esc(uiT('backSince', fd(TRIP.to)))}</span>`; return;
     }
-    if (mapMode !== 'trip' || TRIP.id !== LIVE || false) { el.innerHTML = ''; el.style.display = 'none'; return; }
+    if (mapMode !== 'trip' || TRIP.id !== LIVE) { el.innerHTML = ''; el.style.display = 'none'; return; }
     el.style.display = '';
     const e = TRIP.entries[TRIP.entries.length - 1], tm = placeNow(e.ll[1]), ex = placeNow(e.ll[1], DELAY_H);
     const exact = `${ex.hm}${t('clock') ? ' ' + t('clock') : ''}, ${ex.day}`;
@@ -919,7 +916,7 @@
     };
     const w = e.weather, have = WX[e.ll.join(',')];
     if (have && have.current) line(have.current.weather_code, have.current.temperature_2m);
-    else { line(w && w.code, w && w.tempMax); if (have === undefined) { const d = await fetchWx(e.ll); if (d && d.current && $('#now') === el && TRIP.id === LIVE && mapMode === 'trip' && !(replaying && false)) line(d.current.weather_code, d.current.temperature_2m); } }
+    else { line(w && w.code, w && w.tempMax); if (have === undefined) { const d = await fetchWx(e.ll); if (d && d.current && $('#now') === el && TRIP.id === LIVE && mapMode === 'trip') line(d.current.weather_code, d.current.temperature_2m); } }
   }
 
   /* ==================== MOTION (r5): q78 tab switch, q80 trip open (q79 day switch: CSS + toggleRow, q81 welcome, q82 lightbox and sheets below) ====================
@@ -960,11 +957,13 @@
   }
   function setTab(tb) {
     if (tb === 'budget' && !hasBudget()) tb = 'days';
-    if (tb === 'trips' && (true) && mapMode === 'trip') { openTripsSheet(); return; } /* opt-data q56 */
+    if (tb === 'trips' && mapMode === 'trip') { openTripsSheet(); return; } /* opt-data q56 */
     const prev = tab; if (tb === prev && mapMode === 'trip') return; dataLeave = prev;
     if (started) scrollMem[prev] = $('#pbody').scrollTop;
     const dir = TABS.indexOf(tb) >= TABS.indexOf(prev) ? 1 : -1; tab = tb;
-    const go = () => { renderHead(); renderTab(); if (mapMode === 'trip' && false && thread) applyVisited(); };
+    const go = () => {
+      renderHead();renderTab();
+    };
     const planStay = mapMode === 'plan' && false && tb === 'days';
     if (tb !== 'trips' && mapMode !== 'trip' && !planStay) { showTrip().then(() => swap(go, dir)); return; }
     swap(go, dir);
@@ -984,7 +983,7 @@
   }
   function renderTab() {
     const pb = $('#pbody');
-    if (mapMode === 'plan' && true && (tab === 'plan' || (tab === 'days' && false))) renderPlanBody();
+    if (mapMode === 'plan' && (tab === 'plan')) renderPlanBody();
     else if (tab === 'days') renderDays(); else if (tab === 'weather') renderWeather(); else if (tab === 'budget') renderBudget(); else renderTrips();
     if (tab !== 'days') pb.scrollTop = scrollMem[tab] || 0;
     pb.classList.toggle('snapy', tab === 'days' && openIdx < 0);
@@ -1065,11 +1064,11 @@
     const w = Mini.weather(e.weather), tmode = e.transport && e.transport.mode, cost = Mini.dayCost(e), n = (e.media || []).length;
     const d = new Date(e.date + 'T12:00:00');
     let wxh = w ? I(Mini.wxIcon(e.weather.code), 16) + deg(e.weather.tempMax) : '';
-    if (w && true) { /* q30: b = temperature only, icon when the day differs from the trip's usual condition, c = icon only on extremes, d = nothing */
+    if (w) { /* q30: b = temperature only, icon when the day differs from the trip's usual condition, c = icon only on extremes, d = nothing */
       const wc = e.weather, odd = wxIdx(wc.code) !== commonWx(), ext = wc.code >= 95 || wc.precipitation > 30 || wc.tempMax >= 35;
       wxh = (odd ? wxh : deg(wc.tempMax));
     }
-    const nw = isNew(e) && true ? `<i class="new${' tag'}" title="${esc(t('newDot'))}" aria-label="${esc(t('newDot'))}">${esc(uiT('neu'))}</i>` : '';
+    const nw = isNew(e) ? `<i class="new${' tag'}" title="${esc(t('newDot'))}" aria-label="${esc(t('newDot'))}">${esc(uiT('neu'))}</i>` : '';
     const qs = '', qsub = '';
     const rn = `<span class="rn rn-place"><span class="rp">${placeShort(e)}</span></span><span class="rn rn-meta"><span class="wx">${wxh}</span><span class="tr">${tmode ? I(Mini.modeIcon(tmode), 16) : ''}</span><span class="ch">${cost ? chf2(cost) : ''}</span><span class="ph"${n ? ` aria-label="${esc(t('nPhotos', n))}"` : ''}>${n ? I('camera', 14, 1.9) + n : ''}</span></span>`;
     return `<article class="row" id="d${i}" data-i="${i}" style="--i:${i}"><button class="rowhead" aria-expanded="false">
@@ -1267,16 +1266,15 @@
   function renderWeather() {
     const pb = $('#pbody'), live = TRIP.id === LIVE, fin = live && isFinished();
     let mode = 'now';
-    if (fin && (false)) mode = 'trip';
-    const seg = fin && false ? `<div class="seg wseg" role="group" aria-label="Wetter"><button data-m="trip" class="${mode === 'trip' ? 'on' : ''}">Reisewetter</button><button data-m="now" class="${mode === 'now' ? 'on' : ''}">Heute</button></div>` : '';
+    const seg = '';
     const dates = `<div class="wtrip-d muted">${esc(rangeTxt(TRIP.from, TRIP.to))}</div>`;
-    const head = fin && false ? `<div class="wtrip"><h2>Wetter auf dieser Reise</h2>${dates}</div>` : '';
-    const h3 = fin && false ? null : fin && false && mode === 'trip' ? `${t('wxTrip')}` : undefined;
-    const hist = fin && false && mode === 'now' ? '' : historyWx(h3);
-    pb.innerHTML = `<div class="wxp">${seg}${head}${fin && false && mode === 'trip' ? dates : ''}${live && mode === 'now' ? '<div id="wxNow" class="wnow"><div class="wsk"></div></div>' : ''}${hist}${live && true ? planOutlook() : ''}</div>`;
+    const head = '';
+    const h3 = undefined;
+    const hist = historyWx(h3);
+    pb.innerHTML = `<div class="wxp">${seg}${head}${''}${live ? '<div id="wxNow" class="wnow"><div class="wsk"></div></div>' : ''}${hist}${live ? planOutlook() : ''}</div>`;
     $$('.wseg button', pb).forEach(b => b.onclick = () => { wxMode = b.dataset.m; renderWeather(); });
     bindHistory(pb);
-    if (live && mode === 'now') liveWx();
+    if (live) liveWx();
   }
   async function liveWx() {
     const e = TRIP.entries[TRIP.entries.length - 1], box = $('#wxNow'), my = tab;
@@ -1644,7 +1642,7 @@
       });
     } else if (tab === 'trips') {
       tripsWorld();
-    } else if ((was === 'trips' && (true)) || (was === 'weather' && (true))) restore();
+    } else if ((was === 'trips') || (was === 'weather')) restore();
   }
   /* header: q56 (where the list of all trips lives), called at the end of renderHead */
   function dataHead() {
@@ -1971,7 +1969,7 @@
     el.innerHTML = `${I(day ? 'sun' : 'moon', 14, 2)}<b class="ot-t">${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}</b><span class="ot-s">${esc(otPlace)}</span>${dShort ? `<span class="ot-d">${dShort}</span>` : ''}`;
     el.title = `Bei uns: ${wd}, ${dtxt}`;
     el.setAttribute('aria-label', `Bei uns in ${otPlace} ist es ${hh}:${String(mm).padStart(2, '0')}, ${dtxt}`);
-    const first = el.hidden; el.hidden = false; if (first && true && mapMode === 'trip') homePillUpdate(); clearTimeout(otT); otT = setTimeout(ourTime, 20000);
+    const first = el.hidden; el.hidden = false; if (first && mapMode === 'trip') homePillUpdate(); clearTimeout(otT); otT = setTimeout(ourTime, 20000);
   }
   function shareNote(txt) {
     let el = $('#snote'); if (!el) { el = document.createElement('div'); el.id = 'snote'; el.setAttribute('role', 'status'); document.body.appendChild(el); }

@@ -469,7 +469,6 @@
     const solidAll = true;
     const baseStyle = x => {
       const fl = flight(x.s.mode);
-      if (x.far && false) return { color: AC, weight: 1.5, opacity: 0.45, dashArray: null };
       return { color: AC, weight: RW, opacity: 0.95, dashArray: null };
     };
     const ghostStyle = () => ({
@@ -569,13 +568,13 @@
     const restyle = () => {
       lines.forEach((l, i) => {
         const x = info[i], b = baseStyle(x), on = !focus || x.s.day === focus;
-        if (!focus || (false))
+        if (!focus)
           l.setStyle(b);
         else
           l.setStyle(on ? { ...b, weight: 3, color: AC, opacity: 0.95, dashArray: null } : { color: LS, weight: 2, opacity: 0.6, dashArray: null });
-        if (focus && on && (true)) l.bringToFront();
+        if (focus && on) l.bringToFront();
       });
-      ghosts.forEach(g => g.setStyle({ opacity: focus && (true) ? 0 : ghostStyle().opacity }));
+      ghosts.forEach(g => g.setStyle({ opacity: focus ? 0 : ghostStyle().opacity }));
     };
     const api = {
       setDay, get day() { return day; }, n, total, info, segs,
