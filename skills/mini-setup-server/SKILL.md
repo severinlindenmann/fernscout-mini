@@ -61,7 +61,7 @@ defaults: `docs/api.md`, "Server settings".
    source; open question on FERN-12), stop and ask the owner. Do not rename code to get past it.
 6. **First content**: `mini login <app address>` (token from the password manager), then skill `mini-sync`.
 7. **Verify**: `setup.py verify --url <app address> --env <file or MINI_TOKEN set>`; every line `ok`.
-8. **Phone**: pair the iPhone app with the GPS token by QR code (FERN-14), send one point, check `api/now` as a reader.
+8. **Phone**: skill `pair-phone` pairs the iPhone app with the GPS token by QR code (FERN-14), send one point, check `api/now` as a reader.
 9. **Backup**: the content's truth is the laptop folder (back it up with the laptop); every `mini sync` brings GPS,
    weather and comments back into it. Reader sign-ins and sessions live only in the server's SQLite: losing them
    means readers sign in again. Ask the owner whether that is enough or whether to copy `$DATA_DIR/mini.sqlite`
