@@ -123,7 +123,7 @@
     .then(t => fixGeo(topojson.feature(t, t.objects.countries))));
 
   /* ==================== MAP (r5): tiles, country layer, visited modes ====================
-     Options read here: q02 (street map look), q10 (visited colours); the teaser/trip callers pass a visited mode. */
+     Options read here:; the teaser/trip callers pass a visited mode. */
   const ESRI = k => `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${k}/MapServer/tile/{z}/{y}/{x}`;
   const rgba = (h, a) => { const c = rgb(h); return `rgba(${c[0]},${c[1]},${c[2]},${a})`; };
   const isDark = () => document.documentElement.dataset.theme !== 'light';
@@ -140,7 +140,7 @@
     map.createPane('labels').style.zIndex = 260; map.getPane('labels').style.pointerEvents = 'none';
     const tp = map.getPane('tilePane'), lp = map.getPane('labels');
     tp.style.opacity = 0; tp.style.transition = 'opacity .5s ease'; lp.style.opacity = 0; lp.style.transition = 'opacity .5s ease';
-    /* q02: a = OSM through a CSS filter (as r4), d = same, calmer filter (CSS), b = no-labels base + separate latin label layer, c = no-labels base only */
+    /* no-labels base + separate latin label layer; no-labels base only */
     let baseL = null, labL = null;
     map.setBase = () => {
       [baseL, labL].forEach(l => l && l.remove());baseL = labL = null;
@@ -199,7 +199,7 @@
   };
 
   /* ==================== ROUTE / THREAD (r5) ====================
-     Options read here: q04 (line style), q05 (arrows), q06 (leg from home), q07 (GPS tracks with one day open), q18 (head marker).
+     Options read here: .
      Fixes: f23 (head icon from the data's leg mode). */
   const R = Math.PI / 180;
   /* great-circle points between two [lat,lng] */
@@ -222,7 +222,7 @@
     const src = pts.length > 2 ? pts : Array.from({ length: 25 }, (_, i) => [a[0] + dy * i / 24, a[1] + dx * i / 24]);
     return src.map((p, i) => { const o = Math.sin(Math.PI * i / (src.length - 1)) * k * len; return [p[0] - (dx / len) * o, p[1] + (dy / len) * o]; });
   };
-  /* Douglas-Peucker in metres (q07 D) */
+  /* Douglas-Peucker in metres */
   const dp = (pts, tol) => {
     const kx = Math.cos(pts[0][0] * R) * 111320, ky = 110540, P = pts.map(p => [p[1] * kx, p[0] * ky]);
     const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
@@ -233,7 +233,7 @@
     };
     rec(0, pts.length - 1); return pts.filter((_, i) => keep[i]);
   };
-  /* q07 D: split GPS tracks where two points are more than 400 m apart (no timestamps in the data, so no 10 min rule), then simplify to 12 m */
+  /* split GPS tracks where two points are more than 400 m apart (no timestamps in the data, so no 10 min rule), then simplify to 12 m */
   const splitTracks = segs => segs.flatMap(s => {
     if (s.pts.length < 4 || s.mode === 'flight' || s.mode === 'plane') return [s];
     const out = []; let cur = [s.pts[0]];
@@ -242,14 +242,14 @@
     return out.map(p => ({ ...s, pts: dp(p, 12) }));
   });
   /* a leg that runs back along an earlier one (same two places, reversed) is bent sideways so the two never overlap; the V where they meet opens up.
-     Used by q04 D (7 %) and q05 B (5 %): the 'arrowhead' of r4 is that V. */
+     Used by and the 'arrowhead' of r4 is that V. */
   const reverseBend = (segs, k) => segs.map((s, i) => {
     const a = s.pts[0], b = s.pts[s.pts.length - 1];
     const rev = segs.slice(0, i).some(o => M.dist(o.pts[o.pts.length - 1], a) < 60 && M.dist(o.pts[0], b) < 60 && M.dist(a, b) > 20);
     return rev ? { ...s, pts: bendLeg(s.pts, k) } : s;
   });
 
-  /* the thread: per-day progress mapping, destroyable, head = marker with a mode icon / dot / initials (q18) */
+  /* the thread: per-day progress mapping, destroyable, head = marker with a mode icon / dot / initials */
   M.thread = (map, trip, opts = {}) => {
     let segs = M.route(trip).filter(s => s.pts && s.pts.length > 1);
     const flight = m => m === 'flight' || m === 'plane';
@@ -301,9 +301,9 @@
       const load = u => fetch(u).then(r => r.ok ? r.text() : Promise.reject(r.status));
       load('figures/' + trip.id + '.svg').catch(() => load('figures/party-default.svg')).then(put, () => {});
     })();
-    /* q05 D: hollow start dot */
+    /* hollow start dot */
     const near0 = info.find(x => !x.far);
-    /* q05 C: small chevrons every 120 px along the travelled line, rebuilt (throttled) when the line or the zoom changes */
+    /* small chevrons every 120 px along the travelled line, rebuilt (throttled) when the line or the zoom changes */
     let chev = null, chevT = 0;
     const drawChev = () => {
       chevT = 0;return;
@@ -372,7 +372,7 @@
       };
       raf = requestAnimationFrame(step);
     }
-    /* q07: with a day open, B draws that day on top and the rest quiet, C hides the rest */
+    /* with a day open, B draws that day on top and the rest quiet, C hides the rest */
     let focus = null;
     const restyle = () => {
       lines.forEach((l, i) => {

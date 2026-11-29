@@ -1,4 +1,4 @@
-/* r5 option CSS: map, route, visited, zoom, pins, plan, motion (questions q01..q82, see OPTIONS.md).
+/* r5 option CSS: map, route, visited, zoom, pins, plan, motion (questions ..see OPTIONS.md).
    Option A of every question is the default and has no rule here. Variants hang on <html class="qNN-x">, set from ?opt=qNN:x. */
 
 /* ---- new map overlay elements (always styled, only shown by their option) ---- */
@@ -32,20 +32,20 @@ body:not([data-mode=plan]) #planPill{display:none}
 .hpw.r .hpill{left:auto;right:0}
 .chev{background:none;border:0;pointer-events:none}
 
-/* ---- q02 street map ---- */
+/* ---- street map ---- */
 html:root .leaflet-tile-pane{filter:none}
 
-/* ---- q03 map buttons ---- */
+/* ---- map buttons ---- */
 html:root #ctl{left:16px;gap:0;height:44px;border-radius:999px;overflow:hidden;background:color-mix(in srgb,var(--surface) 92%,transparent);box-shadow:0 0 0 1px var(--line)}
 html:root #ctl .round,html:root #ctl .btn{box-shadow:none;background:transparent;border-radius:0}
 html:root #replay{width:48px}
 html:root #fit{min-height:44px;padding:0 16px;font-weight:600;border-left:1px solid var(--line)}
 @media (min-width:900px){html:root #ctl{left:24px}}
 
-/* ---- q09 end of the replay ---- */
+/* ---- end of the replay ---- */
 html:root #again{box-shadow:none}
 
-/* ---- pins: shapes (q19), merge (q16/q17), dots (q17) ---- */
+/* ---- pins: shapes, merge (/), dots ---- */
 .pin.sq,.pin.sq img{border-radius:8px}
 .pin.chip{display:inline-flex;align-items:center;gap:6px;width:auto;height:28px;padding:0 10px;border-radius:999px;background:var(--surface);box-shadow:0 0 0 1px var(--line2);color:var(--ink);font-size:13px;font-weight:700}
 .pin.chip svg{color:var(--mute)}.pin.chip em{font-style:normal}.pin.chip.cur{box-shadow:0 0 0 1.5px var(--red)}
@@ -54,13 +54,13 @@ html:root .pin b{min-width:18px;height:18px;line-height:18px;font-size:13px;back
 .pin.merged{box-shadow:0 0 0 3px var(--red)}.pin.merged::after{display:none}
 .pdot{display:block;width:8px;height:8px;margin:2px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px var(--bg);cursor:pointer}.pdot.cur{background:var(--red)}
 
-/* ---- q18 head marker ---- */
+/* ---- head marker ---- */
 .head .disc{transition:opacity .2s ease}
 .head.dot .disc{inset:10px;background:var(--ink);box-shadow:0 0 0 2px var(--bg)}
 .head.dot .pulse{inset:5px;background:var(--redsoft);animation:none}
 .head.ini .disc{inset:5px;background:var(--red);color:var(--sv-on-accent);box-shadow:none;font:700 11px/1 var(--f);letter-spacing:0}
 
-/* ---- q62 / q63 plan ---- */
+/* ---- / plan ---- */
 html:root body[data-mode=plan] #tabs{display:none}
 .planv .cd2{display:flex;flex-direction:column;gap:2px;padding:16px 0 8px}.cd2 b{font-size:22px;letter-spacing:-.02em}.cd2 span{color:var(--mute);font-size:15px}
 .stops{list-style:none;padding:0;margin:8px 0}
@@ -72,32 +72,32 @@ html:root body[data-mode=plan] #tabs{display:none}
 .plancard{margin-top:16px;padding:16px 18px;border-radius:10px;background:var(--surface);box-shadow:0 0 0 1px var(--line)}
 .plancard b{font-size:17px}.plancard .cd{font-size:28px;font-weight:700;letter-spacing:-.03em;margin:4px 0 10px}.plancard svg{color:var(--red)}.plancard p{margin-top:10px;color:var(--mute);font-size:15px}
 
-/* ---- q78 tabs: one underline that slides (B, D) ---- */
+/* ---- tabs: one underline that slides (B, D) ---- */
 #tabInd{display:none;position:absolute;left:0;bottom:0;height:2px;background:var(--red);transition:transform var(--dur) var(--ease2),width var(--dur) var(--ease2);pointer-events:none}
 html:root #tabInd{display:block}
 html:root #tabs button::after{display:none}
 
-/* ---- q79 switching days ---- */
+/* ---- switching days ---- */
 html:root .rowbody .pad{transition:none;transform:none;opacity:1}
 html:root .row.open .pad{animation:padin .22s var(--ease2) both}
 html:root .row:not(.open) .pad{animation:padout .22s var(--ease2) both}
 @keyframes padin{from{opacity:0;transform:translateX(var(--sx,32px))}}
 @keyframes padout{to{opacity:0;transform:translateX(calc(var(--sx,32px) * -1))}}
 
-/* ---- q80 opening a trip ---- */
+/* ---- opening a trip ---- */
 #tcover{display:none;flex:none;width:32px;height:32px;border-radius:6px;object-fit:cover}
 html:root #tcover:not([hidden]){display:block}
 ::view-transition-group(trip-title),::view-transition-group(trip-thumb){animation-duration:300ms;animation-timing-function:var(--ease2)}
 ::view-transition-old(trip-thumb),::view-transition-new(trip-thumb){height:100%;object-fit:cover}
 
-/* ---- q81 welcome ---- */
+/* ---- welcome ---- */
 .ln{overflow:hidden}
 .ln .namebox form{display:block;margin-top:12px}
 .ln .namebox label{display:block;font-size:14px;color:var(--mute);margin:16px 0 6px}
 .ln .namebox .acts2{display:flex;gap:8px;margin-top:18px}.ln .namebox .err{color:var(--sv-warn);font-size:14px;margin-top:8px}
 .ln .namebox .by{margin-top:22px}
 
-/* ---- q82 lightbox and sheets ---- */
+/* ---- lightbox and sheets ---- */
 html:root #sheet{transition:translate .22s var(--ease2)}
 
 /* ---- screenshot links: no animation (motion shots keep it and are paused by shots.js) ---- */
