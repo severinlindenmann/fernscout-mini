@@ -139,26 +139,56 @@ async fn guard(State(p): State<Arc<Preview>>, mut req: Request, next: Next) -> R
     if path.starts_with("/api/preview") && req.method() != axum::http::Method::GET && req.headers().get("x-mini-preview").map(|v| v != "1").unwrap_or(true) {
         return e(StatusCode::FORBIDDEN, "send the header X-Mini-Preview: 1");
     }
-    let h = req.headers_mut();
-    if p.as_guest.load(Ordering::Relaxed) {
-        let signed = h.get(header::AUTHORIZATION).is_some() || h.get(header::COOKIE).and_then(|c| c.to_str().ok()).map(|c| c.contains("mini_session=")).unwrap_or(false);
-        if !signed {
-            if let Ok(v) = HeaderValue::from_str(&format!("Reader {}", p.reader_token)) {
-                h.insert(header::AUTHORIZATION, v);
-            }
+    // Any write from another web page (a form or fetch from a site open in the same browser): refused.
+    let m = req.method().clone();
+    if m != axum::http::Method::GET && m != axum::http::Method::HEAD {
+        let origin = req.headers().get(header::ORIGIN).and_then(|v| v.to_str().ok());
+        let site = req.headers().get("sec-fetch-site").and_then(|v| v.to_str().ok());
+        if origin.map(|o| o != format!("http://{host}")).unwrap_or(false) || matches!(site, Some("cross-site") | Some("same-site")) {
+            return e(StatusCode::FORBIDDEN, "the preview takes no requests from other pages");
         }
-    } else {
-        h.remove(header::AUTHORIZATION);
-        h.remove(header::COOKIE);
-        if let Some(q) = req.uri().query() {
-            if q.split('&').any(|kv| kv.starts_with("g=")) {
-                return e(StatusCode::FORBIDDEN, "viewing as a stranger: no sign-in");
-            }
+    }
+    // the view is set by "view as" alone: the page's own sign-in (cookie, header, ?g=) never counts
+    if req.uri().query().map(has_g).unwrap_or(false) {
+        return e(StatusCode::FORBIDDEN, "the preview signs in by itself; drop ?g=");
+    }
+    if path == "/api/auth/signout" {
+        // signing out would end the preview reader's own session
+        return Json(json!({"signedIn": false, "preview": true})).into_response();
+    }
+    let h = req.headers_mut();
+    h.remove(header::AUTHORIZATION);
+    h.remove(header::COOKIE);
+    if p.as_guest.load(Ordering::Relaxed) {
+        if let Ok(v) = HeaderValue::from_str(&format!("Reader {}", p.reader_token)) {
+            h.insert(header::AUTHORIZATION, v);
         }
     }
     let mut res = next.run(req).await;
     res.headers_mut().insert("x-mini-preview", HeaderValue::from_static("1"));
     res
+}
+
+/// Is there a `g` parameter in the query, however it is written (`g=`, `%67=`)?
+fn has_g(q: &str) -> bool {
+    q.split('&').any(|kv| {
+        let k = kv.split('=').next().unwrap_or("");
+        let mut out = vec![];
+        let b = k.as_bytes();
+        let mut i = 0;
+        while i < b.len() {
+            if b[i] == b'%' && i + 2 < b.len() {
+                if let Ok(x) = u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or("zz"), 16) {
+                    out.push(x);
+                    i += 3;
+                    continue;
+                }
+            }
+            out.push(if b[i] == b'+' { b' ' } else { b[i] });
+            i += 1;
+        }
+        out == b"g"
+    })
 }
 
 fn last_sync(content: &Path) -> Value {
@@ -234,10 +264,12 @@ async fn sync_start(State(p): State<Arc<Preview>>, Query(q): Query<HashMap<Strin
     tokio::task::spawn_blocking(move || {
         let mut o = Options::new(&p2.content);
         o.yes = yes;
-        let r = sync::run(&client, &o, &prog, &|_| false);
+        // a panic must not leave the job "running" for ever
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| sync::run(&client, &o, &prog, &|_| false)));
         let v = match r {
-            Ok(rep) => rep.to_json(lang_de),
-            Err(m) => json!({"ok": false, "error": m}),
+            Ok(Ok(rep)) => rep.to_json(lang_de),
+            Ok(Err(m)) => json!({"ok": false, "error": m}),
+            Err(_) => json!({"ok": false, "error": "the sync stopped with an internal error; see the terminal"}),
         };
         p2.import_inbox();
         let mut j = p2.job.lock().unwrap();
@@ -255,4 +287,17 @@ async fn sync_status(State(p): State<Arc<Preview>>, _h: HeaderMap) -> Response {
         json!({"phase": s.phase, "filesDone": s.files_done, "filesTotal": s.files_total, "bytesDone": s.bytes_done.load(Ordering::Relaxed), "bytesTotal": s.bytes_total})
     });
     Json(json!({"running": j.running, "progress": pr, "result": j.result})).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn finds_g_in_every_spelling() {
+        for q in ["g=x", "a=1&g=x", "%67=x", "%67", "g"] {
+            assert!(super::has_g(q), "{q}");
+        }
+        for q in ["gg=x", "a=g", "lang=de", "%6=x", ""] {
+            assert!(!super::has_g(q), "{q}");
+        }
+    }
 }

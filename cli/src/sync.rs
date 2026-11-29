@@ -29,11 +29,13 @@ pub struct Options {
     pub jobs: usize,
     /// pauses between tries of one request (network errors, 5xx, 429)
     pub retry: Vec<Duration>,
+    /// read every file again instead of trusting the size + mtime cache
+    pub rehash: bool,
 }
 
 impl Options {
     pub fn new(content: &Path) -> Options {
-        Options { content: content.to_path_buf(), dry_run: false, yes: false, jobs: 4, retry: [1, 2, 4, 8, 15, 30, 30, 30].iter().map(|s| Duration::from_secs(*s)).collect() }
+        Options { content: content.to_path_buf(), dry_run: false, yes: false, rehash: false, jobs: 4, retry: [1, 2, 4, 8, 15, 30, 30, 30].iter().map(|s| Duration::from_secs(*s)).collect() }
     }
 }
 
@@ -325,7 +327,7 @@ pub fn run(client: &Client, opts: &Options, progress: &Shared, confirm: &dyn Fn(
     }
 
     progress.lock().unwrap().phase = "scan".into();
-    let mut cache = HashCache::load(content);
+    let mut cache = if opts.rehash { HashCache::empty(content) } else { HashCache::load(content) };
     let scan = local::scan(content, &mut cache)?;
     cache.save();
     rep.private_trips = scan.private_trips.clone();
@@ -417,7 +419,12 @@ pub fn run(client: &Client, opts: &Options, progress: &Shared, confirm: &dyn Fn(
 
     // 6. deletions (ask first when there are many)
     progress.lock().unwrap().phase = "delete".into();
-    let allow = plan.delete.len() <= ASK_DELETE_OVER || opts.yes || confirm(&plan.delete);
+    // a top folder (trips/, figures/, config.json) with nothing in it here but files on the server looks like
+    // a wrong or half-mounted folder: always ask then, however few files it is
+    let root = |p: &str| p.split('/').next().unwrap_or("").to_string();
+    let local_roots: BTreeSet<String> = scan.files.keys().map(|p| root(p)).collect();
+    let risky = plan.delete.iter().any(|r| !local_roots.contains(&root(&r.path)));
+    let allow = plan.delete.is_empty() || opts.yes || ((plan.delete.len() <= ASK_DELETE_OVER && !risky) || confirm(&plan.delete));
     if allow {
         for r in &plan.delete {
             match retry(&opts.retry, &stop, || client.delete(&r.path)) {
@@ -438,8 +445,19 @@ pub fn run(client: &Client, opts: &Options, progress: &Shared, confirm: &dyn Fn(
 
     // 7. GPS and weather: both sides end with the server's merged copy
     progress.lock().unwrap().phase = "logs".into();
-    let write_local = |cache: &mut HashCache, rel: &str, b: &[u8]| -> Result<(), String> {
+    // Write the server's copy of a log, but only over the file this sync read (`expect`: its sha256, or None
+    // when there was no file): if the logger appended meanwhile, leave it for the next sync. The old file is
+    // kept in .mini/backup/ first, so lines the merge drops (no timestamp, cut off) are never lost.
+    let write_local = |cache: &mut HashCache, rel: &str, b: &[u8], expect: Option<&str>| -> Result<(), String> {
         let full = local::safe_target(content, rel)?;
+        let now = std::fs::read(&full).ok();
+        if now.as_deref().map(server::util::sha_hex).as_deref() != expect {
+            return Err("changed on this computer during the sync; the next sync takes it".into());
+        }
+        if let Some(old) = now {
+            let bak = local::mini_dir(content).join("backup").join(rel);
+            server::util::atomic_write(&bak, &old).map_err(|e| format!("cannot keep a backup of {rel}: {e}"))?;
+        }
         server::util::atomic_write(&full, b).map_err(|e| format!("cannot write {rel}: {e}"))?;
         cache.note(rel, &full, &server::util::sha_hex(b));
         Ok(())
@@ -447,7 +465,13 @@ pub fn run(client: &Client, opts: &Options, progress: &Shared, confirm: &dyn Fn(
     let mut logs_err: Option<NetError> = None;
     for it in &plan.logs {
         let full = content.join(&it.path);
-        let mine = std::fs::read(&full).map_err(|e| format!("cannot read {}: {e}", it.path))?;
+        let mine = match std::fs::read(&full) {
+            Ok(b) => b,
+            Err(e) => {
+                rep.failed.push((it.path.clone(), format!("cannot read: {e}")));
+                continue;
+            }
+        };
         let step = || -> Result<(bool, Vec<u8>), NetError> {
             if !it.new {
                 let theirs = retry(&opts.retry, &stop, || client.get(&it.path))?;
@@ -469,8 +493,10 @@ pub fn run(client: &Client, opts: &Options, progress: &Shared, confirm: &dyn Fn(
                     sent_count += 1;
                 }
                 if b != mine {
-                    write_local(&mut cache, &it.path, &b)?;
-                    rep.pulled.push(it.path.clone());
+                    match write_local(&mut cache, &it.path, &b, Some(&it.sha256)) {
+                        Ok(()) => rep.pulled.push(it.path.clone()),
+                        Err(m) => rep.failed.push((it.path.clone(), m)),
+                    }
                 }
             }
             Err(NetError::Refused(c, m)) => rep.failed.push((it.path.clone(), format!("{c} {m}"))),
@@ -483,10 +509,10 @@ pub fn run(client: &Client, opts: &Options, progress: &Shared, confirm: &dyn Fn(
     if logs_err.is_none() {
         for r in &plan.pull {
             match retry(&opts.retry, &stop, || client.get(&r.path)) {
-                Ok(b) => {
-                    write_local(&mut cache, &r.path, &b)?;
-                    rep.pulled.push(r.path.clone());
-                }
+                Ok(b) => match write_local(&mut cache, &r.path, &b, None) {
+                    Ok(()) => rep.pulled.push(r.path.clone()),
+                    Err(m) => rep.failed.push((r.path.clone(), m)),
+                },
                 Err(NetError::Refused(404, _)) => {}
                 Err(NetError::Refused(c, m)) => rep.failed.push((r.path.clone(), format!("pull: {c} {m}"))),
                 Err(e) => {

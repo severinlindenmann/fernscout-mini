@@ -99,6 +99,11 @@ impl HashCache {
         HashCache { file, map, dirty: false }
     }
 
+    /// `--rehash`: trust nothing, read every file (the old cache is replaced on save)
+    pub fn empty(content: &Path) -> HashCache {
+        HashCache { file: mini_dir(content).join("hashes.json"), map: BTreeMap::new(), dirty: true }
+    }
+
     pub fn sha(&mut self, rel: &str, full: &Path, m: &std::fs::Metadata) -> std::io::Result<String> {
         let (size, mt) = (m.len(), mtime_ns(m));
         if let Some((s, t, h)) = self.map.get(rel) {
@@ -141,8 +146,16 @@ impl HashCache {
 }
 
 fn walk(dir: &Path, rel: &str, cache: &mut HashCache, scan: &mut Scan) -> Result<(), String> {
-    let Ok(rd) = std::fs::read_dir(dir) else { return Ok(()) };
-    let mut entries: Vec<_> = rd.flatten().collect();
+    // A folder that cannot be read must stop the sync: taken as empty, its files would be deleted on the server.
+    let rd = match std::fs::read_dir(dir) {
+        Ok(rd) => rd,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(format!("cannot read the folder {rel}: {e}")),
+    };
+    let mut entries = vec![];
+    for e in rd {
+        entries.push(e.map_err(|er| format!("cannot read the folder {rel}: {er}"))?);
+    }
     entries.sort_by_key(|e| e.file_name());
     for e in entries {
         let name = e.file_name().to_string_lossy().to_string();
@@ -154,7 +167,13 @@ fn walk(dir: &Path, rel: &str, cache: &mut HashCache, scan: &mut Scan) -> Result
             scan.bad_names.push(rp);
             continue;
         }
-        let Ok(m) = e.metadata() else { continue }; // does not follow symlinks: links are left out
+        // symlinks: a linked file is sent as the file it points to; a linked folder stops the sync (it could
+        // loop or reach far outside the folder, and leaving it out would delete its files on the server)
+        let m = std::fs::metadata(e.path()).map_err(|er| format!("cannot read {rp}: {er}"))?;
+        let link = e.file_type().map(|t| t.is_symlink()).unwrap_or(false);
+        if link && m.is_dir() {
+            return Err(format!("{rp} is a link to a folder; copy the folder in instead"));
+        }
         if m.is_dir() {
             if rel == "trips" && trip_is_private(&e.path()) {
                 scan.private_trips.push(name);
@@ -176,7 +195,12 @@ pub fn scan(content: &Path, cache: &mut HashCache) -> Result<Scan, String> {
     }
     for f in TOP_FILES {
         let p = content.join(f);
-        if let Ok(m) = std::fs::metadata(&p) {
+        let m = match std::fs::metadata(&p) {
+            Ok(m) => Some(m),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(format!("cannot read {f}: {e}")),
+        };
+        if let Some(m) = m {
             if m.is_file() {
                 let sha = cache.sha(f, &p, &m).map_err(|e| format!("cannot read {f}: {e}"))?;
                 s.files.insert(f.to_string(), LocalFile { path: f.into(), size: m.len(), sha256: sha });

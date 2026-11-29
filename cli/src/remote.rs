@@ -73,6 +73,15 @@ fn error_text(r: ureq::Response) -> String {
     serde_json::from_str::<Value>(&s).ok().and_then(|v| v["error"].as_str().map(String::from)).unwrap_or(s)
 }
 
+/// With redirects off, ureq hands a 3xx back as a normal answer: refuse it with the place it points to.
+fn no_redirect(r: ureq::Response) -> Result<ureq::Response, NetError> {
+    if (300..400).contains(&r.status()) {
+        let to = r.header("location").unwrap_or("?").to_string();
+        return Err(NetError::Auth(format!("the server redirects to {to}; run mini login with the final address")));
+    }
+    Ok(r)
+}
+
 fn map_err(e: ureq::Error) -> NetError {
     match e {
         ureq::Error::Status(401, _) => NetError::Auth("the server does not accept this sync token (401); run `mini login` again".into()),
@@ -96,6 +105,8 @@ impl Client {
             .timeout_connect(Duration::from_secs(10))
             .timeout_read(Duration::from_secs(120))
             .timeout_write(Duration::from_secs(120))
+            // never follow a redirect: it could carry the token to another host or to plain http
+            .redirects(0)
             .user_agent(concat!("fernscout-mini/", env!("CARGO_PKG_VERSION")))
             .build();
         Client { base: base.to_string(), token: token.to_string(), agent }
@@ -110,7 +121,7 @@ impl Client {
     }
 
     pub fn manifest(&self) -> Result<BTreeMap<String, RemoteFile>, NetError> {
-        let r = self.agent.get(&self.url("api/sync/manifest")).set("Authorization", &self.auth()).call().map_err(map_err)?;
+        let r = self.agent.get(&self.url("api/sync/manifest")).set("Authorization", &self.auth()).call().map_err(map_err).and_then(no_redirect)?;
         let v: Value = r.into_json().map_err(|e| NetError::Retry(format!("bad manifest: {e}")))?;
         let files = v["files"].as_array().ok_or_else(|| NetError::Refused(200, "the manifest has no file list; is this a fernscout-mini server?".into()))?;
         Ok(files
@@ -134,12 +145,13 @@ impl Client {
             .set("Content-Length", &size.to_string())
             .set("Content-Type", "application/octet-stream")
             .send(f)
-            .map_err(map_err)?;
+            .map_err(map_err)
+            .and_then(no_redirect)?;
         r.into_json().map_err(|e| NetError::Retry(format!("bad answer: {e}")))
     }
 
     pub fn get(&self, rel: &str) -> Result<Vec<u8>, NetError> {
-        let r = self.agent.get(&self.url(&format!("api/sync/file/{}", encode_path(rel)))).set("Authorization", &self.auth()).call().map_err(map_err)?;
+        let r = self.agent.get(&self.url(&format!("api/sync/file/{}", encode_path(rel)))).set("Authorization", &self.auth()).call().map_err(map_err).and_then(no_redirect)?;
         let mut b = vec![];
         r.into_reader().take(1 << 30).read_to_end(&mut b).map_err(|e| NetError::Retry(format!("download broke off: {e}")))?;
         Ok(b)
@@ -147,13 +159,14 @@ impl Client {
 
     pub fn delete(&self, rel: &str) -> Result<(), NetError> {
         match self.agent.delete(&self.url(&format!("api/sync/file/{}", encode_path(rel)))).set("Authorization", &self.auth()).call() {
-            Ok(_) | Err(ureq::Error::Status(404, _)) => Ok(()), // already gone counts as done
+            Ok(r) => no_redirect(r).map(|_| ()),
+            Err(ureq::Error::Status(404, _)) => Ok(()), // already gone counts as done
             Err(e) => Err(map_err(e)),
         }
     }
 
     pub fn inbox(&self) -> Result<Value, NetError> {
-        let r = self.agent.get(&self.url("api/sync/inbox")).set("Authorization", &self.auth()).call().map_err(map_err)?;
+        let r = self.agent.get(&self.url("api/sync/inbox")).set("Authorization", &self.auth()).call().map_err(map_err).and_then(no_redirect)?;
         r.into_json().map_err(|e| NetError::Retry(format!("bad inbox: {e}")))
     }
 }

@@ -331,6 +331,17 @@ fn preview_serves_the_folder_with_the_site_server() {
     assert!(me.contains("\"signedIn\":false"), "{me}");
     http(port, "POST", "/api/preview/as", &h, "X-Mini-Preview: 1\r\n", r#"{"as":"guest"}"#);
 
+    // other pages cannot write, nor sign the preview reader out; ?g= in any spelling is refused
+    assert_eq!(http(port, "POST", "/api/auth/signout", &h, "Origin: https://evil.example\r\n", "").0, 403);
+    assert_eq!(http(port, "POST", "/api/react", &h, "Sec-Fetch-Site: cross-site\r\n", "{}").0, 403);
+    assert_eq!(http(port, "POST", "/api/auth/signout", &h, &format!("Origin: http://{h}\r\n"), "").0, 200);
+    let (_, me) = http(port, "GET", "/api/me", &h, "", "");
+    assert!(me.contains("\"signedIn\":true"), "the preview reader survives a sign-out: {me}");
+    assert_eq!(http(port, "GET", "/api/me?%67=s1.x", &h, "", "").0, 403);
+    // a stray Authorization header does not turn the guest view into a stranger's
+    let (_, body) = http(port, "GET", &format!("/api/trips/{TRIP}"), &h, "Authorization: Bearer junk\r\n", "");
+    assert!(body.contains("costTotalCHF"));
+
     // only under its own name (no DNS rebinding)
     assert_eq!(http(port, "GET", "/api/index.json", "evil.example:80", "", "").0, 403);
 
@@ -374,4 +385,54 @@ fn preview_without_login_still_previews() {
     assert!(b.contains("mini login"));
     // the preview's own files stay in .mini, which no sync ever sends
     assert!(dir.join(".mini/preview/mini.sqlite").is_file());
+}
+
+#[test]
+fn an_empty_top_folder_is_never_deleted_without_asking() {
+    let srv = start_server();
+    let dir = scratch("laptop");
+    copy_dir(&example(), &dir);
+    let c = Client::new(&srv.url, SYNC);
+    std::fs::create_dir_all(dir.join("figures")).unwrap();
+    std::fs::write(dir.join("figures/a.json"), "{}").unwrap();
+    run(&c, &dir);
+    // figures/ gone here (unmounted, renamed): only one file, but still asked
+    std::fs::remove_dir_all(dir.join("figures")).unwrap();
+    let asked = AtomicBool::new(false);
+    let r = sync::run(&c, &opts(&dir), &Shared::default(), &|_| { asked.store(true, Ordering::SeqCst); false }).unwrap();
+    assert!(asked.load(Ordering::SeqCst));
+    assert_eq!(r.delete_skipped, 1);
+    assert!(srv.data.join("content/figures/a.json").is_file());
+}
+
+#[test]
+fn an_unreadable_folder_stops_the_sync() {
+    use std::os::unix::fs::PermissionsExt;
+    let srv = start_server();
+    let dir = scratch("laptop");
+    copy_dir(&example(), &dir);
+    let c = Client::new(&srv.url, SYNC);
+    run(&c, &dir);
+    let media = dir.join(format!("trips/{TRIP}/media/tag-2-am-see"));
+    std::fs::set_permissions(&media, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let r = sync::run(&c, &opts(&dir), &Shared::default(), &|_| true);
+    std::fs::set_permissions(&media, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(r.unwrap_err().contains("cannot read the folder"));
+    assert!(srv.data.join(format!("content/trips/{TRIP}/media/tag-2-am-see/p0.jpg")).is_file(), "nothing deleted");
+}
+
+#[test]
+fn lines_the_merge_drops_are_kept_in_a_backup() {
+    let srv = start_server();
+    let dir = scratch("laptop");
+    copy_dir(&example(), &dir);
+    let c = Client::new(&srv.url, SYNC);
+    run(&c, &dir);
+    let f = dir.join("gps/2026-10.jsonl");
+    let mut s = std::fs::read_to_string(&f).unwrap();
+    s.push_str("not json, typed by hand\n");
+    std::fs::write(&f, &s).unwrap();
+    run(&c, &dir);
+    assert!(!std::fs::read_to_string(&f).unwrap().contains("typed by hand"), "the server's copy");
+    assert!(std::fs::read_to_string(dir.join(".mini/backup/gps/2026-10.jsonl")).unwrap().contains("typed by hand"));
 }
