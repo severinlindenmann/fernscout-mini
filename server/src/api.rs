@@ -71,7 +71,7 @@ pub async fn manifest(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
         for root in ["trips", "gps", "weather", "figures"] {
             walk(&a, &a.content.join(root), root, &mut out);
         }
-        for f in ["config.json", "guests.json"] {
+        for f in ["config.json", "guests.json", "plan.json"] {
             if let Ok(m) = std::fs::metadata(a.content.join(f)) {
                 walk_one(&a, f, &m, &mut out);
             }
@@ -91,7 +91,7 @@ fn walk_one(app: &App, rel: &str, m: &std::fs::Metadata, out: &mut Vec<Value>) {
 fn sync_path(app: &App, p: &str) -> Result<(std::path::PathBuf, Vec<String>), E> {
     let parts = safe_parts(p).ok_or_else(|| err(400, "bad path"))?;
     if !sync_allowed(&parts) {
-        return Err(err(403, "path outside trips/, gps/, weather/, figures/, config.json"));
+        return Err(err(403, "path outside trips/, gps/, weather/, figures/, config.json, guests.json, plan.json"));
     }
     let mut pb = app.content.clone();
     for c in &parts {
@@ -439,28 +439,62 @@ pub async fn comments_delete(State(app): S, Path(id): Path<i64>, headers: Header
     Ok(json(json!({"id": id, "deleted": true})))
 }
 
-/// POST api/react {trip, day, kind:"heart"} (reader): toggles the reader's heart.
+/// The photo or video `photo` (its file name) belongs to the published entry `day` of `trip`.
+fn photo_valid(app: &Arc<App>, trip: &str, day: &str, photo: &str) -> bool {
+    crate::util::safe_name(photo) && td_valid(app, trip, day) && app.trip(trip).map(|t| t.photo_ids.contains(&format!("{day}/{photo}"))).unwrap_or(false)
+}
+
+/// Reaction key in the database: the entry id for a day, "<entry id>/<file name>" for one photo.
+/// Entry ids and file names never contain "/", so the key splits back without doubt.
+fn rx_key(day: &str, photo: Option<&str>) -> String {
+    match photo {
+        Some(p) => format!("{day}/{p}"),
+        None => day.to_string(),
+    }
+}
+
+/// Names of the readers behind the hearts on `key`, oldest heart first.
+fn heart_names(db: &rusqlite::Connection, trip: &str, key: &str) -> Vec<String> {
+    let Ok(mut st) = db.prepare("SELECT r.name FROM reactions x JOIN readers r ON r.id = x.reader_id WHERE x.trip=?1 AND x.day=?2 AND x.kind='heart' ORDER BY x.ts, x.rowid LIMIT 200") else { return vec![] };
+    st.query_map([trip, key], |r| r.get::<_, String>(0)).map(|rows| rows.flatten().collect()).unwrap_or_default()
+}
+
+/// POST api/react {trip, day, photo?, kind:"heart"} (reader): toggles the reader's heart on a day or one photo.
 pub async fn react(State(app): S, headers: HeaderMap, Query(q): Q, Json(b): Json<Value>) -> Res {
     let me = crate::auth::need_reader(&app, &headers, &q)?;
     feature_on(&app, "reactions")?;
     let (trip, day) = (b["trip"].as_str().unwrap_or("").to_string(), b["day"].as_str().unwrap_or("").to_string());
+    let photo = b["photo"].as_str().filter(|p| !p.is_empty()).map(String::from);
     let kind = b["kind"].as_str().unwrap_or("heart").to_string();
     if kind != "heart" {
         return Err(err(400, "unknown reaction"));
     }
     let a = app.clone();
-    let ok = tokio::task::spawn_blocking(move || td_valid(&a, &trip, &day).then_some((trip, day))).await.map_err(|_| err(500, "join"))?;
-    let (trip, day) = ok.ok_or_else(|| err(404, "no such trip or day"))?;
+    let ok = tokio::task::spawn_blocking(move || {
+        let valid = match &photo {
+            Some(p) => photo_valid(&a, &trip, &day, p),
+            None => td_valid(&a, &trip, &day),
+        };
+        valid.then_some((trip, day, photo))
+    }).await.map_err(|_| err(500, "join"))?;
+    let (trip, day, photo) = ok.ok_or_else(|| err(404, "no such trip, day or photo"))?;
+    let key = rx_key(&day, photo.as_deref());
     let db = app.db.lock().unwrap();
-    let removed = db.execute("DELETE FROM reactions WHERE trip=?1 AND day=?2 AND reader_id=?3 AND kind=?4", rusqlite::params![trip, day, me.id, kind]).map_err(|e| err(500, &e.to_string()))?;
+    let removed = db.execute("DELETE FROM reactions WHERE trip=?1 AND day=?2 AND reader_id=?3 AND kind=?4", rusqlite::params![trip, key, me.id, kind]).map_err(|e| err(500, &e.to_string()))?;
     if removed == 0 {
-        db.execute("INSERT INTO reactions(trip, day, reader_id, kind, ts) VALUES (?1,?2,?3,?4,?5)", rusqlite::params![trip, day, me.id, kind, now_secs()]).map_err(|e| err(500, &e.to_string()))?;
+        db.execute("INSERT INTO reactions(trip, day, reader_id, kind, ts) VALUES (?1,?2,?3,?4,?5)", rusqlite::params![trip, key, me.id, kind, now_secs()]).map_err(|e| err(500, &e.to_string()))?;
     }
-    let n: i64 = db.query_row("SELECT COUNT(*) FROM reactions WHERE trip=?1 AND day=?2 AND kind=?3", rusqlite::params![trip, day, kind], |r| r.get(0)).unwrap_or(0);
-    Ok(json(json!({"day": day, "heart": n, "mine": removed == 0})))
+    let n: i64 = db.query_row("SELECT COUNT(*) FROM reactions WHERE trip=?1 AND day=?2 AND kind=?3", rusqlite::params![trip, key, kind], |r| r.get(0)).unwrap_or(0);
+    let names = heart_names(&db, &trip, &key);
+    let mut out = json!({"day": day, "heart": n, "mine": removed == 0, "names": names});
+    if let Some(p) = photo {
+        out["photo"] = json!(p);
+    }
+    Ok(json(out))
 }
 
-/// GET api/reactions?trip=<id> (reader): {"<day>": {"heart": n, "mine": bool}}
+/// GET api/reactions?trip=<id> (reader): {"<day>": {"heart": n, "mine": bool, "names": [...]},
+/// "<day>/<photo file>": {...}}
 pub async fn reactions_get(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
     let me = crate::auth::need_reader(&app, &headers, &q)?;
     let trip = q.get("trip").ok_or_else(|| err(400, "trip required"))?;
@@ -468,7 +502,15 @@ pub async fn reactions_get(State(app): S, headers: HeaderMap, Query(q): Q) -> Re
     let mut st = db.prepare("SELECT day, COUNT(*), SUM(reader_id=?2) FROM reactions WHERE trip=?1 AND kind='heart' GROUP BY day").map_err(|e| err(500, &e.to_string()))?;
     let mut out = serde_json::Map::new();
     for r in st.query_map(rusqlite::params![trip, me.id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))).map_err(|e| err(500, &e.to_string()))?.flatten() {
-        out.insert(r.0, json!({"heart": r.1, "mine": r.2 > 0}));
+        out.insert(r.0, json!({"heart": r.1, "mine": r.2 > 0, "names": []}));
+    }
+    let mut st = db.prepare("SELECT x.day, r.name FROM reactions x JOIN readers r ON r.id = x.reader_id WHERE x.trip=?1 AND x.kind='heart' ORDER BY x.ts, x.rowid").map_err(|e| err(500, &e.to_string()))?;
+    for (k, name) in st.query_map([trip], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).map_err(|e| err(500, &e.to_string()))?.flatten() {
+        if let Some(Value::Array(a)) = out.get_mut(&k).and_then(|v| v.get_mut("names")) {
+            if a.len() < 200 {
+                a.push(json!(name));
+            }
+        }
     }
     Ok(json(Value::Object(out)))
 }
@@ -486,7 +528,14 @@ pub async fn inbox(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
         .collect();
     let mut st = db.prepare("SELECT x.trip, x.day, x.kind, r.name, x.ts FROM reactions x LEFT JOIN readers r ON r.id = x.reader_id WHERE x.ts >= ?1 ORDER BY x.ts").map_err(|e| err(500, &e.to_string()))?;
     let reactions: Vec<Value> = st
-        .query_map([since], |r| Ok(json!({"trip": r.get::<_, String>(0)?, "day": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)?, "name": r.get::<_, Option<String>>(3)?, "ts": r.get::<_, i64>(4)?})))
+        .query_map([since], |r| {
+            let key: String = r.get(1)?;
+            let (day, photo) = match key.split_once('/') {
+                Some((d, p)) => (d.to_string(), Some(p.to_string())),
+                None => (key, None),
+            };
+            Ok(json!({"trip": r.get::<_, String>(0)?, "day": day, "photo": photo, "kind": r.get::<_, String>(2)?, "name": r.get::<_, Option<String>>(3)?, "ts": r.get::<_, i64>(4)?}))
+        })
         .map_err(|e| err(500, &e.to_string()))?
         .flatten()
         .collect();

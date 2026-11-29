@@ -47,7 +47,7 @@ pub fn safe_name(c: &str) -> bool {
 /// Paths the sync API may touch (relative to content/). guests.json is the invite list (never served to readers).
 pub fn sync_allowed(parts: &[&str]) -> bool {
     match parts {
-        ["config.json"] | ["guests.json"] => true,
+        ["config.json"] | ["guests.json"] | ["plan.json"] => true,
         [root, _, ..] => matches!(*root, "trips" | "gps" | "weather" | "figures"),
         _ => false,
     }

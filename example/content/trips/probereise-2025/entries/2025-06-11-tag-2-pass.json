@@ -1,0 +1,17 @@
+{
+ "title": "Über den Pass",
+ "date": "2025-06-11",
+ "time": "12:00",
+ "timezone": "Europe/Zurich",
+ "location": "Andermatt",
+ "country": "Schweiz",
+ "countryCode": "CH",
+ "coordinates": {
+  "lat": 46.636,
+  "lng": 8.594
+ },
+ "content": "Beispieltext fuer Über den Pass.",
+ "media": [],
+ "transportMode": "train",
+ "status": "published"
+}

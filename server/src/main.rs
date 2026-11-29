@@ -54,6 +54,7 @@ pub struct App {
     pub trips: RwLock<HashMap<String, Arc<content::TripData>>>,
     pub cfg: Mutex<Option<(u64, Arc<Value>)>>,
     pub index: Mutex<Option<(u64, Arc<(String, String)>)>>,
+    pub plan: Mutex<Option<(u64, Arc<content::PlanData>)>>,
     pub sha: Mutex<HashMap<String, (u64, u64, String)>>,
     pub write_lock: tokio::sync::Mutex<()>,
     pub inflight: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
@@ -179,6 +180,7 @@ impl App {
             trips: RwLock::new(HashMap::new()),
             cfg: Mutex::new(None),
             index: Mutex::new(None),
+            plan: Mutex::new(None),
             sha: Mutex::new(HashMap::new()),
             write_lock: tokio::sync::Mutex::new(()),
             inflight: Mutex::new(HashMap::new()),
@@ -212,7 +214,7 @@ impl App {
             return None;
         }
         let cfg = self.config();
-        let st = content::trip_stamp(&dir, content::file_stamp(&self.content.join("config.json")));
+        let st = content::trip_stamp(&dir, content::file_stamp(&self.content.join("config.json")) ^ content::figures_stamp(&self.content).rotate_left(17));
         if let Some(t) = self.trips.read().unwrap().get(id) {
             if t.stamp == st {
                 return Some(t.clone());
@@ -231,13 +233,36 @@ impl App {
         }
     }
 
-    /// (guest index json, public index json), cached on the combined stamp of all trips.
-    pub fn index(&self) -> Arc<(String, String)> {
-        use std::hash::{Hash, Hasher};
+    /// Ids of the trip folders (those with a trip.json), sorted.
+    pub fn trip_ids(&self) -> Vec<String> {
         let mut ids: Vec<String> = std::fs::read_dir(self.content.join("trips")).map(|rd| rd.flatten().filter(|e| e.path().join("trip.json").is_file()).filter_map(|e| e.file_name().into_string().ok()).collect()).unwrap_or_default();
         ids.sort();
+        ids
+    }
+
+    /// content/plan.json for readers and visitors, re-read when it or config.json changes (blocking).
+    pub fn plan(&self) -> (u64, Arc<content::PlanData>) {
+        let p = self.content.join("plan.json");
+        let st = content::file_stamp(&p) ^ content::file_stamp(&self.content.join("config.json")).rotate_left(29);
+        let mut g = self.plan.lock().unwrap();
+        if let Some((s, v)) = g.as_ref() {
+            if *s == st {
+                return (st, v.clone());
+            }
+        }
+        let v = Arc::new(content::build_plan(&p, &self.config()));
+        *g = Some((st, v.clone()));
+        (st, v)
+    }
+
+    /// (guest index json, public index json), cached on the combined stamp of all trips and the plan.
+    pub fn index(&self) -> Arc<(String, String)> {
+        use std::hash::{Hash, Hasher};
+        let ids = self.trip_ids();
         let trips: Vec<Arc<content::TripData>> = ids.iter().filter_map(|i| self.trip(i)).collect();
+        let (pst, plan) = self.plan();
         let mut h = std::collections::hash_map::DefaultHasher::new();
+        pst.hash(&mut h);
         for t in &trips {
             t.stamp.hash(&mut h);
         }
@@ -250,8 +275,8 @@ impl App {
         }
         let cfg = self.config();
         let v = Arc::new((
-            content::build_index(&cfg, trips.iter().map(|t| &t.index_guest).collect()),
-            content::build_index(&cfg, trips.iter().filter_map(|t| t.index_public.as_ref()).collect()),
+            content::build_index(&cfg, trips.iter().map(|t| &t.index_guest).collect(), plan.guest.is_some()),
+            content::build_index(&cfg, trips.iter().filter_map(|t| t.index_public.as_ref()).collect(), plan.public.is_some()),
         ));
         *g = Some((st, v.clone()));
         v
@@ -294,12 +319,74 @@ async fn trip_json(State(app): S, Path(id): Path<String>, headers: HeaderMap, Qu
     Ok(json_resp(&headers, body, guest))
 }
 
+/// GET api/plan.json: the plan of the next big trip; 404 when there is none or it is guest-only for a visitor.
+async fn plan_json(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
+    let guest = auth::reader(&app, &headers, &q).is_some();
+    let a = app.clone();
+    let (_, p) = tokio::task::spawn_blocking(move || a.plan()).await.map_err(|_| err(500, "join"))?;
+    let body = if guest { p.guest.clone() } else { p.public.clone() };
+    Ok(json_resp(&headers, body.ok_or_else(|| err(404, "no plan"))?, guest))
+}
+
+/// GET figures/<name>.svg: the travellers of a trip, with the rule of the trip that shows them (a visitor gets
+/// the figures of public trips only, the same 404 otherwise). The default party is for everyone. Only .svg.
+async fn figure_svg(State(app): S, Path(name): Path<String>, headers: HeaderMap, Query(q): Q) -> Res {
+    if !content::figure_name_ok(&name) {
+        return Err(err(404, "not found"));
+    }
+    let guest = auth::reader(&app, &headers, &q).is_some();
+    let a = app.clone();
+    let n2 = name.clone();
+    // Some(true) = a visitor may see it, Some(false) = readers only, None = no trip shows it
+    let who = tokio::task::spawn_blocking(move || {
+        if n2 == content::DEFAULT_FIGURE {
+            return Some(true);
+        }
+        let mut seen = None;
+        for id in a.trip_ids() {
+            if let Some(t) = a.trip(&id) {
+                if t.figure.as_deref() == Some(n2.as_str()) {
+                    if t.public_json.is_some() {
+                        return Some(true);
+                    }
+                    seen = Some(false);
+                }
+            }
+        }
+        seen
+    }).await.map_err(|_| err(500, "join"))?;
+    let public = match who {
+        Some(true) => true,
+        Some(false) if guest => false,
+        _ => return Err(err(404, "not found")),
+    };
+    let path = app.content.join("figures").join(&name);
+    let body = tokio::fs::read(&path).await.map_err(|_| err(404, "not found"))?;
+    let etag = format!("\"{}\"", &util::sha_hex(&body)[..24]);
+    let vis = if public { "public" } else { "private" };
+    let cc = if q.contains_key("v") { format!("{vis}, max-age=31536000, immutable") } else { format!("{vis}, no-cache") };
+    let mut h = HeaderMap::new();
+    h.insert(header::CONTENT_TYPE, "image/svg+xml".parse().unwrap());
+    h.insert(header::CACHE_CONTROL, cc.parse().unwrap());
+    h.insert(header::ETAG, etag.parse().unwrap());
+    h.insert(header::VARY, "Cookie, Authorization".parse().unwrap());
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, "nosniff".parse().unwrap());
+    // opened on its own, a drawing runs no script and loads nothing
+    h.insert(header::CONTENT_SECURITY_POLICY, "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox".parse().unwrap());
+    if headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()) == Some(etag.as_str()) {
+        return Ok((StatusCode::NOT_MODIFIED, h).into_response());
+    }
+    Ok((h, body).into_response())
+}
+
 pub fn router(app: Arc<App>) -> Router {
     let web = ServeDir::new(&app.web).append_index_html_on_directories(true);
     Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/api/index.json", get(index_json))
         .route("/api/trips/{id}", get(trip_json))
+        .route("/api/plan.json", get(plan_json))
+        .route("/figures/{name}", get(figure_svg))
         .route("/media/{trip}/{day}/{file}", get(media::media))
         .route("/api/sync/manifest", get(api::manifest))
         .route("/api/sync/file/{*path}", get(api::sync_get).put(api::sync_put).delete(api::sync_delete))

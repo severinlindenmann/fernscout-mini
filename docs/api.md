@@ -56,6 +56,8 @@ default for trips without one, default `guest`), `live.enabled`, `live.delayHour
 `invited`), `guest.sessionDays` (365), `guest.comments` and `guest.reactions` (`false` turns them off).
 Changes take effect on the next request.
 
+`plan.json` next to `config.json` is the plan of the next big trip (see `GET api/plan.json`).
+
 `guests.json` next to `config.json` is the invite list for `guest.allow: "invited"`:
 `["anna@example.com", {"email": "bela@example.com", "name": "Béla"}]` or `{"guests": [...]}`. It syncs like
 content and is never sent to readers.
@@ -79,11 +81,19 @@ The trip list, newest first.
     "id": "beispielreise-2026", "title": "…", "tagline": "…", "from": "2026-11-01", "to": "2026-11-03",
     "cover": "media/beispielreise-2026/tag-1-ankunft/cover.jpg", "countries": ["CH"], "people": ["Test"],
     "vis": "public", "days": 3, "photos": 6, "center": [46.8, 7.7], "hasTrack": true,
+    "route": [[46.95, 7.45], [46.8, 7.9], [46.9, 7.6]],
     "costTotalCHF": 120.5, "budget": {"total": 300, "currency": "CHF"}
-  }]
+  }],
+  "plan": true
 }
 ```
 `costTotalCHF` and `budget` only for readers. Guest-only trips are missing for visitors.
+
+- `plan`: `true` when `GET api/plan.json` has a plan for this caller. The page asks for the plan only then.
+- `route`: a thin line through the trip for the trip list and the map of earlier trips, `[[lat, lon], …]`
+  with 3 decimals and at most 40 points. Per date it follows that date's track pieces, else the places of its
+  entries (by time); then it is simplified (about 1 km). It is built from the same view as the trip JSON, so a
+  visitor's line has public days only. Missing when fewer than 2 points are left.
 
 ### `GET api/trips/<id>.json`
 One trip (`.json` is optional). `404` for a missing trip and, for visitors, for a guest-only one.
@@ -103,9 +113,13 @@ One trip (`.json` is optional). `404` for a missing trip and, for visitors, for 
     "media": [{"src": "media/beispielreise-2026/tag-2-am-see/p0.jpg", "v": "00a1b2c3d4", "type": "image",
                "caption": "Bild 1", "w": null, "h": null, "vis": "guest"}]
   }],
-  "track": [{"day": "2026-11-01", "mode": "train", "pts": [[46.95, 7.45], …]}]
+  "track": [{"day": "2026-11-01", "mode": "train", "pts": [[46.95, 7.45], …]}],
+  "figures": "figures/beispielreise-2026.svg?v=00a1b2c3d4"
 }
 ```
+`figures`: where the drawing of the travellers is (`GET figures/<name>.svg`), with a version that changes
+with the file; `null` when there is none. It is the file `trip.json` names in `"figures"` (a plain file name in
+`figures/`), else `figures/<trip id>.svg`, else `figures/party-default.svg`, whichever exists first.
 Built from the folder (`trips/<id>/trip.json`, `entries/*.json` with `status: "published"`, `track.json`,
 `media/`) on each request and cached until a file changes, so a synced day shows at once.
 Visitors get no `budget`, `costTotalCHF` or entry `costs`, and only entries and media whose `vis` is `public`;
@@ -113,10 +127,45 @@ Visitors get no `budget`, `costTotalCHF` or entry `costs`, and only entries and 
 other than missing, `public` (or `trip` on days and media) counts as guest, so a typo never makes anything public.
 Entry `id` is the entry file name without `.json`; comments and reactions use it as `day`.
 
+## Plan of the next big trip (visitor or reader)
+
+### `GET api/plan.json`
+From `plan.json` in the content folder (synced like `config.json`).
+```json
+{
+  "vis": "guest",
+  "stops": [{"c": "TH", "n": "Bangkok", "lat": 13.75, "lon": 100.5, "d": 4, "from": "03-01", "to": "03-04",
+             "tx": 33.3, "tn": 25.0, "rain": 10, "sun": 10.9}],
+  "options": [{"c": "KR", "n": "Südkorea", "lat": 37.57, "lon": 126.98, "from": "04-14",
+               "when": "Mitte April – Anfang Mai", "why": "…", "tx": 18.4, "tn": 8.8, "rain": 27}]
+}
+```
+`stops`: the places in order: country code `c`, name `n`, `lat`/`lon`, days `d`, `from`/`to` as `MM-DD`,
+usual highest and lowest temperature `tx`/`tn` (°C), chance of a rainy day `rain` (%), sun hours `sun`.
+`options`: places that may still be added, with `when` and `why` in words. Optional `n_en`, `when_en`, `why_en`,
+`note`, `note_en`. Only these fields are passed on; a stop or option without numeric `lat`/`lon` is left out.
+
+The file is `{"visibility": …, "stops": […], "options": […]}` or a bare list of stops. Visibility works as for a
+trip: missing → `config.json` `visibility` (default `guest`), `public`, any other value → guest. Visitors get a
+guest-only plan as `404`, and in a public plan they get no stop or option that has its own `visibility` other
+than `public`. `404` also when there is no plan file, it does not parse, or no stop is left. Cached like the trip
+JSON (`ETag`, `no-cache` / `private, no-cache`).
+
+## Traveller figures (visitor or reader)
+
+### `GET figures/<name>.svg`
+The drawing of a trip's travellers, from `figures/` in the content folder (made by fernscout's figure renderer
+from `figures/*.json`; only `.svg` files are served, never the `.json`). Use the trip's `figures` field.
+- A visitor gets it when a public trip shows it; a reader when any trip shows it. `party-default.svg` is for
+  everyone. Everything else, including files no trip names: `404`, the same as a missing file.
+- `Content-Type: image/svg+xml`, `ETag`, `X-Content-Type-Options: nosniff`, and a `Content-Security-Policy`
+  with `sandbox` so the file opened on its own runs no script.
+- `Cache-Control`: with `v` → `public|private, max-age=31536000, immutable`; without → `public|private, no-cache`.
+
 ## Media (visitor or reader)
 
-### `GET media/<trip>/<day>/<file>[?w=640|1280|2000][&v=<v>]`
-Use `src` and `v` from the trip JSON: `<src>?w=1280&v=<v>`.
+### `GET media/<trip>/<day>/<file>[?w=320|640|1280|2000][&v=<v>]`
+Use `src` and `v` from the trip JSON: `<src>?w=1280&v=<v>`. `320` is for photo pins on the map.
 
 - `w` set and the file is JPEG or PNG: a resized JPEG (never upscaled, EXIF orientation applied), made once on
   first request and kept in `$DATA_DIR/cache`. `ETag`, `If-None-Match` → `304`. Other `w` values: `400`.
@@ -213,11 +262,18 @@ e-mail addresses are never shown to other readers. Text is stored as typed: **th
 By its author (reader session) or the owner (sync token). → `{"id": 7, "deleted": true}`, `404` if missing or not yours.
 
 ### `POST api/react`
-`{"trip": "<id>", "day": "<entry id>", "kind": "heart"}` toggles the reader's heart (only `heart` exists).
-→ `{"day": "…", "heart": 2, "mine": true}`
+`{"trip": "<id>", "day": "<entry id>", "kind": "heart"}` toggles the reader's heart on a day (only `heart`
+exists). With `"photo": "<file name>"` (the last part of a media `src` of that entry) it toggles the heart on
+that one photo or video instead; `404` when the entry has no such file.
+→ `{"day": "…", "heart": 2, "mine": true, "names": ["Anna", "Béla"]}` (plus `"photo": "p0.jpg"` for a photo)
+
+`names`: the first names of the readers behind the hearts, oldest first, at most 200 (the names readers
+gave at sign-in, as shown with comments; never e-mail addresses).
 
 ### `GET api/reactions?trip=<id>`
-→ `{"<entry id>": {"heart": 2, "mine": true}}`
+→ `{"<entry id>": {"heart": 2, "mine": true, "names": ["Anna", "Béla"]}, "<entry id>/<photo file>": {…}}`
+
+Day hearts under the entry id, photo hearts under `<entry id>/<file name>` (neither contains `/`).
 
 ## Live position (reader)
 
@@ -247,14 +303,14 @@ It skips the fetch when the point is not newer than `now.json` or the last fetch
 ## Sync (sync token, for `mini sync`)
 
 Paths are relative to the content folder. Allowed: `trips/**`, `gps/**`, `weather/**`, `figures/**`,
-`config.json`, `guests.json`. No empty parts, no part starting with `.` (so no `..`), no `\`, `:` or NUL:
+`config.json`, `guests.json`, `plan.json`. No empty parts, no part starting with `.` (so no `..`), no `\`, `:` or NUL:
 `400`. Anything else: `403`.
 
 ### `GET api/sync/manifest`
 ```json
 {"files": [{"path": "config.json", "sha256": "…", "size": 412, "mtime": 1795930000}, …]}
 ```
-Sorted by path, `guests.json` included. Hidden files and temp files are left out. Compare `sha256` with the local files to find new,
+Sorted by path, `guests.json` and `plan.json` included. Hidden files and temp files are left out. Compare `sha256` with the local files to find new,
 changed and deleted ones.
 
 ### `GET api/sync/file/<path>`
@@ -281,10 +337,11 @@ Written to a temp name and renamed, so readers never see half a file. Limits: `M
 Comments and reactions for the laptop's read-only copy (`.mini/inbox`).
 ```json
 {"comments": [{"id": 7, "trip": "…", "day": "…", "name": "Anna", "text": "…", "ts": 1795939700}],
- "reactions": [{"trip": "…", "day": "…", "kind": "heart", "name": "Béla", "ts": 1795939710}],
+ "reactions": [{"trip": "…", "day": "…", "photo": null, "kind": "heart", "name": "Béla", "ts": 1795939710}],
  "now": 1795940000}
 ```
-Pass the last `now` as `since` next time to get only what is new.
+`photo` is the file name for a heart on one photo, else `null`. Pass the last `now` as `since` next time to get
+only what is new.
 
 ## Pages
 

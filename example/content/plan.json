@@ -1,0 +1,116 @@
+{
+ "_comment": "Dummy plan of a next big trip for tests and the example site. Nothing real.",
+ "stops": [
+  {
+   "c": "FR",
+   "n": "Lyon",
+   "lat": 45.76,
+   "lon": 4.84,
+   "d": 3,
+   "from": "03-01",
+   "to": "03-03",
+   "tx": 13.1,
+   "tn": 3.2,
+   "rain": 30,
+   "sun": 5.6
+  },
+  {
+   "c": "FR",
+   "n": "Marseille",
+   "lat": 43.3,
+   "lon": 5.37,
+   "d": 3,
+   "from": "03-04",
+   "to": "03-06",
+   "tx": 15.0,
+   "tn": 6.1,
+   "rain": 20,
+   "sun": 7.1
+  },
+  {
+   "c": "ES",
+   "n": "Barcelona",
+   "lat": 41.39,
+   "lon": 2.17,
+   "d": 4,
+   "from": "03-07",
+   "to": "03-10",
+   "tx": 16.2,
+   "tn": 8.4,
+   "rain": 20,
+   "sun": 6.9
+  },
+  {
+   "c": "ES",
+   "n": "Valencia",
+   "lat": 39.47,
+   "lon": -0.38,
+   "d": 3,
+   "from": "03-11",
+   "to": "03-13",
+   "tx": 18.6,
+   "tn": 8.9,
+   "rain": 13,
+   "sun": 7.0
+  },
+  {
+   "c": "PT",
+   "n": "Lissabon",
+   "n_en": "Lisbon",
+   "lat": 38.72,
+   "lon": -9.14,
+   "d": 5,
+   "from": "03-15",
+   "to": "03-19",
+   "tx": 19.0,
+   "tn": 10.6,
+   "rain": 33,
+   "sun": 7.4
+  },
+  {
+   "c": "PT",
+   "n": "Porto",
+   "lat": 41.15,
+   "lon": -8.61,
+   "d": 3,
+   "from": "03-20",
+   "to": "03-22",
+   "tx": 16.4,
+   "tn": 8.0,
+   "rain": 40,
+   "sun": 6.2,
+   "visibility": "guest"
+  }
+ ],
+ "options": [
+  {
+   "c": "MA",
+   "n": "Marokko",
+   "n_en": "Morocco",
+   "lat": 34.02,
+   "lon": -6.84,
+   "from": "03-23",
+   "when": "Ende März",
+   "when_en": "End of March",
+   "why": "Mit der Fähre ab Tarifa, falls Zeit bleibt.",
+   "why_en": "By ferry from Tarifa if there is time.",
+   "tx": 21.0,
+   "tn": 10.0,
+   "rain": 25
+  },
+  {
+   "c": "IT",
+   "n": "Sardinien",
+   "n_en": "Sardinia",
+   "lat": 39.22,
+   "lon": 9.12,
+   "from": "03-23",
+   "when": "Ende März",
+   "why": "Nur bei gutem Wetter.",
+   "tx": 17.0,
+   "tn": 8.0,
+   "rain": 30,
+   "visibility": "guest"
+  }
+ ]
+}

@@ -1,0 +1,18 @@
+{
+ "title": "Abstecher",
+ "date": "2025-06-12",
+ "time": "12:00",
+ "timezone": "Europe/Zurich",
+ "location": "Bellinzona",
+ "country": "Schweiz",
+ "countryCode": "CH",
+ "coordinates": {
+  "lat": 46.195,
+  "lng": 9.024
+ },
+ "content": "Beispieltext fuer Abstecher.",
+ "media": [],
+ "transportMode": "train",
+ "status": "published",
+ "visibility": "guest"
+}
