@@ -110,7 +110,7 @@ html:root #owner #syncBtn:hover{background:var(--sv-accent-strong);color:var(--s
 .thumbs .more{background:var(--surface2);display:grid;place-items:center;font-size:0.875rem;color:var(--mute)}
 .sum>li.det{padding:0}.det button{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:48px;font-size:0.9375rem;font-weight:600}.det button svg{transition:transform .2s}.det.open button svg{transform:rotate(180deg)}
 .detp{display:grid;grid-template-rows:0fr;transition:grid-template-rows .2s ease}.det.open .detp{grid-template-rows:1fr}.deti{overflow:hidden;min-height:0}
-.files.mono{font:0.0547rem/1.4 ui-monospace,SF Mono,Menlo,Consolas,monospace;color:var(--mute);margin:0 0 8px}
+.files.mono{font:0.875rem/1.4 ui-monospace,SF Mono,Menlo,Consolas,monospace;color:var(--mute);margin:0 0 8px}
 #sheet.sync .files li>span:first-child{flex:1;min-width:0}
 #sprow{flex:1 1 100%;display:flex;flex-direction:column;gap:8px}.pbar{height:4px;border-radius:2px;background:var(--sv-surface-2);overflow:hidden}.pbar i{display:block;height:100%;background:var(--sv-accent);transition:width .15s linear}
 .ptxt{font-size:0.9375rem;font-variant-numeric:tabular-nums}.btn.ghost{background:transparent;padding:0;min-height:36px;color:var(--mute)}.btn.ghost:hover{color:var(--red)}

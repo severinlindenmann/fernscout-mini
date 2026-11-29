@@ -26,9 +26,9 @@ body:not([data-mode=plan]) #planPill{display:none}
 
 /* labels and pills on the map */
 .dlabw,.plab,.tlabw,.hpw{background:none;border:0}
-.dlab,.tlab{position:absolute;left:0;top:0;white-space:nowrap;font:600 0.0586rem/1 var(--f);color:var(--ink);background:var(--surface);padding:8px 12px;border-radius:999px;box-shadow:0 0 0 1px var(--line2);transform:translateY(-50%)}
-.plab span{position:absolute;left:0;top:0;white-space:nowrap;font:600 0.0586rem/1.125rem var(--f);color:var(--ink);text-shadow:0 0 3px var(--bg),0 0 3px var(--bg),0 0 5px var(--bg)}
-.hpw .hpill{position:absolute;left:0;top:0;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:999px;background:var(--surface);box-shadow:0 0 0 1px var(--line);color:var(--mute);font:0.0586rem/1 var(--f);white-space:nowrap;cursor:pointer}
+.dlab,.tlab{position:absolute;left:0;top:0;white-space:nowrap;font:600 0.9375rem/1 var(--f);color:var(--ink);background:var(--surface);padding:8px 12px;border-radius:999px;box-shadow:0 0 0 1px var(--line2);transform:translateY(-50%)}
+.plab span{position:absolute;left:0;top:0;white-space:nowrap;font:600 0.9375rem/1.125rem var(--f);color:var(--ink);text-shadow:0 0 3px var(--bg),0 0 3px var(--bg),0 0 5px var(--bg)}
+.hpw .hpill{position:absolute;left:0;top:0;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:999px;background:var(--surface);box-shadow:0 0 0 1px var(--line);color:var(--mute);font:0.9375rem/1 var(--f);white-space:nowrap;cursor:pointer}
 .hpw.r .hpill{left:auto;right:0}
 .chev{background:none;border:0;pointer-events:none}
 
@@ -58,7 +58,7 @@ html:root .pin b{min-width:18px;height:18px;line-height:1.125rem;font-size:0.812
 .head .disc{transition:opacity .2s ease}
 .head.dot .disc{inset:10px;background:var(--ink);box-shadow:0 0 0 2px var(--bg)}
 .head.dot .pulse{inset:5px;background:var(--redsoft);animation:none}
-.head.ini .disc{inset:5px;background:var(--red);color:var(--sv-on-accent);box-shadow:none;font:700 0.043rem/1 var(--f);letter-spacing:0}
+.head.ini .disc{inset:5px;background:var(--red);color:var(--sv-on-accent);box-shadow:none;font:700 0.6875rem/1 var(--f);letter-spacing:0}
 
 /* ---- / plan ---- */
 html:root body[data-mode=plan] #tabs{display:none}
@@ -127,7 +127,7 @@ html:root #ctl button::before{content:'';position:absolute;inset:-4px 0}
 .stops li.opt em{font-style:normal;font-size:0.75rem;font-weight:600;color:var(--sv-warn);border:1px dashed var(--sv-warn);border-radius:999px;padding:1px 7px;margin-left:6px;vertical-align:2px}
 .pmark{background:none;border:0}
 .pmark i{position:absolute;left:-11px;top:-11px;width:22px;height:22px;border-radius:50%;box-shadow:0 0 0 2px var(--sv-accent);animation:pmk .5s cubic-bezier(.2,.8,.2,1)}
-.pmark span{position:absolute;left:16px;top:-14px;white-space:nowrap;font:600 0.0586rem/1 var(--f);color:var(--sv-ink);background:var(--sv-surface);padding:7px 11px;border-radius:999px;box-shadow:0 0 0 1px var(--sv-line-strong)}
+.pmark span{position:absolute;left:16px;top:-14px;white-space:nowrap;font:600 0.9375rem/1 var(--f);color:var(--sv-ink);background:var(--sv-surface);padding:7px 11px;border-radius:999px;box-shadow:0 0 0 1px var(--sv-line-strong)}
 @keyframes pmk{from{transform:scale(2.2);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.pmark i{animation:none}}
 .stops li.opt .pn small{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}

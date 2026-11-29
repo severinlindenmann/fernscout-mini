@@ -11,7 +11,7 @@
 .tmw .tm-dot{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:var(--sv-accent)}
 .tmw .tm-dot.big{width:10px;height:10px;margin:-5px}
 .tmw .tm-ring{position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--sv-accent) 30%,transparent)}
-.tmw .tm-lab{position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);white-space:nowrap;font:400 0.0586rem/1 var(--f);color:var(--sv-ink);background:var(--sv-surface);padding:7px 11px;border-radius:999px;box-shadow:0 0 0 1px var(--sv-line-strong)}
+.tmw .tm-lab{position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);white-space:nowrap;font:400 0.9375rem/1 var(--f);color:var(--sv-ink);background:var(--sv-surface);padding:7px 11px;border-radius:999px;box-shadow:0 0 0 1px var(--sv-line-strong)}
 
 /* size of the entry panel (phones; the desktop sidebar keeps its own layout) */
 @media (max-width:899px){
@@ -45,7 +45,7 @@ html:root #nf input{min-height:52px;font-size:1rem}
 #now .l2{color:var(--sv-muted)}
 html:root #now{min-height:44px}
 .nowchw{background:none;border:0}
-.nowchip{position:absolute;left:0;top:0;transform:translate(-50%,calc(-100% - 36px));white-space:nowrap;font:400 0.0586rem/1 var(--f);color:var(--sv-ink);background:color-mix(in srgb,var(--sv-surface) 92%,transparent);padding:9px 13px;border-radius:999px;box-shadow:0 0 0 1px var(--sv-line-strong)}
+.nowchip{position:absolute;left:0;top:0;transform:translate(-50%,calc(-100% - 36px));white-space:nowrap;font:400 0.9375rem/1 var(--f);color:var(--sv-ink);background:color-mix(in srgb,var(--sv-surface) 92%,transparent);padding:9px 13px;border-radius:999px;box-shadow:0 0 0 1px var(--sv-line-strong)}
 
 /* finished trip */
 #dayno .d2{display:none}
@@ -89,7 +89,7 @@ html:root #hup{order:-999}
 html:root .rowhead:hover .rt{color:var(--sv-ink)}
 
 /* new days */
-.new.tag{width:auto;height:auto;border-radius:4px;background:var(--sv-accent-soft);color:var(--sv-accent);font:700 0.043rem/1 var(--f);letter-spacing:.06em;padding:3px 6px}
+.new.tag{width:auto;height:auto;border-radius:4px;background:var(--sv-accent-soft);color:var(--sv-accent);font:700 0.6875rem/1 var(--f);letter-spacing:.06em;padding:3px 6px}
 
 /* how to learn to tap a day */
 .hbub{position:absolute;right:0;top:calc(var(--row-py) - 3px);z-index:3;background:var(--sv-surface-2);box-shadow:0 0 0 1px var(--sv-line);border-radius:8px;padding:3px 10px;font-size:0.9375rem;line-height:1.3;color:var(--sv-ink);pointer-events:none;white-space:nowrap}
@@ -133,9 +133,9 @@ html:root .strip{margin-left:-16px;padding-left:16px}
 .pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:14px}
 .pgrid button{aspect-ratio:1;border-radius:6px}
 .hero .vp,.feat .vp,.pgrid .vp{position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px;border-radius:50%;background:rgba(15,17,21,.62);color:#fff;display:grid;place-items:center}
-.fchip{position:absolute;right:8px;bottom:8px;height:32px;padding:0 12px;border-radius:999px;display:flex;align-items:center;font:600 0.0586rem/1 var(--f);background:rgba(15,17,21,.72);color:#fff}
+.fchip{position:absolute;right:8px;bottom:8px;height:32px;padding:0 12px;border-radius:999px;display:flex;align-items:center;font:600 0.9375rem/1 var(--f);background:rgba(15,17,21,.72);color:#fff}
 /* a photo's own heart */
-.phl{position:absolute;left:4px;bottom:4px;display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 6px;border-radius:999px;background:rgba(15,17,21,.62);color:#fff;font:600 0.0469rem/1 var(--f);font-style:normal}
+.phl{position:absolute;left:4px;bottom:4px;display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 6px;border-radius:999px;background:rgba(15,17,21,.62);color:#fff;font:600 0.75rem/1 var(--f);font-style:normal}
 .phl.on svg{color:var(--sv-accent);fill:var(--sv-accent)}
 
 /* practical facts */

@@ -17,7 +17,7 @@
 body.local{--bar:88px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--sea);color:var(--ink);
-  font:400 0.0625rem/1.5 var(--f);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+  font:400 1rem/1.5 var(--f);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
 html.tw *{transition:background-color .28s,color .28s,border-color .28s,fill .28s,stroke .28s!important}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0;text-align:left}
 button:focus-visible,input:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--red);outline-offset:2px}
