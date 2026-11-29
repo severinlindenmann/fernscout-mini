@@ -1,0 +1,208 @@
+//! The content folder on the laptop: which files take part in a sync, and their sha256 (cached in
+//! `.mini/hashes.json` by size + mtime, so a second sync reads no photo again).
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+/// Folders and files the server accepts (docs/api.md, "Sync").
+pub const ROOTS: [&str; 4] = ["trips", "gps", "weather", "figures"];
+pub const TOP_FILES: [&str; 2] = ["config.json", "guests.json"];
+
+#[derive(Clone, Debug)]
+pub struct LocalFile {
+    pub path: String,
+    pub size: u64,
+    pub sha256: String,
+}
+
+#[derive(Default, Debug)]
+pub struct Scan {
+    pub files: BTreeMap<String, LocalFile>,
+    /// trips left out on purpose (`"visibility": "private"` or `"sync": false` in trip.json)
+    pub private_trips: Vec<String>,
+    /// files the server would refuse because of their name (`\`, `:`)
+    pub bad_names: Vec<String>,
+}
+
+pub fn mini_dir(content: &Path) -> PathBuf {
+    content.join(".mini")
+}
+
+/// A content folder has config.json or trips/ (guards against `mini sync` in the wrong folder, which would
+/// otherwise offer to delete everything on the server).
+pub fn looks_like_content(dir: &Path) -> bool {
+    dir.join("config.json").is_file() || dir.join("trips").is_dir()
+}
+
+fn name_ok(n: &str) -> bool {
+    !n.is_empty() && !n.starts_with('.') && !n.contains(['\\', ':', '\0'])
+}
+
+/// A trip the owner keeps off the site: trip.json says `"visibility": "private"` or `"sync": false`.
+pub fn trip_is_private(trip_dir: &Path) -> bool {
+    let v: Value = std::fs::read(trip_dir.join("trip.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
+    v["visibility"].as_str() == Some("private") || v["sync"] == json!(false)
+}
+
+pub fn sha_file(p: &Path) -> std::io::Result<String> {
+    let mut f = std::fs::File::open(p)?;
+    let mut h = Sha256::new();
+    std::io::copy(&mut f, &mut h)?;
+    Ok(hex::encode(h.finalize()))
+}
+
+fn mtime_ns(m: &std::fs::Metadata) -> u64 {
+    m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos() as u64).unwrap_or(0)
+}
+
+/// path -> (size, mtime ns, sha256)
+pub struct HashCache {
+    file: PathBuf,
+    map: BTreeMap<String, (u64, u64, String)>,
+    dirty: bool,
+}
+
+impl HashCache {
+    pub fn load(content: &Path) -> HashCache {
+        let file = mini_dir(content).join("hashes.json");
+        let mut map = BTreeMap::new();
+        if let Some(Value::Object(o)) = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()) {
+            for (k, v) in o {
+                if let (Some(s), Some(m), Some(h)) = (v[0].as_u64(), v[1].as_u64(), v[2].as_str()) {
+                    map.insert(k, (s, m, h.to_string()));
+                }
+            }
+        }
+        HashCache { file, map, dirty: false }
+    }
+
+    pub fn sha(&mut self, rel: &str, full: &Path, m: &std::fs::Metadata) -> std::io::Result<String> {
+        let (size, mt) = (m.len(), mtime_ns(m));
+        if let Some((s, t, h)) = self.map.get(rel) {
+            if *s == size && *t == mt {
+                return Ok(h.clone());
+            }
+        }
+        let h = sha_file(full)?;
+        self.map.insert(rel.to_string(), (size, mt, h.clone()));
+        self.dirty = true;
+        Ok(h)
+    }
+
+    /// After `mini sync` wrote a file itself (a pulled GPS log): remember its hash without reading it again.
+    pub fn note(&mut self, rel: &str, full: &Path, sha: &str) {
+        if let Ok(m) = std::fs::metadata(full) {
+            self.map.insert(rel.to_string(), (m.len(), mtime_ns(&m), sha.to_string()));
+            self.dirty = true;
+        }
+    }
+
+    pub fn retain(&mut self, keep: &BTreeMap<String, LocalFile>) {
+        let n = self.map.len();
+        self.map.retain(|k, _| keep.contains_key(k));
+        self.dirty |= n != self.map.len();
+    }
+
+    pub fn save(&mut self) {
+        if !self.dirty {
+            return;
+        }
+        let o: serde_json::Map<String, Value> = self.map.iter().map(|(k, (s, m, h))| (k.clone(), json!([s, m, h]))).collect();
+        if let Some(d) = self.file.parent() {
+            let _ = std::fs::create_dir_all(d);
+        }
+        if server::util::atomic_write(&self.file, &serde_json::to_vec(&Value::Object(o)).unwrap()).is_ok() {
+            self.dirty = false;
+        }
+    }
+}
+
+fn walk(dir: &Path, rel: &str, cache: &mut HashCache, scan: &mut Scan) -> Result<(), String> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return Ok(()) };
+    let mut entries: Vec<_> = rd.flatten().collect();
+    entries.sort_by_key(|e| e.file_name());
+    for e in entries {
+        let name = e.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue; // .DS_Store, temp files, .mini
+        }
+        let rp = format!("{rel}/{name}");
+        if !name_ok(&name) || e.file_name().to_str().is_none() {
+            scan.bad_names.push(rp);
+            continue;
+        }
+        let Ok(m) = e.metadata() else { continue }; // does not follow symlinks: links are left out
+        if m.is_dir() {
+            if rel == "trips" && trip_is_private(&e.path()) {
+                scan.private_trips.push(name);
+                continue;
+            }
+            walk(&e.path(), &rp, cache, scan)?;
+        } else if m.is_file() {
+            let sha = cache.sha(&rp, &e.path(), &m).map_err(|er| format!("cannot read {rp}: {er}"))?;
+            scan.files.insert(rp.clone(), LocalFile { path: rp, size: m.len(), sha256: sha });
+        }
+    }
+    Ok(())
+}
+
+pub fn scan(content: &Path, cache: &mut HashCache) -> Result<Scan, String> {
+    let mut s = Scan::default();
+    for r in ROOTS {
+        walk(&content.join(r), r, cache, &mut s)?;
+    }
+    for f in TOP_FILES {
+        let p = content.join(f);
+        if let Ok(m) = std::fs::metadata(&p) {
+            if m.is_file() {
+                let sha = cache.sha(f, &p, &m).map_err(|e| format!("cannot read {f}: {e}"))?;
+                s.files.insert(f.to_string(), LocalFile { path: f.into(), size: m.len(), sha256: sha });
+            }
+        }
+    }
+    cache.retain(&s.files);
+    Ok(s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("mini-local-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn scans_allowed_files_only() {
+        let d = tmp("scan");
+        std::fs::write(d.join("config.json"), "{}").unwrap();
+        std::fs::create_dir_all(d.join("trips/a/entries")).unwrap();
+        std::fs::write(d.join("trips/a/trip.json"), "{}").unwrap();
+        std::fs::write(d.join("trips/a/entries/x.json"), "{}").unwrap();
+        std::fs::write(d.join("trips/a/.DS_Store"), "x").unwrap();
+        std::fs::write(d.join("trips/a/bad:name.jpg"), "x").unwrap();
+        std::fs::create_dir_all(d.join("trips/secret")).unwrap();
+        std::fs::write(d.join("trips/secret/trip.json"), r#"{"visibility":"private"}"#).unwrap();
+        std::fs::create_dir_all(d.join("postcards")).unwrap();
+        std::fs::write(d.join("postcards/p.json"), "{}").unwrap();
+        let mut c = HashCache::load(&d);
+        let s = scan(&d, &mut c).unwrap();
+        let paths: Vec<&str> = s.files.keys().map(|k| k.as_str()).collect();
+        assert_eq!(paths, ["config.json", "trips/a/entries/x.json", "trips/a/trip.json"]);
+        assert_eq!(s.private_trips, ["secret"]);
+        assert_eq!(s.bad_names, ["trips/a/bad:name.jpg"]);
+        assert_eq!(s.files["config.json"].sha256, server::util::sha_hex(b"{}"));
+        c.save();
+        // the cache is used the second time (same size + mtime) and still right
+        let mut c2 = HashCache::load(&d);
+        assert_eq!(c2.map.len(), 3);
+        let s2 = scan(&d, &mut c2).unwrap();
+        assert!(!c2.dirty);
+        assert_eq!(s2.files["config.json"].sha256, s.files["config.json"].sha256);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
