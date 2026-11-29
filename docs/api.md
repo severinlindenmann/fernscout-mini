@@ -355,14 +355,15 @@ draft's first language.
  "mail": {"trip": "thailand-2025", "day": "2025-09-06-phang-nga-bucht", "photo": "media/thailand-2025/2025-09-06-phang-nga-bucht/a.jpg",
           "from": "2025-09-01", "to": "2025-09-07", "mapCredit": "© OpenStreetMap"},
  "texts": {"de": "<de.md>", "en": "<en.md>"},
- "map": "<PNG, base64>",
+ "map": "<PNG or JPEG, base64>",
  "only": ["anna@example.ch"], "langs": {"anna@example.ch": "en"},
  "test": false, "to": ["owner@example.ch"]}
 ```
-- `texts`: one `<lang>.md` per language: `subject:`, `header:`, `button:`, `caption:`, `stats:`, `signature:`,
+- `texts`: one `<lang>.md` per language: `subject:`, `title:` (the heading; empty = the subject), `header:`, `button:`, `caption:`, `stats:`, `signature:`,
   `translated:` lines, then `---` and the text. Subject and text are required.
 - `day` must be a published day of `trip`; `photo` must be an image in a published day (`400` otherwise): only
-  what a signed-in reader may see goes into a mail. The photo (resized to 1280 px) and the map get public
+  what a signed-in reader may see goes into a mail. The photo (cropped to 3:2, 1072×715; a portrait photo keeps
+  its upper part) and the map get public
   addresses `api/mail/img/<40 hex>.jpg|png` that cannot be guessed (an HMAC of the secret, the week and the bytes).
 - `only` (optional): send only to these of the recipients. `langs` (optional): another language for some of them,
   for this mail only.

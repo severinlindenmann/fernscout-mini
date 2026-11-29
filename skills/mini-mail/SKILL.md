@@ -20,8 +20,8 @@ server side is `api/mail/*` (docs/api.md, "Weekly teaser mail").
 | File | What |
 |---|---|
 | `mail.json` | week, trip, `day` (the entry id the button opens), `photo` (`media/<trip>/<day folder>/<file>`), `from`/`to`, `map`, `mapCredit`, `status` (`draft` / `sent`) |
-| `<lang>.md` | one per language: `subject:`, `header:`, `button:` (the day's name), `caption:` (under the photo), `stats:`, `signature:`, `translated: yes/no`, then a line `---` and the two sentences |
-| `map.png` | the week's route and a pin at the last place, 1200×560 (shown at 600×280) |
+| `<lang>.md` | one per language: `subject:` (inbox), `title:` (the short heading, without the week: that is in `header:`), `header:`, `button:` (the day's name), `caption:` (under the photo), `stats:`, `signature:`, `translated: yes/no`, then a line `---` and the two sentences |
+| `map.jpg` | the week's route, a dot per day's place, a ring where the week began and a red dot where you are now; 1200×560 JPEG |
 | `sent.jsonl` | from the server: who got it, when, which language, sent or error |
 
 ## Rules
@@ -47,10 +47,11 @@ server side is `api/mail/*` (docs/api.md, "Weekly teaser mail").
 1. `mini sync` first, so `private/contacts.json` (languages, who said no) and `.mini/inbox.json` (hearts) are current.
 2. `mini mail draft` (or `--week 2025-W36`, `--trip <id>`): picks the days since the last teaser that went out
    (else the last 7 days), the button's day and photo (the most-hearted day with a photo, else the newest), the
-   stats line, draws `map.png` (tiles: config.json `mail.tiles`, default OpenStreetMap; `--offline` without
+   stats line, draws `map.jpg` (tiles: config.json `mail.tiles`, default OpenStreetMap made grey and quiet; a
+   CARTO Positron URL with `{key}` gives a nicer map once MINI_TILES_KEY is set; `--offline` without
    tiles) and writes a first `<lang>.md` per language with `TODO` where the sentences go.
 3. Read the days of the week (`trips/<trip>/entries/*.json` listed in `mail.json` `days`) and write in each
-   `<lang>.md`: the subject, the two sentences, and check `button`, `caption` and `stats` read well (inflect
+   `<lang>.md`: the subject, a short `title` (4 to 7 words, no week number), the two sentences, and check `button`, `caption` and `stats` read well (inflect
    the place in Hungarian: "most Kata Beachen"). Pick another photo or day in `mail.json` when a better one fits
    (it must be a published photo of that week). `mini mail send` refuses while a text still says `TODO`.
 4. `mini mail preview --open`: show the owner the page. It lists every recipient by language (uncheck someone,

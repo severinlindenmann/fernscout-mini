@@ -70,6 +70,7 @@ pub fn valid_week(w: &str) -> bool {
 ///
 /// ```text
 /// subject: Woche 2: Phuket – Kochkurs, Kajak und viel Pool
+/// title: Kochkurs, Kajak und viel Pool
 /// header: Woche 2 · 1.–7. Sept. 2025
 /// button: Phang-Nga-Bucht
 /// caption: Im Kajak vor de Kalkfelse, Phang-Nga-Bucht
@@ -81,7 +82,10 @@ pub fn valid_week(w: &str) -> bool {
 /// ```
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Text {
+    /// the inbox subject
     pub subject: String,
+    /// the heading in the mail (short; the week and dates are in `header`). Empty: the subject.
+    pub title: String,
     pub header: String,
     pub button: String,
     pub caption: String,
@@ -104,6 +108,7 @@ pub fn parse_text(s: &str) -> Text {
             let v = v.trim().to_string();
             match k.trim().to_lowercase().as_str() {
                 "subject" => t.subject = v,
+                "title" => t.title = v,
                 "header" => t.header = v,
                 "button" => t.button = v,
                 "caption" => t.caption = v,
@@ -130,6 +135,7 @@ struct Words {
     stop: &'static str,
     read_in: &'static str,
     map: &'static str,
+    route: &'static str,
 }
 
 fn words(lang: &str) -> Words {
@@ -142,6 +148,7 @@ fn words(lang: &str) -> Words {
             stop: "Kei Wuche-Teaser meh",
             read_in: "Auf Deutsch lesen",
             map: "Karte",
+            route: "Unterwegs diese Woche",
         },
         "hu" => Words {
             hi: "Szia {name},",
@@ -151,6 +158,7 @@ fn words(lang: &str) -> Words {
             stop: "Nem kérek több heti levelet",
             read_in: "Olvasd magyarul",
             map: "Térkép",
+            route: "A heti útvonal",
         },
         _ => Words {
             hi: "Hi {name},",
@@ -160,6 +168,7 @@ fn words(lang: &str) -> Words {
             stop: "No more weekly teasers",
             read_in: "Read in English",
             map: "Map",
+            route: "This week's route",
         },
     }
 }
@@ -187,112 +196,197 @@ pub struct Ctx<'a> {
     pub others: Vec<String>,
 }
 
-const FONT: &str = "-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif";
+const FONT: &str = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
-/// (subject, html, text). Tables and inline styles (Gmail, Apple Mail, Outlook), 600 px, full width on a
-/// phone, light with a dark mode where the mail program has one; never a tracking pixel.
+/// The colours of docs/DESIGN.md: (light, dark).
+const PAGE: (&str, &str) = ("#f1f3f5", "#0f1115");
+const CARD: (&str, &str) = ("#ffffff", "#161920");
+const INK: (&str, &str) = ("#16181d", "#e9ecf1");
+const STONE: (&str, &str) = ("#626772", "#969ca8");
+const RULE: (&str, &str) = ("#e6e8ec", "#23262d");
+const CTA: (&str, &str) = ("#d13b2e", "#ff6b5a");
+const CTA_INK: (&str, &str) = ("#ffffff", "#16181d");
+
+/// Inline font properties, written out one by one (Outlook drops the `font:` shorthand's line height).
+fn font(size: u32, line: u32, weight: u32, colour: &str) -> String {
+    format!("font-family:{FONT};font-size:{size}px;line-height:{line}px;font-weight:{weight};color:{colour}")
+}
+
+/// The inbox preview: whole words up to about 110 characters, then filler so the mail's first words do not follow.
+fn preheader(t: &Text) -> String {
+    let full = format!("{} · {}", t.header, t.text.replace('\n', " "));
+    let mut out = String::new();
+    for w in full.split_whitespace() {
+        if out.chars().count() + w.chars().count() + 1 > 110 {
+            out.push('…');
+            break;
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(w);
+    }
+    esc(&out) + &"&#847;&zwnj;&nbsp;".repeat(40)
+}
+
+/// The map credit with its required links (the text itself is escaped; only the known names become links).
+fn credit_html(credit: &str, link_style: &str) -> String {
+    let mut h = esc(credit);
+    for (name, url) in [("OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"), ("CARTO", "https://carto.com/attribution/")] {
+        if let Some(i) = h.find(name) {
+            h = format!(r#"{}<a href="{url}" class="mut" style="{link_style}">{name}</a>{}"#, &h[..i], &h[i + name.len()..]);
+        } else if name.starts_with("OpenStreetMap") && h.contains("OpenStreetMap") {
+            h = h.replacen("OpenStreetMap", &format!(r#"<a href="{url}" class="mut" style="{link_style}">OpenStreetMap</a>"#), 1);
+        }
+    }
+    h
+}
+
+/// (subject, html, text). A letter first: greeting, heading, the two sentences and the button, then the photo,
+/// then where we are (map, stops, credit). Tables and inline styles, 600 px with a fixed wrapper for Outlook,
+/// full width on a phone, light with a dark mode where the mail program has one; never a tracking pixel.
 pub fn render(c: &Ctx) -> (String, String, String) {
     let w = words(c.lang);
     let t = c.t;
+    let title = if t.title.is_empty() { &t.subject } else { &t.title };
     let hi = w.hi.replace("{name}", c.name.trim());
     let hi = if c.name.trim().is_empty() { hi.replace(" ,", ",").replace("  ", " ") } else { hi };
     let why = w.why.replace("{site}", c.site);
     let sep = if c.prefs_url.contains('?') { '&' } else { '?' };
     let others: Vec<(String, &str)> = c.others.iter().filter(|l| *l != c.lang).map(|l| (format!("{}{sep}lang={l}", c.prefs_url), words(l).read_in)).collect();
-    let preheader: String = format!("{} · {}", t.header, t.text).chars().take(140).collect();
-    let mut h = String::with_capacity(8000);
+    let btn = if t.button.is_empty() { w.open.trim_end_matches(':').to_string() } else { format!("{} {}", w.open, t.button) };
+    let cell = |pad: &str| format!(r#"class="pad card" bgcolor="{bg}" style="padding:{pad};background-color:{bg}""#, bg = CARD.0);
+    let link = format!("color:{};text-decoration:underline", STONE.0);
+    let mut h = String::with_capacity(12000);
     h += &format!(
         r#"<!doctype html>
-<html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
+<html lang="{lang}" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
 <title>{subj}</title>
+<!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><style>body,table,td,p,a,h1{{font-family:'Segoe UI',Arial,sans-serif!important}}</style><![endif]-->
 <style>
- body{{margin:0;padding:0;background:#f1f3f5}}
- @media (prefers-color-scheme:dark){{ .bg{{background:#0f1115!important}} .card{{background:#161920!important;border-color:#23262d!important}} .ink{{color:#e9ecf1!important}} .mut{{color:#969ca8!important}} .btn{{background:#ff6b5a!important;color:#0f1115!important}} }}
- @media (max-width:620px){{ .card{{width:100%!important;border-radius:0!important}} .pad{{padding-left:20px!important;padding-right:20px!important}} }}
+ body{{margin:0;padding:0;background-color:{p0}}}
+ @media (prefers-color-scheme:dark){{
+  .bg{{background-color:{p1}!important}} .card{{background-color:{c1}!important}} .ink{{color:{i1}!important}}
+  .mut{{color:{s1}!important}} .rule{{border-color:{r1}!important}} .btn{{background-color:{b1}!important;color:{bi1}!important;border-color:{b1}!important}}
+ }}
+ [data-ogsc] .ink{{color:{i1}!important}} [data-ogsc] .mut{{color:{s1}!important}} [data-ogsb] .bg{{background-color:{p1}!important}} [data-ogsb] .card{{background-color:{c1}!important}} [data-ogsc] .rule{{border-color:{r1}!important}}
+ @media screen and (max-width:620px){{ .outer{{padding:0!important}} .shell{{border-radius:0!important}} .pad{{padding-left:20px!important;padding-right:20px!important}} }}
 </style></head>
-<body class="bg" style="margin:0;padding:0;background:#f1f3f5">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0">{pre}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="bg" style="background:#f1f3f5"><tr><td align="center" style="padding:24px 0">
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" class="card" style="width:600px;max-width:600px;background:#ffffff;border:1px solid #e3e6ea;border-radius:10px;overflow:hidden">
- <tr><td class="pad ink" style="padding:22px 32px 14px;font:600 15px/1.4 {FONT};color:#0f1115">
-   <span class="ink" style="color:#0f1115">{site}</span> <span class="mut" style="color:#6b717d;font-weight:400">· {header}</span></td></tr>
+<body class="bg" style="margin:0;padding:0;background-color:{p0}">
+<div style="display:none;mso-hide:all;max-height:0;max-width:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:{p0}">{pre}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="bg" bgcolor="{p0}" style="width:100%;background-color:{p0};mso-table-lspace:0pt;mso-table-rspace:0pt"><tr><td align="center" class="outer" style="padding:24px 0">
+<!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="card shell" bgcolor="{c0}" style="width:100%;max-width:600px;background-color:{c0};border-radius:10px;mso-table-lspace:0pt;mso-table-rspace:0pt">
+ <tr><td {head_cell}>
+   <p class="ink" style="margin:0;{site_f}">{site}</p>
+   <p class="mut" style="margin:2px 0 0;{head_f}">{header}</p></td></tr>
+ <tr><td {story_cell}>
+   <p class="ink" style="margin:0 0 12px;{body_f}">{hi}</p>
+   <h1 class="ink" style="margin:0 0 12px;{h1_f}">{title}</h1>
+   <p class="ink" style="margin:0;{text_f}">{text}</p></td></tr>
+ <tr><td {cta_cell}>
+   <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="mso-table-lspace:0pt;mso-table-rspace:0pt"><tr><td class="btn" bgcolor="{b0}" style="background-color:{b0};border-radius:8px;mso-padding-alt:12px 20px">
+   <a href="{day}" class="btn" style="display:inline-block;background-color:{b0};border:1px solid {b0};border-radius:8px;padding:12px 20px;{btn_f};text-decoration:none">{btn}</a></td></tr></table>
+   <p style="margin:14px 0 0;{week_f}"><a href="{week}" class="ink" style="color:{i0};text-decoration:underline">{weekw}</a></p></td></tr>
 "#,
         lang = esc(c.lang),
         subj = esc(&t.subject),
-        pre = esc(&preheader),
+        pre = preheader(t),
+        p0 = PAGE.0, p1 = PAGE.1, c0 = CARD.0, c1 = CARD.1, i0 = INK.0, i1 = INK.1, s1 = STONE.1, r1 = RULE.1, b0 = CTA.0, b1 = CTA.1, bi1 = CTA_INK.1,
+        head_cell = cell("28px 32px 0"),
+        story_cell = cell("24px 32px 0"),
+        cta_cell = cell("20px 32px 0"),
+        site_f = font(15, 21, 600, INK.0),
+        head_f = font(13, 19, 400, STONE.0),
+        body_f = font(16, 24, 400, INK.0),
+        h1_f = font(24, 30, 700, INK.0),
+        text_f = font(16, 26, 400, INK.0),
+        btn_f = font(16, 22, 600, CTA_INK.0),
+        week_f = font(15, 22, 400, INK.0),
         site = esc(c.site),
         header = esc(&t.header),
-    );
-    if let Some(m) = c.map_url {
-        h += &format!(
-            r#" <tr><td><a href="{day}" style="text-decoration:none"><img src="{m}" width="600" alt="{alt}" style="display:block;width:100%;max-width:600px;height:auto;border:0"></a></td></tr>
-"#,
-            day = esc(c.day_url),
-            m = esc(m),
-            alt = esc(&format!("{}: {}", w.map, t.button)),
-        );
-        if let Some(cr) = c.map_credit.filter(|c| !c.is_empty()) {
-            h += &format!(r#" <tr><td class="pad mut" style="padding:4px 32px 0;font:400 11px/1.4 {FONT};color:#8a909b;text-align:right">{}</td></tr>
-"#, esc(cr));
-        }
-    }
-    h += &format!(
-        r#" <tr><td class="pad" style="padding:24px 32px 6px;font:400 17px/1.55 {FONT};color:#0f1115">
-   <p class="ink" style="margin:0 0 12px;color:#0f1115">{hi}</p>
-   <h1 class="ink" style="margin:0 0 10px;font:700 24px/1.25 {FONT};color:#0f1115">{subj}</h1>
-   <p class="ink" style="margin:0;color:#0f1115">{text}</p></td></tr>
-"#,
         hi = esc(&hi),
-        subj = esc(&t.subject),
+        title = esc(title),
         text = esc(&t.text).replace('\n', "<br>"),
-    );
-    if let Some(p) = c.photo_url {
-        h += &format!(
-            r#" <tr><td class="pad" style="padding:18px 32px 0"><a href="{day}"><img src="{p}" width="536" alt="{cap}" style="display:block;width:100%;height:auto;border:0;border-radius:8px"></a>
-   <p class="mut" style="margin:8px 0 0;font:400 14px/1.4 {FONT};color:#6b717d">{cap}</p></td></tr>
-"#,
-            day = esc(c.day_url),
-            p = esc(p),
-            cap = esc(&t.caption),
-        );
-    }
-    if !t.stats.is_empty() {
-        h += &format!(r#" <tr><td class="pad mut" style="padding:20px 32px 4px;font:400 15px/1.4 {FONT};color:#6b717d">{}</td></tr>
-"#, esc(&t.stats));
-    }
-    let btn = if t.button.is_empty() { w.open.trim_end_matches(':').to_string() } else { format!("{} {}", w.open, t.button) };
-    h += &format!(
-        r#" <tr><td class="pad" style="padding:14px 32px 8px">
-   <table role="presentation" cellpadding="0" cellspacing="0"><tr><td class="btn" style="background:#d13b2e;border-radius:8px">
-   <a href="{day}" class="btn" style="display:inline-block;border-radius:8px;padding:14px 22px;font:600 16px/1 {FONT};color:#ffffff;text-decoration:none">{btn}</a></td></tr></table>
-   <p style="margin:14px 0 0;font:400 15px/1.4 {FONT}"><a href="{week}" class="ink" style="color:#0f1115">{weekw}</a></p></td></tr>
- <tr><td class="pad ink" style="padding:18px 32px 26px;font:400 16px/1.5 {FONT};color:#0f1115">{sig}</td></tr>
- <tr><td class="pad mut" style="padding:16px 32px 22px;border-top:1px solid #e3e6ea;font:400 13px/1.5 {FONT};color:#6b717d">
-   {why}<br><a href="{prefs}" class="mut" style="color:#6b717d">{stop}</a>"#,
         day = esc(c.day_url),
         btn = esc(&btn),
         week = esc(c.week_url),
         weekw = esc(w.week),
+    );
+    if let Some(p) = c.photo_url {
+        h += &format!(
+            r#" <tr><td {cell}><a href="{day}" style="text-decoration:none"><img src="{p}" width="536" alt="{cap}" style="display:block;width:100%;max-width:536px;height:auto;border:0;border-radius:8px;background-color:{rule}"></a>
+   {capp}</td></tr>
+"#,
+            cell = cell("28px 32px 0"),
+            day = esc(c.day_url),
+            p = esc(p),
+            cap = esc(&t.caption),
+            rule = RULE.0,
+            capp = if t.caption.is_empty() { String::new() } else { format!(r#"<p class="mut" style="margin:8px 0 0;{}">{}</p>"#, font(13, 20, 400, STONE.0), esc(&t.caption)) },
+        );
+    }
+    if let Some(m) = c.map_url {
+        let alt = if t.stats.is_empty() { format!("{}: {}", w.map, t.button) } else { format!("{}: {}", w.map, t.stats) };
+        h += &format!(
+            r#" <tr><td {cell}>
+   <p class="mut" style="margin:0 0 10px;{label_f}"><span class="ink" style="color:{i0};font-weight:600">{route}</span>{stats}</p>
+   <a href="{week}" style="text-decoration:none"><img src="{m}" width="536" alt="{alt}" style="display:block;width:100%;max-width:536px;height:auto;border:0;border-radius:8px;background-color:{rule}"></a>
+   {credit}</td></tr>
+"#,
+            cell = cell("32px 32px 0"),
+            label_f = font(13, 19, 400, STONE.0),
+            i0 = INK.0,
+            route = esc(w.route),
+            stats = if t.stats.is_empty() { String::new() } else { format!(" · {}", esc(&t.stats)) },
+            week = esc(c.week_url),
+            m = esc(m),
+            alt = esc(&alt),
+            rule = RULE.0,
+            credit = match c.map_credit.filter(|c| !c.is_empty()) {
+                Some(cr) => format!(r#"<p class="mut" style="margin:6px 0 0;{}">{}</p>"#, font(12, 18, 400, STONE.0), credit_html(cr, &link)),
+                None => String::new(),
+            },
+        );
+    } else if !t.stats.is_empty() {
+        h += &format!(r#" <tr><td {}><p class="mut" style="margin:0;{}">{}</p></td></tr>
+"#, cell("24px 32px 0"), font(14, 20, 400, STONE.0), esc(&t.stats));
+    }
+    h += &format!(
+        r#" <tr><td {sig_cell}><p class="ink" style="margin:0;{sig_f}">{sig}</p></td></tr>
+ <tr><td class="pad card rule" bgcolor="{c0}" style="padding:20px 32px 24px;background-color:{c0};border-top:1px solid {r0}">
+   <p class="mut" style="margin:0;{foot_f}">{why}</p>
+   <p class="mut" style="margin:12px 0 0;{foot_f}"><a href="{prefs}" class="mut" style="{link}">{stop}</a></p>"#,
+        sig_cell = cell("28px 32px 28px"),
+        sig_f = font(16, 24, 400, INK.0),
         sig = esc(&t.signature),
+        c0 = CARD.0,
+        r0 = RULE.0,
+        foot_f = font(13, 20, 400, STONE.0),
         why = esc(&why),
         prefs = esc(c.prefs_url),
+        link = link,
         stop = esc(w.stop),
     );
     if !others.is_empty() {
-        h += " · ";
-        h += &others.iter().map(|(u, l)| format!(r#"<a href="{}" class="mut" style="color:#6b717d">{}</a>"#, esc(u), esc(l))).collect::<Vec<_>>().join(" · ");
+        h += &format!(
+            r#"
+   <p class="mut" style="margin:8px 0 0;{}">{}</p>"#,
+            font(13, 20, 400, STONE.0),
+            others.iter().map(|(u, l)| format!(r#"<a href="{}" class="mut" style="{link}">{}</a>"#, esc(u), esc(l))).collect::<Vec<_>>().join(" &nbsp;·&nbsp; ")
+        );
     }
-    h += "</td></tr>\n</table></td></tr></table></body></html>\n";
+    h += "</td></tr>\n</table>\n<!--[if mso]></td></tr></table><![endif]-->\n</td></tr></table></body></html>\n";
 
-    let mut x = format!("{hi}\n\n{}\n\n{}\n", t.subject, t.text);
+    let mut x = format!("{hi}\n\n{title}\n\n{}\n\n{btn}\n{}\n\n{}:\n{}\n", t.text, c.day_url, w.week, c.week_url);
     if !t.caption.is_empty() {
         x += &format!("\n{}\n", t.caption);
     }
     if !t.stats.is_empty() {
-        x += &format!("{}\n", t.stats);
+        x += &format!("\n{}: {}\n", w.route, t.stats);
     }
-    x += &format!("\n{btn}\n{}\n\n{}:\n{}\n\n{}\n\n-- \n{why}\n{}: {}\n", c.day_url, w.week, c.week_url, t.signature, w.stop, c.prefs_url);
+    x += &format!("\n{}\n\n-- \n{why}\n{}: {}\n", t.signature, w.stop, c.prefs_url);
     for (u, l) in &others {
         x += &format!("{l}: {u}\n");
     }
@@ -371,6 +465,26 @@ fn img_name(app: &App, week: &str, bytes: &[u8], ext: &str) -> String {
     format!("{}.{ext}", &hex::encode(m.finalize().into_bytes())[..40])
 }
 
+/// The photo as the mail shows it: 3:2, 1072×715 (536×357 in the mail). A portrait photo keeps its upper part
+/// (faces), a very wide one its middle.
+pub fn mail_photo(src: &[u8]) -> Result<Vec<u8>, String> {
+    let upright = crate::media::resize_jpeg(src, 2000)?;
+    let img = image::load_from_memory(&upright).map_err(|e| e.to_string())?.to_rgb8();
+    let (w, h) = (img.width(), img.height());
+    let want_h = (w as f64 * 2.0 / 3.0).round() as u32;
+    let (x, y, cw, ch) = if h > want_h {
+        (0, ((h - want_h) as f64 * 0.3).round() as u32, w, want_h)
+    } else {
+        let want_w = (h as f64 * 1.5).round() as u32;
+        ((w.saturating_sub(want_w)) / 2, 0, want_w.min(w), h)
+    };
+    let crop = image::imageops::crop_imm(&img, x, y, cw, ch).to_image();
+    let out = image::imageops::resize(&crop, 1072, 715, image::imageops::FilterType::CatmullRom);
+    let mut b = vec![];
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut b, 82).encode_image(&out).map_err(|e| e.to_string())?;
+    Ok(b)
+}
+
 fn check_photo(app: &App, trip: &str, photo: &str) -> Result<(), String> {
     let t = app.trip(trip).ok_or("no such trip")?;
     let g: Value = serde_json::from_str(&t.guest_json).map_err(|e| e.to_string())?;
@@ -419,17 +533,18 @@ fn store_draft(app: &App, b: &Value) -> Result<Value, (u16, String)> {
             return Err(bad("photo: media/<trip>/<day>/<file>"));
         }
         let src = std::fs::read(app.content.join("trips").join(parts[0]).join("media").join(parts[1]).join(parts[2])).map_err(|_| (404, "photo file missing".into()))?;
-        let jpg = crate::media::resize_jpeg(&src, 1280).map_err(|e| (415, format!("photo: {e}")))?;
+        let jpg = mail_photo(&src).map_err(|e| (415, format!("photo: {e}")))?;
         let name = img_name(app, &week, &jpg, "jpg");
         atomic_write(&img_dir(app).join(&name), &jpg).map_err(|e| (500, e.to_string()))?;
         images["photo"] = json!(name);
     }
     if let Some(s) = b["map"].as_str().filter(|s| !s.is_empty()) {
         let png = decode_b64(s).map_err(|e| (400, e))?;
-        if png.len() > MAX_MAP || !png.starts_with(b"\x89PNG\r\n\x1a\n") {
-            return Err(bad("map: a PNG of at most 4 MB"));
+        let ext = if png.starts_with(b"\x89PNG\r\n\x1a\n") { "png" } else if png.starts_with(b"\xff\xd8\xff") { "jpg" } else { "" };
+        if png.len() > MAX_MAP || ext.is_empty() {
+            return Err(bad("map: a PNG or JPEG of at most 4 MB"));
         }
-        let name = img_name(app, &week, &png, "png");
+        let name = img_name(app, &week, &png, ext);
         atomic_write(&img_dir(app).join(&name), &png).map_err(|e| (500, e.to_string()))?;
         images["map"] = json!(name);
     }
@@ -891,7 +1006,7 @@ mod unit {
 
     #[test]
     fn renders_escaped_with_every_part() {
-        let t = Text { subject: "Week <2>".into(), header: "Week 2".into(), button: "Bay".into(), caption: "Kayak".into(), stats: "7 days".into(), signature: "Sevi".into(), translated: false, text: "Two & more.".into() };
+        let t = Text { subject: "Week <2>".into(), title: String::new(), header: "Week 2".into(), button: "Bay".into(), caption: "Kayak".into(), stats: "7 days".into(), signature: "Sevi".into(), translated: false, text: "Two & more.".into() };
         let c = Ctx { lang: "en", name: "Lukas", site: "Sevi + Viki", t: &t, map_url: Some("https://x/m.png"), map_credit: Some("© OpenStreetMap"), photo_url: Some("https://x/p.jpg"), day_url: "https://x/mail/open?k=1", week_url: "https://x/mail/open?k=1&to=week", prefs_url: "https://x/mail/prefs?u=2", others: vec!["de".into(), "en".into()] };
         let (s, h, x) = render(&c);
         assert_eq!(s, "Week <2>");

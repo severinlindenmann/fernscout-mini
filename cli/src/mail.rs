@@ -5,7 +5,7 @@
 //! ```text
 //! mail.json      week, trip, the day the button opens, photo, map, dates, status
 //! de.md en.md …  subject, header, button, caption, stats, signature, then "---" and the two sentences
-//! map.png        the week's route with a pin (600×280, drawn at 2×)
+//! map.jpg        the week's route, stops and where we are (1200×560, shown at 600×280)
 //! sent.jsonl     who got it, when, in which language (written by `mini mail status` / `send`)
 //! ```
 //!
@@ -63,7 +63,7 @@ fn b64(b: &[u8]) -> String {
 
 /// The body of POST api/mail/send.
 pub fn send_body(d: &Draft, test: bool, to: &[String], only: Option<&[String]>, langs: &BTreeMap<String, String>) -> Result<Value, String> {
-    let map = d.mail["map"].as_str().unwrap_or("map.png");
+    let map = d.mail["map"].as_str().unwrap_or("map.jpg");
     let map = std::fs::read(d.dir.join(map)).ok().map(|b| b64(&b));
     let mut b = json!({"week": d.week, "mail": d.mail, "texts": d.texts, "map": map, "test": test});
     if test {
@@ -395,10 +395,9 @@ pub fn draft(content: &Path, o: &DraftOptions) -> Result<DraftReport, String> {
     let dir = root(content).join(&week);
     std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create mail/{week}: {e}"))?;
     let cfg = config(content);
-    let credit = cfg["mail"]["mapCredit"].as_str().unwrap_or("© OpenStreetMap").to_string();
     let mail = json!({
         "week": week, "trip": trip, "day": pick.id, "from": date_str(from), "to": date_str(to),
-        "photo": photo.as_ref().map(|p| p.0.clone()), "map": "map.png", "mapCredit": credit,
+        "photo": photo.as_ref().map(|p| p.0.clone()), "map": "map.jpg", "mapCredit": "",
         "days": days.iter().map(|d| d.id.clone()).collect::<Vec<_>>(), "status": "draft",
     });
     let old: Option<Value> = std::fs::read(dir.join("mail.json")).ok().and_then(|b| serde_json::from_slice(&b).ok());
@@ -423,7 +422,7 @@ pub fn draft(content: &Path, o: &DraftOptions) -> Result<DraftReport, String> {
         let button = if l != "de" && !pick.title_en.is_empty() { pick.title_en.clone() } else { pick.title.clone() };
         let text = format!("TODO: two sentences about {}.", titles.join(", "));
         let s = format!(
-            "subject: {subject}\nheader: {head} · {}\nbutton: {button}\ncaption: {}\nstats: {}\nsignature: {}\ntranslated: {}\n---\n{text}\n",
+            "subject: {subject}\ntitle: \nheader: {head} · {}\nbutton: {button}\ncaption: {}\nstats: {}\nsignature: {}\ntranslated: {}\n---\n{text}\n",
             range_label(l, from, to),
             photo.as_ref().map(|p| p.1.clone()).unwrap_or_default(),
             stats_line(l, days.len(), photos, &place),
@@ -433,23 +432,34 @@ pub fn draft(content: &Path, o: &DraftOptions) -> Result<DraftReport, String> {
         server::util::atomic_write(&f, s.as_bytes()).map_err(|e| e.to_string())?;
     }
 
-    // the map: the week's route and a pin at the last place
-    let mut pts: Vec<(f64, f64)> = vec![];
+    // the map: the week's route (each GPS piece on its own) and a dot at the last place
+    let mut segs: Vec<Vec<(f64, f64)>> = vec![];
     if let Some(t) = std::fs::read(content.join("trips").join(&trip).join("track.json")).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
         for s in t["segments"].as_array().into_iter().flatten() {
             if s["day"].as_str().and_then(day_num).map(|n| n >= from && n <= to).unwrap_or(false) {
-                pts.extend(s["points"].as_array().into_iter().flatten().filter_map(|p| Some((p[0].as_f64()?, p[1].as_f64()?))));
+                let pts: Vec<(f64, f64)> = s["points"].as_array().into_iter().flatten().filter_map(|p| Some((p[0].as_f64()?, p[1].as_f64()?))).collect();
+                if !pts.is_empty() {
+                    segs.push(pts);
+                }
             }
         }
     }
-    if pts.is_empty() {
-        pts = days.iter().filter_map(|d| d.ll).collect();
+    if segs.is_empty() {
+        // no GPS track: the day places, joined in order
+        segs = vec![days.iter().filter_map(|d| d.ll).collect()];
     }
-    let pin = days.iter().rev().find_map(|d| d.ll).or(pts.last().copied());
-    let tiles = o.tiles.clone().or_else(|| cfg["mail"]["tiles"].as_str().map(String::from)).unwrap_or_else(|| "https://tile.openstreetmap.org/{z}/{x}/{y}.png".into());
+    let pin = days.iter().rev().find_map(|d| d.ll).or(segs.last().and_then(|s| s.last().copied()));
+    let src = if o.offline { None } else { Some(TileSource::from_config(o.tiles.as_deref(), &cfg)) };
     let map = match pin {
         None => Err("no coordinates in these days: no map".to_string()),
-        Some(pin) => map_png(&pts, pin, if o.offline { None } else { Some(&tiles) }, &crate::local::mini_dir(content).join("tiles")).and_then(|png| server::util::atomic_write(&dir.join("map.png"), &png).map_err(|e| e.to_string())),
+        Some(pin) => map_png(&segs, &days.iter().filter_map(|d| d.ll).collect::<Vec<_>>(), pin, src.as_ref(), &crate::local::mini_dir(content).join("tiles")).and_then(|(png, with_tiles)| {
+            // the credit belongs to the tiles: none for a map drawn without them
+            let mut m = mail.clone();
+            m["mapCredit"] = json!(if with_tiles { src.as_ref().map(|s| s.credit.clone()).unwrap_or_default() } else { String::new() });
+            server::util::atomic_write(&dir.join("mail.json"), (serde_json::to_string_pretty(&m).unwrap() + "\n").as_bytes()).map_err(|e| e.to_string())?;
+            let _ = std::fs::remove_file(dir.join("map.png")); // the older format
+            server::util::atomic_write(&dir.join("map.jpg"), &png).map_err(|e| e.to_string())
+        }),
     };
     Ok(DraftReport { week, dir, days: days.len(), photo: photo.map(|p| p.0), map, langs, kept })
 }
@@ -458,16 +468,55 @@ pub fn draft(content: &Path, o: &DraftOptions) -> Result<DraftReport, String> {
 
 const MAP_W: u32 = 1200;
 const MAP_H: u32 = 560;
+/// Free space around the route, in output pixels (36 / 32 at the mail's 600×280).
+const PAD_X: f64 = 72.0;
+const PAD_Y: f64 = 64.0;
+const RED: [u8; 3] = [209, 59, 46];
+const WHITE: [u8; 3] = [255, 255, 255];
+const STONE: [u8; 3] = [98, 103, 114];
 
-fn merc(lat: f64, lon: f64, z: f64) -> (f64, f64) {
-    let n = 256.0 * 2f64.powf(z);
-    let x = (lon + 180.0) / 360.0 * n;
-    let s = lat.to_radians().sin().clamp(-0.9999, 0.9999);
-    let y = (0.5 - ((1.0 + s) / (1.0 - s)).ln() / (4.0 * std::f64::consts::PI)) * n;
+/// Where map tiles come from. config.json `mail.tiles` (a URL with {z} {x} {y}, `@2x` for 512 px tiles, and
+/// `{key}` filled from MINI_TILES_KEY, never written to a file), `mail.mapCredit`, `mail.quiet` (grey the
+/// tiles; default on for OpenStreetMap's colourful standard style, off otherwise).
+pub struct TileSource {
+    pub url: String,
+    /// 256 or 512 (a `@2x` URL)
+    pub size: u32,
+    pub credit: String,
+    pub quiet: bool,
+}
+
+pub const OSM_TILES: &str = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+
+impl TileSource {
+    pub fn from_config(flag: Option<&str>, cfg: &Value) -> TileSource {
+        let url = flag.map(String::from).or_else(|| cfg["mail"]["tiles"].as_str().map(String::from)).unwrap_or_else(|| OSM_TILES.into());
+        let osm = url.contains("tile.openstreetmap.org");
+        let carto = url.contains("cartocdn.com");
+        let credit = cfg["mail"]["mapCredit"].as_str().map(String::from).unwrap_or_else(|| {
+            if carto { "© OpenStreetMap contributors, © CARTO".into() } else { "© OpenStreetMap contributors".into() }
+        });
+        let quiet = cfg["mail"]["quiet"].as_bool().unwrap_or(osm);
+        let size = if url.contains("@2x") { 512 } else { 256 };
+        TileSource { url, size, credit, quiet }
+    }
+
+    fn tile_url(&self, z: u32, x: i64, y: i64) -> String {
+        let key = std::env::var("MINI_TILES_KEY").unwrap_or_default();
+        self.url.replace("{z}", &z.to_string()).replace("{x}", &x.to_string()).replace("{y}", &y.to_string()).replace("{key}", &key)
+    }
+}
+
+/// Web Mercator, in pixels of a world `world` pixels wide.
+fn merc(lat: f64, lon: f64, world: f64) -> (f64, f64) {
+    let x = (lon + 180.0) / 360.0 * world;
+    let s = lat.clamp(-85.051_128_78, 85.051_128_78).to_radians().sin();
+    let y = (0.5 - ((1.0 + s) / (1.0 - s)).ln() / (4.0 * std::f64::consts::PI)) * world;
     (x, y)
 }
 
 fn fetch_tile(url: &str, cache: &Path) -> Option<image::RgbImage> {
+    // the cache name never contains the URL (it may carry a key)
     let key = server::util::sha_hex(url.as_bytes());
     let f = cache.join(format!("{}.img", &key[..32]));
     let bytes = match std::fs::read(&f) {
@@ -475,7 +524,8 @@ fn fetch_tile(url: &str, cache: &Path) -> Option<image::RgbImage> {
         Err(_) => {
             let r = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(15)).user_agent(concat!("fernscout-mini/", env!("CARGO_PKG_VERSION"), " (weekly teaser map)")).build().get(url).call().ok()?;
             let mut b = vec![];
-            std::io::Read::read_to_end(&mut r.into_reader().take_limit(4 << 20), &mut b).ok()?;
+            std::io::Read::read_to_end(&mut std::io::Read::take(r.into_reader(), 4 << 20), &mut b).ok()?;
+            image::load_from_memory(&b).ok()?; // never cache an error page
             let _ = std::fs::create_dir_all(cache);
             let _ = server::util::atomic_write(&f, &b);
             b
@@ -484,17 +534,25 @@ fn fetch_tile(url: &str, cache: &Path) -> Option<image::RgbImage> {
     image::load_from_memory(&bytes).ok().map(|i| i.to_rgb8())
 }
 
-trait TakeLimit: std::io::Read + Sized {
-    fn take_limit(self, n: u64) -> std::io::Take<Self> {
-        std::io::Read::take(self, n)
+/// OpenStreetMap's standard style is made for finding your way, not for a letter: take most of the colour
+/// out and lighten it, so the route is the only strong thing (water keeps a hint of blue).
+fn quieten(img: &mut image::RgbImage) {
+    for p in img.pixels_mut() {
+        let [r, g, b] = p.0.map(|v| v as f64);
+        let l = 0.299 * r + 0.587 * g + 0.114 * b;
+        let blue = (b - r.max(g)).max(0.0) / 255.0; // water and rivers
+        let mix = |c: f64, tint: f64| {
+            let grey = l + (c - l) * (0.12 + 0.5 * blue) + tint;
+            (255.0 - (255.0 - grey) * 0.62).clamp(0.0, 255.0).round() as u8
+        };
+        p.0 = [mix(r, -2.0), mix(g, 0.0), mix(b, 3.0)];
     }
 }
-impl<R: std::io::Read> TakeLimit for R {}
 
 fn disc(img: &mut image::RgbImage, cx: f64, cy: f64, r: f64, c: [u8; 3]) {
     let (w, h) = (img.width() as i64, img.height() as i64);
-    for y in (cy - r).floor() as i64..=(cy + r).ceil() as i64 {
-        for x in (cx - r).floor() as i64..=(cx + r).ceil() as i64 {
+    for y in (cy - r - 1.0).floor() as i64..=(cy + r + 1.0).ceil() as i64 {
+        for x in (cx - r - 1.0).floor() as i64..=(cx + r + 1.0).ceil() as i64 {
             if x < 0 || y < 0 || x >= w || y >= h {
                 continue;
             }
@@ -510,11 +568,15 @@ fn disc(img: &mut image::RgbImage, cx: f64, cy: f64, r: f64, c: [u8; 3]) {
     }
 }
 
+/// A round-capped, round-joined line of radius `r` (stamped discs, so joins are round too).
 fn line(img: &mut image::RgbImage, pts: &[(f64, f64)], r: f64, c: [u8; 3]) {
+    if pts.len() == 1 {
+        disc(img, pts[0].0, pts[0].1, r, c);
+    }
     for w in pts.windows(2) {
         let (a, b) = (w[0], w[1]);
         let len = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
-        let steps = (len / (r * 0.5)).ceil().max(1.0) as usize;
+        let steps = (len / (r * 0.35).max(0.5)).ceil().max(1.0) as usize;
         for i in 0..=steps {
             let t = i as f64 / steps as f64;
             disc(img, a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, r, c);
@@ -522,53 +584,120 @@ fn line(img: &mut image::RgbImage, pts: &[(f64, f64)], r: f64, c: [u8; 3]) {
     }
 }
 
-/// 1200×560 PNG: map tiles (when `tiles` is given and they load) with the route and a pin.
-pub fn map_png(route: &[(f64, f64)], pin: (f64, f64), tiles: Option<&str>, cache: &Path) -> Result<Vec<u8>, String> {
-    let mut all: Vec<(f64, f64)> = route.to_vec();
-    all.push(pin);
-    let (pad_x, pad_y) = (120.0, 90.0);
-    // the closest zoom at which the whole route fits (tiles shown at 2×: one 256 px tile = 512 px here)
-    let mut z = 14;
-    loop {
-        let ps: Vec<(f64, f64)> = all.iter().map(|p| merc(p.0, p.1, z as f64 + 1.0)).collect();
+/// 1200×560 PNG (the mail shows it at 600×280): quiet map tiles when they all load, else a plain background;
+/// the route (each piece on its own), small dots where we slept, a hollow ring where the week began and a red
+/// dot where we are now. JPEG (a quarter of the PNG's size for a tiled map).
+/// Returns the picture and whether it has tiles (a map without them gets no credit line).
+pub fn map_png(segs: &[Vec<(f64, f64)>], stops: &[(f64, f64)], pin: (f64, f64), tiles: Option<&TileSource>, cache: &Path) -> Result<(Vec<u8>, bool), String> {
+    let ok = |p: &(f64, f64)| p.0.is_finite() && p.1.is_finite() && p.0.abs() <= 90.0 && p.1.abs() <= 180.0;
+    if !ok(&pin) {
+        return Err("the last place has no valid coordinates".into());
+    }
+    let mut segs: Vec<Vec<(f64, f64)>> = segs.iter().map(|s| s.iter().copied().filter(ok).collect::<Vec<_>>()).filter(|s: &Vec<_>| !s.is_empty()).collect();
+    // a route across the date line: count longitudes east of it
+    let lons: Vec<f64> = segs.iter().flatten().map(|p| p.1).chain([pin.1]).collect();
+    let span = lons.iter().cloned().fold(f64::MIN, f64::max) - lons.iter().cloned().fold(f64::MAX, f64::min);
+    let unwrap = |p: (f64, f64)| if span > 180.0 && p.1 < 0.0 { (p.0, p.1 + 360.0) } else { p };
+    for s in segs.iter_mut() {
+        for p in s.iter_mut() {
+            *p = unwrap(*p);
+        }
+    }
+    let pin = unwrap(pin);
+    let all: Vec<(f64, f64)> = segs.iter().flatten().copied().chain([pin]).collect();
+    let size = tiles.map(|t| t.size).unwrap_or(256) as f64;
+    // pixels per tile on the picture: 256 px tiles are drawn as they are (sharp), and so are 512 px @2x ones
+    let extent = |z: u32| {
+        let ps: Vec<(f64, f64)> = all.iter().map(|p| merc(p.0, p.1, size * f64::from(1u32 << z))).collect();
         let (x0, x1) = ps.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p.0), a.1.max(p.0)));
         let (y0, y1) = ps.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p.1), a.1.max(p.1)));
-        if (x1 - x0 <= MAP_W as f64 - 2.0 * pad_x && y1 - y0 <= MAP_H as f64 - 2.0 * pad_y) || z <= 2 {
-            break;
-        }
-        z -= 1;
-    }
-    let zz = z as f64 + 1.0; // pixel space of this picture (2× of zoom z)
-    let ps: Vec<(f64, f64)> = all.iter().map(|p| merc(p.0, p.1, zz)).collect();
-    let (x0, x1) = ps.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p.0), a.1.max(p.0)));
-    let (y0, y1) = ps.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p.1), a.1.max(p.1)));
-    let (ox, oy) = ((x0 + x1) / 2.0 - MAP_W as f64 / 2.0, (y0 + y1) / 2.0 - MAP_H as f64 / 2.0);
-    let mut img = image::RgbImage::from_pixel(MAP_W, MAP_H, image::Rgb([232, 236, 239]));
+        (x0, x1, y0, y1)
+    };
+    let single = {
+        let (x0, x1, y0, y1) = extent(14);
+        (x1 - x0) < 8.0 && (y1 - y0) < 8.0
+    };
+    // the closest zoom that fits, never closer than a town view (a week of travel needs context)
+    let max_z: u32 = if size >= 512.0 { 12 } else { 13 };
+    let z = if single {
+        max_z - 2
+    } else {
+        (0..=max_z).rev().find(|z| {
+            let (x0, x1, y0, y1) = extent(*z);
+            x1 - x0 <= MAP_W as f64 - 2.0 * PAD_X && y1 - y0 <= MAP_H as f64 - 2.0 * PAD_Y
+        }).unwrap_or(0)
+    };
+    let world = size * f64::from(1u32 << z);
+    let (x0, x1, y0, y1) = extent(z);
+    let (ox, oy) = (((x0 + x1) / 2.0 - MAP_W as f64 / 2.0).round(), ((y0 + y1) / 2.0 - MAP_H as f64 / 2.0).round());
+
+    let mut img = image::RgbImage::from_pixel(MAP_W, MAP_H, image::Rgb([236, 238, 241]));
+    let mut with_tiles = false;
     if let Some(t) = tiles {
         let n = 1i64 << z;
-        let size = 512.0; // a tile of zoom z, drawn at 2×
-        for ty in (oy / size).floor() as i64..=((oy + MAP_H as f64) / size).floor() as i64 {
+        let mut base = img.clone();
+        let mut all_ok = true;
+        'tiles: for ty in (oy / size).floor() as i64..=((oy + MAP_H as f64) / size).floor() as i64 {
             for tx in (ox / size).floor() as i64..=((ox + MAP_W as f64) / size).floor() as i64 {
                 if ty < 0 || ty >= n {
                     continue;
                 }
-                let url = t.replace("{z}", &z.to_string()).replace("{x}", &tx.rem_euclid(n).to_string()).replace("{y}", &ty.to_string());
-                let Some(tile) = fetch_tile(&url, cache) else { continue };
-                let tile = image::imageops::resize(&tile, 512, 512, image::imageops::FilterType::CatmullRom);
-                image::imageops::overlay(&mut img, &tile, (tx as f64 * size - ox).round() as i64, (ty as f64 * size - oy).round() as i64);
+                match fetch_tile(&t.tile_url(z, tx.rem_euclid(n), ty), cache) {
+                    Some(tile) => {
+                        let tile = if tile.width() as f64 != size { image::imageops::resize(&tile, size as u32, size as u32, image::imageops::FilterType::CatmullRom) } else { tile };
+                        image::imageops::overlay(&mut base, &tile, tx * size as i64 - ox as i64, ty * size as i64 - oy as i64);
+                    }
+                    None => {
+                        all_ok = false;
+                        break 'tiles;
+                    }
+                }
             }
         }
+        // half a map would look broken: all tiles or none
+        if all_ok {
+            if t.quiet {
+                quieten(&mut base);
+            }
+            img = base;
+            with_tiles = true;
+        }
     }
-    let rp: Vec<(f64, f64)> = route.iter().map(|p| merc(p.0, p.1, zz)).map(|(x, y)| (x - ox, y - oy)).collect();
-    line(&mut img, &rp, 7.0, [255, 255, 255]);
-    line(&mut img, &rp, 4.0, [209, 59, 46]);
-    let (px, py) = merc(pin.0, pin.1, zz);
-    disc(&mut img, px - ox, py - oy, 17.0, [255, 255, 255]);
-    disc(&mut img, px - ox, py - oy, 12.0, [209, 59, 46]);
-    disc(&mut img, px - ox, py - oy, 4.5, [255, 255, 255]);
-    let mut out = std::io::Cursor::new(vec![]);
-    image::DynamicImage::ImageRgb8(img).write_to(&mut out, image::ImageFormat::Png).map_err(|e| e.to_string())?;
-    Ok(out.into_inner())
+    let px = |p: &(f64, f64)| {
+        let (x, y) = merc(p.0, p.1, world);
+        (x - ox, y - oy)
+    };
+    let lines: Vec<Vec<(f64, f64)>> = segs.iter().map(|s| s.iter().map(px).collect()).collect();
+    if !single {
+        // every casing first, then every red line: one piece never covers another's red
+        for l in &lines {
+            line(&mut img, l, 5.0, WHITE);
+        }
+        for l in &lines {
+            line(&mut img, l, 3.0, RED);
+        }
+    }
+    let end = px(&pin);
+    // the places of the days: small dots, never on top of the current one
+    for st in stops.iter().filter(|p| ok(p)).map(|p| px(&unwrap(*p))) {
+        if ((st.0 - end.0).powi(2) + (st.1 - end.1).powi(2)).sqrt() >= 20.0 {
+            disc(&mut img, st.0, st.1, 7.0, WHITE);
+            disc(&mut img, st.0, st.1, 5.0, RED);
+            disc(&mut img, st.0, st.1, 2.5, WHITE);
+        }
+    }
+    if let Some(start) = lines.first().and_then(|l| l.first()) {
+        if !single && ((start.0 - end.0).powi(2) + (start.1 - end.1).powi(2)).sqrt() >= 24.0 {
+            disc(&mut img, start.0, start.1, 10.0, WHITE);
+            disc(&mut img, start.0, start.1, 8.0, STONE);
+            disc(&mut img, start.0, start.1, 5.0, WHITE);
+        }
+    }
+    disc(&mut img, end.0, end.1, 16.0, WHITE);
+    disc(&mut img, end.0, end.1, 12.0, RED);
+    let mut out = vec![];
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 86).encode_image(&img).map_err(|e| e.to_string())?;
+    Ok((out, with_tiles))
 }
 
 // ---------- rendering for the preview ----------
@@ -579,13 +708,13 @@ pub fn preview_html(content: &Path, d: &Draft, lang: &str, name: &str) -> Option
     let cfg = config(content);
     let site = cfg["title"].as_str().unwrap_or("fernscout-mini").to_string();
     let others: Vec<String> = d.texts.keys().cloned().collect();
-    let has_map = d.dir.join(d.mail["map"].as_str().unwrap_or("map.png")).is_file();
+    let has_map = d.dir.join(d.mail["map"].as_str().unwrap_or("map.jpg")).is_file();
     let c = Ctx {
         lang,
         name,
         site: &site,
         t: &t,
-        map_url: has_map.then_some("/img/map.png"),
+        map_url: has_map.then_some("/img/map"),
         map_credit: d.mail["mapCredit"].as_str(),
         photo_url: d.mail["photo"].as_str().map(|_| "/img/photo.jpg"),
         day_url: "#day",
@@ -655,9 +784,10 @@ mod tests {
 
     #[test]
     fn map_without_tiles_has_route_and_pin() {
-        let png = map_png(&[(46.95, 7.45), (47.0, 7.6)], (47.0, 7.6), None, Path::new("/nonexistent")).unwrap();
+        let (png, tiles) = map_png(&[vec![(46.95, 7.45), (47.0, 7.6)]], &[(46.95, 7.45)], (47.0, 7.6), None, Path::new("/nonexistent")).unwrap();
+        assert!(!tiles, "no tile source: no tiles, so no credit");
         let img = image::load_from_memory(&png).unwrap().to_rgb8();
         assert_eq!((img.width(), img.height()), (MAP_W, MAP_H));
-        assert!(img.pixels().any(|p| p.0 == [209, 59, 46]), "red route or pin drawn");
+        assert!(img.pixels().filter(|p| p.0[0] > 180 && p.0[1] < 90 && p.0[2] < 80).count() > 200, "red route and dot drawn");
     }
 }

@@ -134,7 +134,7 @@ preview carries `X-Mini-Preview: 1`, so the page can tell it runs locally.
 ## mail
 
 The weekly teaser (skill `skills/mini-mail`, server side docs/api.md "Weekly teaser mail"). A draft is
-`mail/<ISO week>/` in the content folder (`mail.json`, `<lang>.md`, `map.png`, `sent.jsonl`); `mini sync` never
+`mail/<ISO week>/` in the content folder (`mail.json`, `<lang>.md`, `map.jpg`, `sent.jsonl`); `mini sync` never
 uploads it.
 
 ```sh
@@ -148,8 +148,10 @@ mini mail status [<week>]
 - `draft` picks the days since the last teaser that went out (else the last 7), the day for the button and a
   photo (most hearts in `.mini/inbox.json`, else the newest day with a photo), writes `mail.json`, a first
   `<lang>.md` per language (config.json `languages` plus every contact's `lang`, `TODO` where the two sentences
-  go) and draws `map.png`: the week's route and a pin on map tiles (config.json `mail.tiles`, default
-  OpenStreetMap, cached in `.mini/tiles/`; `--offline` draws it without tiles). Existing texts are kept unless
+  go) and draws `map.jpg`: the week's route, the day places and where you are now on quiet map tiles
+  (config.json `mail.tiles`, default OpenStreetMap greyed out; `@2x` URLs are 512 px tiles; `{key}` in the URL is
+  filled from MINI_TILES_KEY; `mail.quiet` and `mail.mapCredit` override; cached in `.mini/tiles/`). When a tile
+  does not load the map is drawn without tiles and without a credit line; `--offline` does that on purpose. Existing texts are kept unless
   `--force`.
 - `preview` serves the page on 127.0.0.1 (port 8790 or the next free one): recipients by language from
   `private/contacts.json` (uncheck a person, or give them another language for this mail), every language as the

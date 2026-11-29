@@ -17,7 +17,7 @@ const HELP: &str = "mini: fernscout-mini on the laptop
   mini sync --contacts-up
                        also send the changes in private/contacts.json (new people, names, blocks)
 
-  mini mail draft      write this week's teaser draft: mail/<week>/{mail.json, <lang>.md, map.png}
+  mini mail draft      write this week's teaser draft: mail/<week>/{mail.json, <lang>.md, map.jpg}
                        (the mini-mail skill then writes the two sentences per language)
   mini mail preview [<week>]
                        the draft as every reader gets it, who gets which language, test mail and Send
@@ -348,7 +348,7 @@ fn run_mail(a: &Args) -> i32 {
             println!("Draft mail/{} ({} days, languages {})", r.week, r.days, r.langs.join(", "));
             println!("  photo: {}", r.photo.as_deref().unwrap_or("none (no photo in these days)"));
             match &r.map {
-                Ok(()) => println!("  map:   mail/{}/map.png", r.week),
+                Ok(()) => println!("  map:   mail/{}/map.jpg", r.week),
                 Err(e) => println!("  map:   not drawn: {e}"),
             }
             if !r.kept.is_empty() {

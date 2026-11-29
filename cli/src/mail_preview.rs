@@ -81,12 +81,14 @@ async fn img(State(p): St, AxPath(name): AxPath<String>) -> Response {
         Err(r) => return r,
     };
     let (path, ct) = match name.as_str() {
-        "map.png" => (Some(d.dir.join(d.mail["map"].as_str().unwrap_or("map.png"))), "image/png"),
+        "map" => (Some(d.dir.join(d.mail["map"].as_str().unwrap_or("map.jpg"))), "image/png"),
         "photo.jpg" => (mail::photo_path(&p.content, &d), "image/jpeg"),
         _ => (None, ""),
     };
     let Some(b) = path.and_then(|f| std::fs::read(f).ok()) else { return jerr(404, "not found") };
-    let ct = if name == "photo.jpg" && b.starts_with(b"\x89PNG") { "image/png" } else { ct };
+    // the photo as the server will send it (3:2)
+    let b = if name == "photo.jpg" { server::teaser::mail_photo(&b).unwrap_or(b) } else { b };
+    let ct = if b.starts_with(b"\x89PNG") { "image/png" } else if b.starts_with(b"\xff\xd8") { "image/jpeg" } else { ct };
     ([(header::CONTENT_TYPE, ct), (header::CACHE_CONTROL, "no-store")], b).into_response()
 }
 

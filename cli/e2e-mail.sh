@@ -74,7 +74,7 @@ echo "--- mini mail draft"
 "$BIN/mini" mail draft --offline | tee "$W/d1"
 WK=$(sed -n 's|^Draft mail/\([0-9W-]*\) .*|\1|p' "$W/d1")
 grep -q "(3 days" "$W/d1" && ok "the last 7 days: all 3 days of the example, week $WK" || no "days picked"
-[ -f "mail/$WK/mail.json" ] && [ -f "mail/$WK/de.md" ] && [ -f "mail/$WK/en.md" ] && [ -f "mail/$WK/map.png" ] && ok "mail.json, de.md, en.md, map.png written" || no "draft files"
+[ -f "mail/$WK/mail.json" ] && [ -f "mail/$WK/de.md" ] && [ -f "mail/$WK/en.md" ] && [ -f "mail/$WK/map.jpg" ] && ok "mail.json, de.md, en.md, map.jpg written" || no "draft files"
 python3 -c "import json; m=json.load(open('mail/$WK/mail.json')); assert m['trip']=='beispielreise-2026' and m['photo'].startswith('media/beispielreise-2026/') and m['day'], m" && ok "trip, day and photo picked" || no "mail.json content"
 head -8 "mail/$WK/de.md"
 "$BIN/mini" mail send "$WK" --yes >"$W/todo" 2>&1 && no "sent with TODO in the text" || ok "refuses to send while a text says TODO"
@@ -102,7 +102,7 @@ assert who["anna@example.ch"] == ("de", True) and who["bela@example.ch"] == ("en
 assert not any(t["todo"] for t in s["texts"].values())
 ' && ok "preview: languages de+en, Anna German, Béla English, Cleo left out" || no "preview state"
 curl -s "${P}mail/de.html?name=Anna" | grep -q "Hoi Anna," && curl -s "${P}mail/en.html?name=B%C3%A9la" | grep -q "Three days by the lake" && ok "preview: each language is the real mail" || no "preview mail html"
-[ "$(curl -s -o /dev/null -w '%{http_code}' "${P}img/map.png")" = 200 ] && [ "$(curl -s -o /dev/null -w '%{http_code}' "${P}img/photo.jpg")" = 200 ] && ok "preview: map and photo load" || no "preview images"
+[ "$(curl -s -o /dev/null -w '%{http_code}' "${P}img/map")" = 200 ] && [ "$(curl -s -o /dev/null -w '%{http_code}' "${P}img/photo.jpg")" = 200 ] && ok "preview: map and photo load" || no "preview images"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: text/plain' -d x "${P}api/send")" = 415 ] && ok "preview: Send only from its own page (JSON only)" || no "preview send guard"
 curl -sf -X POST -H "$J" -d '{}' "${P}api/test" >/dev/null && ok "preview: Testmail an mich" || no "preview test"
 # one mail per second: wait until the server is done
@@ -148,7 +148,7 @@ curl -s -X POST -d 'List-Unsubscribe=One-Click' "${URL}api/mail/unsubscribe?u=$U
 python3 -c "import json; c={p['email']:p for p in json.load(open('private/contacts.json'))['contacts']}; assert c['anna@example.ch']['mail']=='off', c['anna@example.ch']" && ok "mini sync brings it down: Anna mail off" || no "contacts after unsubscribe"
 # next week's draft (the example has no later days: a copy with another week name)
 NX=2026-W52
-mkdir -p "mail/$NX"; cp "mail/$WK"/*.md "mail/$WK/map.png" "mail/$WK/mail.json" "mail/$NX/"
+mkdir -p "mail/$NX"; cp "mail/$WK"/*.md "mail/$WK/map.jpg" "mail/$WK/mail.json" "mail/$NX/"
 python3 - "mail/$NX" <<'EOF'
 import json, re, sys
 d = sys.argv[1]; m = json.load(open(f"{d}/mail.json")); m["week"] = d.split("/")[-1]; m["status"] = "draft"; json.dump(m, open(f"{d}/mail.json", "w"))
