@@ -653,3 +653,37 @@ fn private_folder_is_not_uploaded_or_previewed_and_leaks_are_flagged() {
         }
     }
 }
+
+#[test]
+fn contacts_rename_never_approves_or_unblocks_and_typos_are_not_sent() {
+    let srv = start_server();
+    let dir = scratch("laptop");
+    copy_dir(&example(), &dir);
+    let c = Client::new(&srv.url, SYNC);
+    ureq::post(&format!("{}api/auth/start", srv.url)).send_json(json!({"name": "Jan", "email": "jan@example.ch"})).unwrap();
+    approve(&srv, "kim@example.ch", "Kim");
+    run(&c, &dir);
+    assert!(dir.join("private/.contacts-state.json").is_file() && !dir.join(".mini/contacts-state.json").exists());
+    // Kim is blocked on the server after the file was written (another laptop, DELETE api/readers)
+    ureq::delete(&format!("{}api/readers/kim@example.ch", srv.url)).set("Authorization", &format!("Bearer {SYNC}")).call().unwrap();
+    age_server(&srv);
+    let mut list = people(&dir);
+    for p in list.iter_mut() {
+        if p["email"] == "jan@example.ch" { p["name"] = json!("Jan K."); } // rename a pending request
+        if p["email"] == "kim@example.ch" { p["name"] = json!("Kim L."); } // rename in the stale file
+    }
+    list.push(json!({"email": "lea@example.ch", "name": "Lea", "status": "blocked"})); // typo
+    list.push(json!({"email": "Kim@example.ch", "name": "Twice"})); // the same address again
+    save_people(&dir, list);
+    let r = run_with(&c, &dir, true);
+    let jan = srv_find(&srv, "jan@example.ch");
+    assert_eq!((jan["name"].as_str(), jan["status"].as_str()), (Some("Jan K."), Some("pending")), "renamed, not approved");
+    let kim = srv_find(&srv, "kim@example.ch");
+    assert_eq!((kim["name"].as_str(), kim["status"].as_str()), (Some("Kim L."), Some("removed")), "renamed, still blocked");
+    assert!(srv_find(&srv, "lea@example.ch").is_null(), "a typo never invites anyone");
+    let w = r.contacts.as_ref().unwrap().warnings.join(" | ");
+    assert!(w.contains("lea@example.ch has status \"blocked\"") && w.contains("in the list twice"), "{w}");
+    // both odd entries stay in the file as they were
+    let raw = std::fs::read_to_string(dir.join("private/contacts.json")).unwrap();
+    assert!(raw.contains("\"blocked\"") && raw.contains("Twice"));
+}

@@ -86,8 +86,12 @@ edits go up on every sync, but blocks and removals still only with `--contacts-u
 
 **Conflicts.** For one person the newer change wins: the server's last change (a sign-in under another name, an
 access request, an approval) against the time the file was saved. The losing side is replaced and the summary
-names the person. A block from you always holds. What the server had at the last sync is kept in
-`.mini/contacts-state.json`, so a change in the file can be told from a change on the server.
+names the person. A block from you always holds. A reader who signs in again under another name replaces your rename (newest
+wins). What the server had at the last sync is kept in
+`private/.contacts-state.json` (same privacy as the list), so a change in the file can be told from a change on
+the server. A rename alone never sends a status, so it never approves a request or lifts a block. An unknown
+status (`"blocked"`) changes nothing and is reported; a new person with one is not sent. A file saved while the
+sync runs is left alone for the next sync.
 
 **Private.** `private/` is never scanned or uploaded (the server refuses the path anyway), never served by the
 site or the preview, and mini writes `private/.gitignore` (`*`) so it stays out of any git repository; the folder

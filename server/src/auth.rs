@@ -91,15 +91,21 @@ pub fn migrate(db: &rusqlite::Connection) -> Result<(), String> {
     }
     // contacts (docs/api.md "Contacts"): who invited them, first and last sign-in, time of the last change
     if !cols.iter().any(|c| c == "updated") {
+        // one transaction: a start cut off half-way must not leave some of the columns behind
         db.execute_batch(
-            "ALTER TABLE readers ADD COLUMN invited_by TEXT NOT NULL DEFAULT 'self';
+            "BEGIN;
+             ALTER TABLE readers ADD COLUMN invited_by TEXT NOT NULL DEFAULT 'self';
              ALTER TABLE readers ADD COLUMN first_signin INTEGER;
              ALTER TABLE readers ADD COLUMN last_signin INTEGER;
              ALTER TABLE readers ADD COLUMN updated INTEGER NOT NULL DEFAULT 0;
              UPDATE readers SET invited_by = 'owner' WHERE approved = 1;
              UPDATE readers SET first_signin = created, last_signin = last_seen WHERE last_seen IS NOT NULL;
-             UPDATE readers SET updated = created;",
-        ).map_err(|e| e.to_string())?;
+             UPDATE readers SET updated = created;
+             COMMIT;",
+        ).map_err(|e| {
+            let _ = db.execute_batch("ROLLBACK;");
+            e.to_string()
+        })?;
     }
     Ok(())
 }
@@ -485,7 +491,7 @@ pub async fn readers_approve(State(app): S, headers: HeaderMap, Query(q): Q, Jso
     let name = clean_name(&b["name"]);
     let db = app.db.lock().unwrap();
     db.execute(
-        "INSERT INTO readers(email, name, status, approved, invited_by, created, updated) VALUES (?1, ?2, 'active', 1, 'owner', ?3, ?3) ON CONFLICT(email) DO UPDATE SET status = 'active', approved = 1, name = CASE WHEN ?2 = '' THEN name ELSE ?2 END, updated = ?3",
+        "INSERT INTO readers(email, name, status, approved, invited_by, created, updated) VALUES (?1, ?2, 'active', 1, 'owner', ?3, ?3) ON CONFLICT(email) DO UPDATE SET status = 'active', approved = 1, invited_by = 'owner', name = CASE WHEN ?2 = '' THEN name ELSE ?2 END, updated = ?3",
         rusqlite::params![email, name, now_secs()],
     ).map_err(|e| err(500, &e.to_string()))?;
     Ok(json(json!({"email": email, "status": "active"})))

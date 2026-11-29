@@ -807,6 +807,9 @@ async fn contacts_list_readers_requests_and_invites() {
     assert_eq!((bela["name"].as_str(), bela["from"].as_str(), bela["firstSignIn"].is_null()), (Some("Béla"), Some("guests.json"), true));
     let eve = &list[2];
     assert_eq!((eve["status"].as_str(), eve["invitedBy"].as_str(), eve["firstSignIn"].is_null()), (Some("pending"), Some("self"), true));
+    // approving a request makes it the owner's invitation
+    t.post("/api/readers/approve", &[("authorization", &format!("Bearer {SYNC}"))], json!({"email": "eve@example.ch"})).await;
+    assert_eq!(t.contact("eve@example.ch").await["invitedBy"], "owner");
     // first sign-in stays, last sign-in moves
     let n = t.mails().len();
     t.post("/api/auth/start", &[], json!({"name": "Anna", "email": "anna@example.ch"})).await;

@@ -11,7 +11,7 @@
 //! (`"group": "family"`) are kept. `private/` is never uploaded, never served and never shown in the preview;
 //! mini writes `private/.gitignore` so it stays out of git too.
 //!
-//! What the last sync saw on the server is kept in `.mini/contacts-state.json`, so a change in the file can be
+//! What the last sync saw on the server is kept in `private/.contacts-state.json`, so a change in the file can be
 //! told from a change on the server.
 use crate::local;
 use crate::remote::{Client, NetError};
@@ -28,8 +28,9 @@ pub fn file(content: &Path) -> PathBuf {
     content.join(FILE)
 }
 
+/// Inside private/ (it holds every address too): covered by the same .gitignore, never synced.
 fn state_file(content: &Path) -> PathBuf {
-    local::mini_dir(content).join("contacts-state.json")
+    content.join("private").join(".contacts-state.json")
 }
 
 #[derive(Default, Debug, Clone)]
@@ -123,16 +124,43 @@ struct Change {
     email: String,
     /// None: the person was taken out of the file
     to: Option<Editable>,
+    /// what the server had at the last sync (None: a new person)
+    before: Option<Editable>,
     ts: i64,
     /// the server does not know them yet
     new: bool,
 }
 
 impl Change {
+    /// The status to send: only when the owner changed it (a rename alone never approves or unblocks anyone).
+    fn status_change(&self) -> Option<&str> {
+        let to = self.to.as_ref()?;
+        match &self.before {
+            Some(b) if b.status == to.status => None,
+            _ => Some(to.status.as_str()),
+        }
+    }
     fn blocks(&self) -> bool {
-        self.to.as_ref().map(|e| e.status == "removed").unwrap_or(true)
+        self.to.is_none() || self.status_change() == Some("removed")
+    }
+    fn body(&self) -> Value {
+        let mut v = json!({"email": self.email, "updated": self.ts});
+        match &self.to {
+            None => v["status"] = json!("removed"),
+            Some(e) => {
+                if !e.name.is_empty() && self.before.as_ref().map(|b| b.name != e.name).unwrap_or(true) {
+                    v["name"] = json!(e.name);
+                }
+                if let Some(st) = self.status_change() {
+                    v["status"] = json!(st);
+                }
+            }
+        }
+        v
     }
 }
+
+const STATUSES: [&str; 3] = ["active", "pending", "removed"];
 
 fn norm(e: &str) -> Option<String> {
     server::auth::norm_email(&json!(e))
@@ -145,8 +173,12 @@ struct Local {
     people: BTreeMap<String, Value>,
     /// when the file was saved: the time of every change found in it
     mtime: i64,
-    /// entries without a usable e-mail address: kept in the file as they are, never sent
+    /// entries that cannot be used (no valid address, the same address twice, an unknown status for a new
+    /// person): kept in the file as they are, never sent
     bad: Vec<Value>,
+    warnings: Vec<String>,
+    /// the bytes read, to see whether the file changed while the sync ran
+    raw: Vec<u8>,
 }
 
 /// None when there is no file. Err when it is there but cannot be used (it is never overwritten then).
@@ -162,13 +194,22 @@ fn read_file(content: &Path) -> Result<Option<Local>, String> {
     let mtime = std::fs::metadata(&f).ok().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64).unwrap_or_else(server::util::now_secs);
     let mut l = Local { mtime, ..Default::default() };
     for p in list {
+        let shown = p["email"].as_str().unwrap_or("?").to_string();
         match p["email"].as_str().and_then(norm) {
+            Some(e) if l.people.contains_key(&e) => {
+                l.warnings.push(format!("{FILE}: {e} is in the list twice; the second one is left as it is, not sent"));
+                l.bad.push(p.clone());
+            }
             Some(e) => {
                 l.people.insert(e, p.clone());
             }
-            None => l.bad.push(p.clone()),
+            None => {
+                l.warnings.push(format!("{FILE}: \"{shown}\" is not an e-mail address; left as it is, not sent"));
+                l.bad.push(p.clone());
+            }
         }
     }
+    l.raw = b;
     Ok(Some(l))
 }
 
@@ -203,7 +244,14 @@ fn write_state(content: &Path, url: &str, s: &State) -> Result<(), String> {
         .map(|(k, (to, ts))| (k.clone(), match to { Some(e) => json!({"name": e.name, "status": e.status, "ts": ts}), None => json!({"removed": true, "ts": ts}) }))
         .collect();
     let v = json!({"url": url, "base": base, "pending": pending});
-    server::util::atomic_write(&state_file(content), serde_json::to_string_pretty(&v).unwrap().as_bytes()).map_err(|e| format!("cannot write .mini/contacts-state.json: {e}"))
+    let f = state_file(content);
+    server::util::atomic_write(&f, serde_json::to_string_pretty(&v).unwrap().as_bytes()).map_err(|e| format!("cannot write private/.contacts-state.json: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
 }
 
 /// The person as the file shows them: the owner's own fields, then the server's.
@@ -275,10 +323,8 @@ pub fn sync(client: &Client, content: &Path, o: &Options) -> Result<Report, Stri
     let mut st = read_state(content, &client.base);
     let local = read_file(content)?;
     let had_file = local.is_some();
-    let Local { people: mine, mtime, bad: bad_people } = local.unwrap_or_default();
-    for b in &bad_people {
-        rep.warnings.push(format!("{FILE}: \"{}\" is not an e-mail address; left as it is, not sent", b["email"].as_str().unwrap_or("?")));
-    }
+    let Local { people: mut mine, mtime, bad: mut bad_people, warnings, raw } = local.unwrap_or_default();
+    rep.warnings.extend(warnings);
 
     // 1. what changed in the file since the last sync
     let when = |email: &str, to: &Option<Editable>| match st.pending.get(email) {
@@ -287,21 +333,45 @@ pub fn sync(client: &Client, content: &Path, o: &Options) -> Result<Report, Stri
     };
     let mut changes: Vec<Change> = vec![];
     if had_file {
+        let mut unusable = vec![];
         for (email, p) in &mine {
-            let e = editable(p);
+            let mut e = editable(p);
+            e.status = e.status.trim().to_lowercase();
             let before = st.base.get(email).cloned().or_else(|| srv.get(email).map(editable));
-            if before.as_ref() != Some(&e) {
-                // a server status the owner cannot set (pending) is no change on its own
-                if e.status == "pending" && before.as_ref().map(|b| b.name == e.name).unwrap_or(false) {
+            let known = STATUSES.contains(&e.status.as_str());
+            match &before {
+                // a typo must never let anyone in: a new person with an unknown status stays as it is
+                None if !known || e.status == "pending" => {
+                    rep.warnings.push(format!("{FILE}: {email} has status \"{}\"; use active or removed. Left as it is, not sent", e.status));
+                    unusable.push(email.clone());
                     continue;
                 }
-                let to = Some(e);
-                changes.push(Change { email: email.clone(), ts: when(email, &to), to, new: !srv.contains_key(email) });
+                // only the reader can ask (pending); an unknown word changes nothing
+                Some(b) if !known || (e.status == "pending" && b.status != "pending") => {
+                    rep.warnings.push(format!("{FILE}: {email} has status \"{}\"; use active or removed. The status was not changed", e.status));
+                    e.status = b.status.clone();
+                }
+                _ => {}
+            }
+            // an empty name is no rename
+            if let (true, Some(b)) = (e.name.is_empty(), &before) {
+                e.name = b.name.clone();
+            }
+            // no change, or the server has it already (an earlier answer got lost)
+            if before.as_ref() == Some(&e) || srv.get(email).map(editable).as_ref() == Some(&e) {
+                continue;
+            }
+            let to = Some(e);
+            changes.push(Change { email: email.clone(), ts: when(email, &to), to, before, new: !srv.contains_key(email) });
+        }
+        for email in unusable {
+            if let Some(p) = mine.remove(&email) {
+                bad_people.push(p);
             }
         }
         for email in st.base.keys() {
             if !mine.contains_key(email) && srv.get(email).map(|s| s["status"] != "removed").unwrap_or(false) {
-                changes.push(Change { email: email.clone(), to: None, ts: when(email, &None), new: false });
+                changes.push(Change { email: email.clone(), to: None, before: st.base.get(email).cloned(), ts: when(email, &None), new: false });
             }
         }
     }
@@ -318,13 +388,7 @@ pub fn sync(client: &Client, content: &Path, o: &Options) -> Result<Report, Stri
     let mut srv = srv;
     let mut kept: Vec<Change> = keep;
     if !send.is_empty() && !o.dry_run {
-        let body: Vec<Value> = send
-            .iter()
-            .map(|c| match &c.to {
-                Some(e) => json!({"email": c.email, "name": e.name, "status": if e.status == "removed" { "removed" } else { "active" }, "updated": c.ts}),
-                None => json!({"email": c.email, "status": "removed", "updated": c.ts}),
-            })
-            .collect();
+        let body: Vec<Value> = send.iter().map(Change::body).collect();
         let ans = client.contacts_put(&body).map_err(netmsg)?;
         let results: BTreeMap<String, Value> = ans["results"].as_array().into_iter().flatten().filter_map(|r| Some((r["email"].as_str()?.to_string(), r.clone()))).collect();
         for c in &send {
@@ -353,6 +417,8 @@ pub fn sync(client: &Client, content: &Path, o: &Options) -> Result<Report, Stri
         }
     }
     rep.server_won.sort();
+    // taken out here but gone from the server anyway (dropped from guests.json): nothing left to do
+    kept.retain(|c| c.to.is_some() || srv.contains_key(&c.email));
     rep.unsent = kept.iter().filter(|c| !c.blocks()).count();
     rep.unsent_removals = kept.iter().filter(|c| c.blocks()).count();
     rep.new_from_server = srv.keys().filter(|e| !st.base.contains_key(*e) && !mine.contains_key(*e)).count();
@@ -373,7 +439,8 @@ pub fn sync(client: &Client, content: &Path, o: &Options) -> Result<Report, Stri
         }
     }
     for c in &kept {
-        if c.new {
+        // added here, or edited here while the server stopped listing them: stays as a local entry
+        if !srv.contains_key(&c.email) {
             if let Some(e) = &c.to {
                 let mut p = person(None, mine.get(&c.email), Some(e), "local");
                 p["email"] = json!(c.email);
@@ -387,8 +454,16 @@ pub fn sync(client: &Client, content: &Path, o: &Options) -> Result<Report, Stri
     }
     let bytes = render(&people, &bad_people);
     let f = file(content);
-    if std::fs::read(&f).ok().as_deref() != Some(bytes.as_slice()) && (had_file || !people.is_empty()) {
+    let now = std::fs::read(&f).ok();
+    // saved in an editor while the sync ran: keep that, the next sync takes it
+    if now.as_deref().unwrap_or(&[]) != raw.as_slice() {
+        rep.warnings.push(format!("{FILE} changed during the sync; left as it is, the next mini sync takes it"));
+        return Ok(rep);
+    }
+    if !people.is_empty() || had_file {
         guard_folder(content)?;
+    }
+    if now.as_deref() != Some(bytes.as_slice()) && (had_file || !people.is_empty()) {
         server::util::atomic_write(&f, &bytes).map_err(|e| format!("cannot write {FILE}: {e}"))?;
         #[cfg(unix)]
         {
@@ -401,7 +476,9 @@ pub fn sync(client: &Client, content: &Path, o: &Options) -> Result<Report, Stri
     // 5. remember what the server has and what is still to send
     st.base = srv.iter().map(|(k, v)| (k.clone(), editable(v))).collect();
     st.pending = kept.iter().map(|c| (c.email.clone(), (c.to.clone(), c.ts))).collect();
-    write_state(content, &client.base, &st)?;
+    if had_file || !people.is_empty() {
+        write_state(content, &client.base, &st)?;
+    }
     Ok(rep)
 }
 

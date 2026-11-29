@@ -89,7 +89,7 @@ fn apply(db: &rusqlite::Connection, c: &Value, now: i64) -> Result<(String, Opti
             }
             match status {
                 Some("active") => {
-                    db.execute("UPDATE readers SET status = 'active', approved = 1 WHERE id = ?1", [id]).map_err(e)?;
+                    db.execute("UPDATE readers SET status = 'active', approved = 1, invited_by = 'owner' WHERE id = ?1", [id]).map_err(e)?;
                 }
                 Some("removed") => {
                     db.execute("UPDATE readers SET status = 'removed', approved = 0 WHERE id = ?1", [id]).map_err(e)?;
