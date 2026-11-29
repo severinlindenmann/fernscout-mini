@@ -31,10 +31,13 @@ One run (plan, "What one sync does"; API in `docs/api.md`, "Sync"):
 2. `GET api/sync/manifest` and diff by sha256.
 3. `PUT` new and changed files, 4 at a time, streamed, each with `X-Sha256`.
 4. `DELETE` files the server has and the folder no longer has. More than 10 need a yes (asked in the terminal,
-   or `--yes`).
+   or `--yes`); so does any delete in a top folder (`trips/`, `figures/` …) that is empty here. A folder or file
+   that cannot be read, or a link to a folder, stops the sync before anything is sent.
 5. GPS and weather logs (`gps/*.jsonl`, `weather/*.jsonl`, `weather/now.json`): the server merges them by
    timestamp. When the laptop has nothing the server lacks, only the server's copy is downloaded; otherwise the
-   laptop's file goes up, the server merges, and the merged copy comes back. Logs only the server has (the phone
+   laptop's file goes up, the server merges, and the merged copy comes back. The laptop's old file is kept in
+   `.mini/backup/` first (lines without a timestamp are dropped by the merge), and a log that changed on the
+   laptop during the sync is left for the next one. Logs only the server has (the phone
    sent them) are downloaded. A sync never deletes a log.
 6. Comments and reactions: `GET api/sync/inbox` into `.mini/inbox.json` (read-only copy, shown by the preview).
 7. The manifest is checked again; then one summary line, as on the sync sheet:
@@ -53,7 +56,9 @@ that the last one broke off and sends only what the server does not have yet (th
 temp file and renames it, so a broken upload leaves nothing half). Exit code 2 when interrupted or a file was
 refused, 1 for errors before anything was sent.
 
-`--json` prints the whole result (also used by the preview).
+`--json` prints the whole result (also used by the preview). `--rehash` reads every file again instead of trusting
+size and modification time (after copying files with their old dates). Redirects are never followed, so the token
+cannot be carried to another address; give `mini login` the final address.
 
 ## preview
 
@@ -68,7 +73,9 @@ comments) or **as stranger** (every sign-in is stripped: the public view). The p
 
 ### Preview API (for the preview bar in the web UI)
 
-Only on the preview, never on the hosted site. POSTs need the header `X-Mini-Preview: 1`. Every response of the
+Only on the preview, never on the hosted site. POSTs to `api/preview/*` need the header `X-Mini-Preview: 1`; any
+write with a foreign `Origin` or `Sec-Fetch-Site: cross-site` is refused. The page's own sign-in is ignored (the view
+comes from "view as"), `?g=` is refused, and `api/auth/signout` answers without ending the preview reader. Every response of the
 preview carries `X-Mini-Preview: 1`, so the page can tell it runs locally.
 
 | | |
