@@ -17,6 +17,7 @@
 		BE3FDEB52FA402ABA223E1C8 /* PairingUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BD43611EC47256313D370CD /* PairingUITests.swift */; };
 		CFC4746F6F257479E865DCD6 /* MiniGPSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD07E965467FAC03107B4D05 /* MiniGPSApp.swift */; };
 		D0E9DC20C4450280DF32EEA2 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E56AD68DE42DB0009D915BCF /* AboutView.swift */; };
+		EF5660F1D748555174A05DA6 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 8A3FB3F9019FC30BAC8923AC /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -46,6 +47,7 @@
 		4755C46D9ABE893532209659 /* Setup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Setup.swift; sourceTree = "<group>"; };
 		4A942A315D6999291EF5BDD0 /* MiniGPS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MiniGPS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4F761658014FA706398F609E /* StatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusView.swift; sourceTree = "<group>"; };
+		8A3FB3F9019FC30BAC8923AC /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		987EB8EE34CD7637F749FD92 /* MiniGPSTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniGPSTests.swift; sourceTree = "<group>"; };
 		9C15298D765EC9999F8C21AD /* MiniGPSTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MiniGPSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A41DE6D7C4B6C13825CFC84E /* MiniGPSUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MiniGPSUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -62,6 +64,7 @@
 				105E81F875441929BAD802E0 /* Info.plist */,
 				DD07E965467FAC03107B4D05 /* MiniGPSApp.swift */,
 				120840540B41F02691433E6E /* PointQueue.swift */,
+				8A3FB3F9019FC30BAC8923AC /* PrivacyInfo.xcprivacy */,
 				4755C46D9ABE893532209659 /* Setup.swift */,
 				0E43A2DBEE6D926F35C45205 /* SetupView.swift */,
 				4F761658014FA706398F609E /* StatusView.swift */,
@@ -214,6 +217,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				780BD0932F158E6FA18C0660 /* Assets.xcassets in Resources */,
+				EF5660F1D748555174A05DA6 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
