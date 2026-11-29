@@ -16,7 +16,7 @@ so clients join them to their base URL and never assume `/` is the root. Everyth
 | `404` | Missing. Also returned for things that exist but are guest-only, so a visitor cannot tell them apart. |
 | `503` | The endpoint is off because its token is not set on the server. |
 | Times | Unix seconds (UTC) unless the field is a date string from the content files. |
-| Caching | JSON from the content folder: `ETag` and `Cache-Control: no-cache` (public) or `private, no-cache` (signed-in reader). Send `If-None-Match` to get `304`. Everything else from `api/`: `no-store`. |
+| Caching | JSON from the content folder: `ETag` and `Cache-Control: no-cache` (public) or `private, no-cache` (signed-in reader), with `Vary: Cookie, Authorization`. Send `If-None-Match` to get `304`. Media: `public, ...` only for photos a stranger may see, `private, ...` for guest-only ones. Everything else from `api/`: `private, no-store`. Every error answer: `no-store`. |
 
 ### Who is calling
 
@@ -109,7 +109,8 @@ One trip (`.json` is optional). `404` for a missing trip and, for visitors, for 
 Built from the folder (`trips/<id>/trip.json`, `entries/*.json` with `status: "published"`, `track.json`,
 `media/`) on each request and cached until a file changes, so a synced day shows at once.
 Visitors get no `budget`, `costTotalCHF` or entry `costs`, and only entries and media whose `vis` is `public`;
-`track`, `countries` and `cover` are built from those public days only. In the content files a `visibility`
+`track`, `countries` and `cover` are built from those public days only (the route of a date that also has a
+guest entry stays hidden; `hasTrack` is false when no public piece is left). In the content files a `visibility`
 other than missing, `public` (or `trip` on days and media) counts as guest, so a typo never makes anything public.
 Entry `id` is the entry file name without `.json`; comments and reactions use it as `day`.
 
