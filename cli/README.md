@@ -32,7 +32,8 @@ One run (plan, "What one sync does"; API in `docs/api.md`, "Sync"):
 3. `PUT` new and changed files, 4 at a time, streamed, each with `X-Sha256`.
 4. `DELETE` files the server has and the folder no longer has. More than 10 need a yes (asked in the terminal,
    or `--yes`); so does any delete in a top folder (`trips/`, `figures/` …) that is empty here. A folder or file
-   that cannot be read, or a link to a folder, stops the sync before anything is sent.
+   that cannot be read, a link to a folder or a link to a file outside the folder stops the sync before anything
+   is sent.
 5. GPS and weather logs (`gps/*.jsonl`, `weather/*.jsonl`, `weather/now.json`): the server merges them by
    timestamp. When the laptop has nothing the server lacks, only the server's copy is downloaded; otherwise the
    laptop's file goes up, the server merges, and the merged copy comes back. The laptop's old file is kept in

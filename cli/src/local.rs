@@ -145,7 +145,7 @@ impl HashCache {
     }
 }
 
-fn walk(dir: &Path, rel: &str, cache: &mut HashCache, scan: &mut Scan) -> Result<(), String> {
+fn walk(root: &Path, dir: &Path, rel: &str, cache: &mut HashCache, scan: &mut Scan) -> Result<(), String> {
     // A folder that cannot be read must stop the sync: taken as empty, its files would be deleted on the server.
     let rd = match std::fs::read_dir(dir) {
         Ok(rd) => rd,
@@ -174,12 +174,17 @@ fn walk(dir: &Path, rel: &str, cache: &mut HashCache, scan: &mut Scan) -> Result
         if link && m.is_dir() {
             return Err(format!("{rp} is a link to a folder; copy the folder in instead"));
         }
+        // a linked file is only sent when it points inside the content folder: a link to ~/.ssh/… must never
+        // end up on the site (left out, its server copy would be deleted, so the sync stops instead)
+        if link && !std::fs::canonicalize(e.path()).map(|t| t.starts_with(root)).unwrap_or(false) {
+            return Err(format!("{rp} is a link to a file outside the content folder; copy the file in instead"));
+        }
         if m.is_dir() {
             if rel == "trips" && trip_is_private(&e.path()) {
                 scan.private_trips.push(name);
                 continue;
             }
-            walk(&e.path(), &rp, cache, scan)?;
+            walk(root, &e.path(), &rp, cache, scan)?;
         } else if m.is_file() {
             let sha = cache.sha(&rp, &e.path(), &m).map_err(|er| format!("cannot read {rp}: {er}"))?;
             scan.files.insert(rp.clone(), LocalFile { path: rp, size: m.len(), sha256: sha });
@@ -190,11 +195,15 @@ fn walk(dir: &Path, rel: &str, cache: &mut HashCache, scan: &mut Scan) -> Result
 
 pub fn scan(content: &Path, cache: &mut HashCache) -> Result<Scan, String> {
     let mut s = Scan::default();
+    let root = content.canonicalize().map_err(|e| format!("{}: {e}", content.display()))?;
     for r in ROOTS {
-        walk(&content.join(r), r, cache, &mut s)?;
+        walk(&root, &content.join(r), r, cache, &mut s)?;
     }
     for f in TOP_FILES {
         let p = content.join(f);
+        if std::fs::symlink_metadata(&p).map(|m| m.file_type().is_symlink()).unwrap_or(false) && !std::fs::canonicalize(&p).map(|t| t.starts_with(&root)).unwrap_or(false) {
+            return Err(format!("{f} is a link to a file outside the content folder; copy the file in instead"));
+        }
         let m = match std::fs::metadata(&p) {
             Ok(m) => Some(m),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -233,6 +242,25 @@ mod tests {
         std::os::unix::fs::symlink(&outside, d.join("gps")).unwrap();
         assert!(safe_target(&d, "gps/2026-11.jsonl").is_err(), "symlinked folder");
         assert!(safe_target(&d, "weather/now.json").is_ok());
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn links_outside_the_folder_stop_the_scan() {
+        let d = tmp("links");
+        let outside = tmp("links-outside");
+        std::fs::write(outside.join("id_rsa"), "secret").unwrap();
+        std::fs::create_dir_all(d.join("trips/a/media/x")).unwrap();
+        std::fs::write(d.join("trips/a/media/x/p.jpg"), "jpg").unwrap();
+        std::os::unix::fs::symlink(d.join("trips/a/media/x/p.jpg"), d.join("trips/a/media/x/same.jpg")).unwrap();
+        let s = scan(&d, &mut HashCache::empty(&d)).unwrap();
+        assert!(s.files.contains_key("trips/a/media/x/same.jpg"), "a link inside the folder is fine");
+        std::os::unix::fs::symlink(outside.join("id_rsa"), d.join("trips/a/media/x/k.jpg")).unwrap();
+        assert!(scan(&d, &mut HashCache::empty(&d)).unwrap_err().contains("outside the content folder"));
+        std::fs::remove_file(d.join("trips/a/media/x/k.jpg")).unwrap();
+        std::os::unix::fs::symlink(outside.join("id_rsa"), d.join("config.json")).unwrap();
+        assert!(scan(&d, &mut HashCache::empty(&d)).unwrap_err().contains("outside the content folder"));
         let _ = std::fs::remove_dir_all(&d);
         let _ = std::fs::remove_dir_all(&outside);
     }
