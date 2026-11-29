@@ -1,0 +1,14 @@
+{
+  "id": "test-beispielreise",
+  "name": "Test — Beispielreise",
+  "hairStyle": "curly",
+  "outfit": "shorts",
+  "skin": "light-medium",
+  "hair": "dark-brown",
+  "eyes": "hazel",
+  "shirt": "rust",
+  "accessories": [
+    "cap",
+    "camera"
+  ]
+}
