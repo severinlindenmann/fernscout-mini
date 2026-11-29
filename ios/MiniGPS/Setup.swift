@@ -37,6 +37,12 @@ struct Setup: Codable, Equatable {
         // A blog address has no query or fragment; either could pad what the
         // confirmation shows.
         if url.query != nil || url.fragment != nil { return nil }
+        // Plain ASCII hosts only (letters, digits, dots, hyphens, IP literals),
+        // so the host shown in the confirmation is the host connected to.
+        guard let encoded = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedHost,
+              encoded.lowercased() == host,
+              host.allSatisfy({ ("a"..."z").contains($0) || ("0"..."9").contains($0) || ".-:[]".contains($0) })
+        else { return nil }
         if scheme == "http" {
             guard isLocal(host) else { return nil }
         } else if scheme != "https" {

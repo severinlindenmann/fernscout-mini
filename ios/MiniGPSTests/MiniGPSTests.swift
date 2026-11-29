@@ -22,6 +22,9 @@ final class SetupTests: XCTestCase {
         XCTAssertNil(Setup.parse("minigps://setup?server=https://my.blog@evil.example&token=x"))
         XCTAssertNil(Setup.parse(#"{"server":"https://evil.example/?my.blog","token":"x"}"#))
         XCTAssertNil(Setup.parse(#"{"server":"https://evil.example/#my.blog","token":"x"}"#))
+        XCTAssertNil(Setup.parse(#"{"server":"https://my%2Eblog.example","token":"x"}"#))
+        XCTAssertNil(Setup.parse(#"{"server":"https://päypal.example","token":"x"}"#))
+        XCTAssertNotNil(Setup.parse(#"{"server":"https://publish.severin.io/a/travel","token":"x"}"#))
     }
 }
 
