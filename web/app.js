@@ -29,7 +29,7 @@
   /* kept in this browser: language, theme, text size, hints, which days were seen. Who is signed in comes from the
      server (api/me), the preview state from api/preview. */
   const KEY = 'fernscout-mini';
-  const defaults = () => ({ guest: null, known: null, lang: 'de', local: false, as: 'guest', synced: false, hint: false, seen: {}, lastVisit: null, theme: null });
+  const defaults = () => ({ guest: null, known: null, lang: 'de', local: false, as: 'guest', synced: false, hint: false, seen: {}, lastVisit: null, theme: null, fs: 'l' }); /* text size Gross by default (owner, 29 Nov) */
   let S = defaults();
   try { S = { ...defaults(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -616,7 +616,7 @@
   const llNear = (i, dir) => { const E = TRIP.entries; for (let j = i; j >= 0 && j < E.length; j += dir) if (E[j].ll) return E[j].ll; return null; };
   function legZooms(fr) {
     const E = TRIP.entries, sz = map.getSize(), p = fr.pads || pads(), room = L.point(p.tl[0] + p.br[0] + 60, p.tl[1] + p.br[1] + 60), zs = [];
-    const zMax = Math.min(7, (fr.maxZoom || 7) + 1.5), zMin = 2.5;
+    const zMax = 11, zMin = 2.5; /* closer during the replay so streets and towns stay visible (owner, 29 Nov) */
     for (let k = 0; k < E.length - 1; k++) { const a = llNear(k, -1), b = llNear(k + 1, 1); let z = zMax; if (a && b && (a[0] !== b[0] || a[1] !== b[1])) z = map.getBoundsZoom(L.latLngBounds([a, b]), false, room); zs.push(isFinite(z) ? clamp(z, zMin, zMax) : zMax); }
     void sz; return zs;
   }
@@ -912,7 +912,8 @@
     }
     if (mapMode !== 'trip' || TRIP.id !== LIVE) { el.innerHTML = ''; el.style.display = 'none'; return; }
     el.style.display = '';
-    const e = TRIP.entries[TRIP.entries.length - 1], tm = placeNow(e.ll[1]), ex = placeNow(e.ll[1], DELAY_H);
+    const e = lastPlaced(TRIP); if (!e) { el.innerHTML = ''; el.style.display = 'none'; return; }
+    const tm = placeNow(e.ll[1]), ex = placeNow(e.ll[1], DELAY_H);
     const exact = `${ex.hm}${t('clock') ? ' ' + t('clock') : ''}, ${ex.day}`;
     /* two honest lines */
     const line = (c, tp) => {
@@ -1295,9 +1296,10 @@
     if (live) liveWx();
   }
   async function liveWx() {
-    const e = TRIP.entries[TRIP.entries.length - 1], box = $('#wxNow'), my = tab;
-    const d = await fetchWx(e.ll);
+    const e = lastPlaced(TRIP), box = $('#wxNow'), my = tab;
+    const d = e ? await fetchWx(e.ll) : null;
     if (!box || tab !== 'weather' || my !== tab || !$('#wxNow')) return;
+    if (!e) { $('#wxNow').innerHTML = `<div class="wnote">${t('offline')}</div>`; return; }
     const place = esc(town(e));
     const note = `<div class="wnote">${t('wxNote', DELAY_H)}</div>`;
     const fin = isFinished();
@@ -1517,6 +1519,7 @@
   const shortRange = (a, b) => { const A = new Date(a + 'T12:00:00'), B = new Date(b + 'T12:00:00'); if (a === b) return `${A.getDate()}. ${monS(a)}`; return A.getMonth() === B.getMonth() && A.getFullYear() === B.getFullYear() ? `${A.getDate()}.–${B.getDate()}. ${monS(b)}` : `${A.getDate()}. ${monS(a)} – ${B.getDate()}. ${monS(b)}`; };
   const noYear = s => plain(s).replace(/\s+(19|20)\d\d$/, '');
   const tripsMeta = () => ({ n: INDEX.trips.length, y: Math.min(...INDEX.trips.map(x => +x.from.slice(0, 4))) });
+  const lastPlaced = T => (T.entries.filter(x => x.ll).slice(-1)[0]) || null;
   function tripRow(tr, cur) {
     const to = tr.id === LIVE && LIVET ? LIVET.to : tr.to, nd = nDays(tr.from, to), live = tr.id === LIVE;
     const on = tr.id === cur && mapMode === 'trip', cls = `trip ${on ? 'on' : ''}${live ? ' live' : ''}`;
@@ -1524,8 +1527,8 @@
     const ctry = (tr.countries || []).filter(c => c !== 'CH'), cn = (ctry.length ? ctry : (tr.countries || [])).map(cName).join(', ');
     const tdx = `<span class="tdx"><span>${esc(t('nDays', nd))}</span><small>${esc(cn)}</small></span>${I('chevron-right', 16)}`;
     let sk = '';
-    sk = `<span class="skt${live ? ' cur' : ''}">${sketch2(ROUTES[tr.id], false, 72, 48, { pad: 8, stroke: 2 })}</span>`;
-    return `<button class="${cls} two" data-id="${tr.id}">${img()}<span class="m"><b>${clean(noYear(tr.title))}${live ? `<span class="atag">${LIVET && LIVET.to < TODAY ? 'Zuletzt' : 'Unterwegs'}</span>` : ''}</b><small>${esc(shortRange(tr.from, to))} · ${esc(t('nDays', nd))}</small></span>${sk}</button>`;
+    if (ROUTES[tr.id]) sk = `<span class="skt${live ? ' cur' : ''}">${sketch2(ROUTES[tr.id], false, 72, 48, { pad: 8, stroke: 2 })}</span>`; /* no route line: no empty box */
+    return `<button class="${cls} two" data-id="${tr.id}">${img()}<span class="m"><b>${clean(noYear(tr.title))}${live ? `<span class="atag">${LIVET && LIVET.to < TODAY ? 'Zuletzt' : 'Unterwegs'}</span>` : ''}</b><small><span class="nw">${esc(shortRange(tr.from, to))}</span> · <span class="nw">${esc(t('nDays', nd))}</span></small></span>${sk}</button>`;
     return `<button class="${cls}" data-id="${tr.id}">${img()}<span class="m"><b>${clean(tr.title)}</b><small>${esc(rangeTxt(tr.from, to))}</small><small>${t('nDays', nd)}</small></span>${sk}</button>`;
   }
   function planRow() {
@@ -1651,8 +1654,8 @@
     if (tab === 'weather' || tab === 'trips') { if (key === mapKey) return; mapKey = key; } else mapKey = '';
     dataCleanup();
     const restore = () => { applyVisited(); if (openIdx >= 0) focusDay(openIdx); else { const fr = overviewFrame(); fitB(fr.b, { fly: true, pads: fr.pads, maxZoom: fr.maxZoom }); } };
-    if (tab === 'weather' && TRIP.id === LIVE) {
-      const e = TRIP.entries[TRIP.entries.length - 1];
+    if (tab === 'weather' && TRIP.id === LIVE && lastPlaced(TRIP)) {
+      const e = lastPlaced(TRIP);
       focusLL(e.ll, 8, { duration: .6 });
       fetchWx(e.ll).then(d => {
         if (tab !== 'weather' || wxPill) return; const c = d && d.current, w = e.weather, code = c ? c.weather_code : w && w.code, tp = c ? c.temperature_2m : w && w.tempMax;
@@ -1691,7 +1694,7 @@
   /* ---------- scrubber (desktop) ---------- */
   (function () {
     const tr = $('#scrubTrack'); let dragging = false;
-    const build = () => { $$('.tick', tr).forEach(x => x.remove()); const n = TRIP.entries.length; for (let i = 0; i < n; i++) { const x = document.createElement('i'); x.className = 'tick'; x.style.left = (n > 1 ? i / (n - 1) : 0) * 100 + '%'; tr.appendChild(x); } };
+    const build = () => { $$('.tick', tr).forEach(x => x.remove()); if (!TRIP) return; const n = TRIP.entries.length; for (let i = 0; i < n; i++) { const x = document.createElement('i'); x.className = 'tick'; x.style.left = (n > 1 ? i / (n - 1) : 0) * 100 + '%'; tr.appendChild(x); } };
     buildTicks = build;
     const at = e => { const r = tr.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1); };
     const apply = e => {
@@ -1807,7 +1810,7 @@
       <div class="by"><img src="lib/brand/logo/mark.svg" width="16" height="16" alt=""><span>${t('by')}</span></div>`, null, 'acc');
     const selTh = S.theme || ('auto');
     $$('#sTheme button').forEach(b => { b.classList.toggle('on', b.dataset.th === selTh); b.onclick = () => { setTheme(b.dataset.th); $$('#sTheme button').forEach(x2 => x2.classList.toggle('on', x2 === b)); }; });
-    $$('#sFs button').forEach(b => { b.classList.toggle('on', b.dataset.fs === (S.fs || 'n')); b.onclick = () => { S.fs = b.dataset.fs; save(); document.documentElement.dataset.fs = S.fs; $$('#sFs button').forEach(x2 => x2.classList.toggle('on', x2 === b)); placeTabInd(); }; });
+    $$('#sFs button').forEach(b => { b.classList.toggle('on', b.dataset.fs === (S.fs || 'l')); b.onclick = () => { S.fs = b.dataset.fs; save(); document.documentElement.dataset.fs = S.fs; $$('#sFs button').forEach(x2 => x2.classList.toggle('on', x2 === b)); placeTabInd(); }; });
     $$('#sLang button').forEach(b => { b.classList.toggle('on', b.dataset.l === S.lang); b.onclick = () => { S.lang = b.dataset.l; save(); refreshAll(); accSheet(); }; });
     $$('.rrow').forEach(b => b.setAttribute('role', 'radio'));$$('.rrow').forEach(b => b.setAttribute('aria-checked', b.classList.contains('on')));
     const lo = $('#lo');if (lo) lo.onclick = async () => {
@@ -2141,7 +2144,7 @@
     PLAN = plan ? (Array.isArray(plan) ? plan : plan.stops || null) : null; if (PLAN && !PLAN.length) PLAN = null;
     OPTS = (plan && plan.options) || [];
     const rs = INDEX.trips.filter(tr => tr.route && tr.route.length > 1);
-    ROUTES = rs.length ? Object.fromEntries(rs.map(tr => [tr.id, tr.route])) : null;
+    ROUTES = Object.fromEntries(rs.map(tr => [tr.id, tr.route])); /* {} when the server sends no route lines */
     LIVE = pickLive();
     TRIP = LIVE ? asLive(await Mini.trip(LIVE)) : null; LIVET = TRIP;
     curIdx = TRIP ? TRIP.entries.length - 1 : 0; tab = 'days';

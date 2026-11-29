@@ -323,3 +323,8 @@ html[data-theme=light]{--input-line:#868c98}
 #dayhd h2.dt b{font-size:0.8125rem;font-weight:600;color:var(--sv-muted)}
 #dayhd h2.dt span{font-size:1rem;font-weight:600;color:var(--sv-ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .dlab{max-width:46vw;overflow:hidden;text-overflow:ellipsis}
+/* day header: buttons on one row, the date and title on their own full-width row below (no squeezed text) */
+html:root body.dayopen #dayhd{flex-wrap:wrap;row-gap:0}
+html:root #dayhd #dShare{margin-left:auto}
+html:root #dayhd h2.dt{order:10;flex:1 0 100%;padding:0 4px 8px}
+html:root #dayhd h2.dt{align-items:flex-start;text-align:left}

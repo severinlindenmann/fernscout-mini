@@ -144,7 +144,7 @@
     map.setBase = () => {
       [baseL, labL].forEach(l => l && l.remove());baseL = labL = null;
       const th = isDark() ? 'Dark_Gray' : 'Light_Gray';
-      const common = { minZoom: 7, maxZoom: 15, maxNativeZoom: 16, detectRetina: false, noWrap: true, keepBuffer: 1, updateWhenIdle: true };
+      const common = { minZoom: 4, maxZoom: 15, /* detail from zoom 4, also during the replay (owner, 29 Nov) */ maxNativeZoom: 16, detectRetina: false, noWrap: true, keepBuffer: 1, updateWhenIdle: true };
       baseL = L.tileLayer(ESRI(th + '_Base'), { ...common, opacity: 0.7, attribution: 'Esri' }).addTo(map);
       labL = L.tileLayer(ESRI(th + '_Reference'), { ...common, minZoom: 13, pane: 'labels' }).addTo(map);
     };
@@ -152,7 +152,7 @@
     L.control.attribution({ prefix: false, position: 'topright' }).addTo(map);
     const attr = el.querySelector('.leaflet-control-attribution');
     const fade = () => {
-      const o = Math.max(0, Math.min(1, (map.getZoom() - 7.25) / 1.25));
+      const o = Math.max(0, Math.min(1, (map.getZoom() - 4.25) / 1));
       tp.style.opacity = o; lp.style.opacity = o; if (attr) attr.style.opacity = o;
     };
     map.on('zoom zoomend', fade); fade();
