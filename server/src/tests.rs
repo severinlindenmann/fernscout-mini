@@ -769,3 +769,144 @@ fn old_readers_table_gets_the_approved_column() {
     assert_eq!(n, 0);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+// ---------- contacts (mini sync) ----------
+
+impl T {
+    async fn put_json(&self, uri: &str, v: Value) -> Resp {
+        let sync = format!("Bearer {SYNC}");
+        self.call("PUT", uri, &[("authorization", &sync), ("content-type", "application/json")], v.to_string()).await
+    }
+    async fn contacts(&self) -> Vec<Value> {
+        let r = self.get("/api/sync/contacts", &[("authorization", &format!("Bearer {SYNC}"))]).await;
+        assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+        r.json()["contacts"].as_array().unwrap().clone()
+    }
+    async fn contact(&self, email: &str) -> Value {
+        self.contacts().await.into_iter().find(|c| c["email"] == email).unwrap_or(Value::Null)
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn contacts_list_readers_requests_and_invites() {
+    let t = setup().await;
+    assert_eq!(t.get("/api/sync/contacts", &[]).await.status, 401);
+    assert_eq!(t.get("/api/sync/contacts", &[("authorization", &format!("Bearer {GPS}"))]).await.status, 401);
+    let before = crate::util::now_secs();
+    t.sign_in("Anna", "anna@example.ch").await;
+    // an access request (not invited) and an address only in guests.json
+    t.post("/api/auth/start", &[], json!({"name": "Eve", "email": "eve@example.ch"})).await;
+    t.write("guests.json", &json!(["anna@example.ch", {"email": "Bela@Example.ch", "name": "Béla"}]).to_string());
+    let list = t.contacts().await;
+    let emails: Vec<&str> = list.iter().map(|c| c["email"].as_str().unwrap()).collect();
+    assert_eq!(emails, ["anna@example.ch", "bela@example.ch", "eve@example.ch"], "sorted by e-mail");
+    let anna = &list[0];
+    assert_eq!((anna["name"].as_str(), anna["status"].as_str(), anna["invitedBy"].as_str()), (Some("Anna"), Some("active"), Some("owner")));
+    assert!(anna["firstSignIn"].as_i64().unwrap() >= before && anna["lastSignIn"] == anna["firstSignIn"]);
+    let bela = &list[1];
+    assert_eq!((bela["name"].as_str(), bela["from"].as_str(), bela["firstSignIn"].is_null()), (Some("Béla"), Some("guests.json"), true));
+    let eve = &list[2];
+    assert_eq!((eve["status"].as_str(), eve["invitedBy"].as_str(), eve["firstSignIn"].is_null()), (Some("pending"), Some("self"), true));
+    // first sign-in stays, last sign-in moves
+    let n = t.mails().len();
+    t.post("/api/auth/start", &[], json!({"name": "Anna", "email": "anna@example.ch"})).await;
+    let first = anna["firstSignIn"].as_i64().unwrap();
+    t.app.db.lock().unwrap().execute("UPDATE readers SET first_signin = first_signin - 100, last_signin = last_signin - 100", []).unwrap();
+    let m = t.mail(n).await.unwrap();
+    assert_eq!(t.post("/api/auth/verify", &[], json!({"email": "anna@example.ch", "code": code_of(&m)})).await.status, 200);
+    let anna = t.contact("anna@example.ch").await;
+    assert_eq!(anna["firstSignIn"].as_i64().unwrap(), first - 100);
+    assert!(anna["lastSignIn"].as_i64().unwrap() >= first);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn contacts_put_adds_renames_and_blocks_newest_wins() {
+    let t = setup().await;
+    let now = crate::util::now_secs();
+    assert_eq!(t.call("PUT", "/api/sync/contacts", &[("content-type", "application/json")], "{\"changes\":[]}").await.status, 401);
+    // add an invited person: they may sign in now, without guests.json
+    let r = t.put_json("/api/sync/contacts", json!({"changes": [{"email": "Carla@example.ch", "name": "Carla", "updated": now - 50}, {"email": "not an address"}, {"email": "x@example.ch", "status": "boss"}]})).await;
+    assert_eq!(r.status, 200);
+    let res = r.json()["results"].clone();
+    assert_eq!(res[0], json!({"email": "carla@example.ch", "applied": true}));
+    assert!(res[1]["error"].is_string() && res[2]["error"].is_string());
+    let carla = t.contact("carla@example.ch").await;
+    assert_eq!((carla["status"].as_str(), carla["invitedBy"].as_str(), carla["updated"].as_i64()), (Some("active"), Some("owner"), Some(now - 50)));
+    // an unchanged sign-in is no change; typing another name is one
+    t.post("/api/auth/start", &[], json!({"name": "Carla R.", "email": "carla@example.ch"})).await;
+    let m = t.mail(0).await.expect("an added contact is invited");
+    let tok = t.post("/api/auth/verify", &[], json!({"email": "carla@example.ch", "code": code_of(&m)})).await.json()["token"].as_str().unwrap().to_string();
+    // the sign-in happened after the laptop's change: an older rename from the laptop loses
+    let r = t.put_json("/api/sync/contacts", json!({"changes": [{"email": "carla@example.ch", "name": "Carla Old", "updated": now - 10}]})).await.json();
+    assert_eq!(r["results"][0], json!({"email": "carla@example.ch", "applied": false, "reason": "changed on the server since"}));
+    assert_eq!(t.contact("carla@example.ch").await["name"], "Carla R.");
+    // a newer rename wins; a time in the future counts as now
+    t.app.db.lock().unwrap().execute("UPDATE readers SET updated = updated - 100", []).unwrap();
+    let r = t.put_json("/api/sync/contacts", json!({"changes": [{"email": "carla@example.ch", "name": "Carla M.", "updated": now + 99999}]})).await.json();
+    assert_eq!(r["results"][0]["applied"], true);
+    let c = t.contact("carla@example.ch").await;
+    assert_eq!(c["name"], "Carla M.");
+    assert!(c["updated"].as_i64().unwrap() <= crate::util::now_secs());
+    // block: the session ends, no new mail
+    t.app.db.lock().unwrap().execute("UPDATE readers SET updated = updated - 100", []).unwrap();
+    let r = t.put_json("/api/sync/contacts", json!({"changes": [{"email": "carla@example.ch", "status": "removed"}]})).await.json();
+    assert_eq!(r["results"][0]["applied"], true);
+    assert_eq!(t.get("/api/me", &[("cookie", &cookie(&tok))]).await.json()["signedIn"], false);
+    assert_eq!(t.contact("carla@example.ch").await["status"], "removed");
+    let n = t.mails().len();
+    t.post("/api/auth/start", &[], json!({"name": "Carla", "email": "carla@example.ch"})).await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(t.mails().len(), n, "blocked");
+    // let in again
+    t.app.db.lock().unwrap().execute("UPDATE readers SET updated = updated - 100", []).unwrap();
+    t.put_json("/api/sync/contacts", json!({"changes": [{"email": "carla@example.ch", "status": "active"}]})).await;
+    t.post("/api/auth/start", &[], json!({"name": "Carla", "email": "carla@example.ch"})).await;
+    assert!(t.mail(n).await.is_some(), "active again");
+    // too many changes in one call
+    let many: Vec<Value> = (0..1001).map(|i| json!({"email": format!("p{i}@example.ch")})).collect();
+    assert_eq!(t.put_json("/api/sync/contacts", json!({"changes": many})).await.status, 413);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn private_folder_is_never_served() {
+    let t = setup().await;
+    t.write("private/contacts.json", r#"{"contacts": [{"email": "anna@example.ch"}]}"#);
+    std::fs::create_dir_all(t.app.web.clone()).unwrap();
+    std::fs::write(t.app.web.join("index.html"), "<html></html>").unwrap();
+    let sync = format!("Bearer {SYNC}");
+    let tok = t.sign_in("Anna", "anna@example.ch").await;
+    let c = cookie(&tok);
+    for (uri, h) in [
+        ("/private/contacts.json", vec![]),
+        ("/private/contacts.json", vec![("cookie", c.as_str())]),
+        ("/content/private/contacts.json", vec![]),
+        ("/media/private/x/contacts.json", vec![("cookie", c.as_str())]),
+        ("/media/..%2Fprivate/x/contacts.json", vec![("cookie", c.as_str())]),
+        ("/api/trips/..%2Fprivate%2Fcontacts", vec![("cookie", c.as_str())]),
+    ] {
+        let r = t.get(uri, &h).await;
+        assert!(!String::from_utf8_lossy(&r.body).contains("anna@example.ch"), "{uri} leaked it");
+        assert_ne!(r.status, StatusCode::OK, "{uri}");
+    }
+    // the sync token cannot read, write or list it either
+    assert_eq!(t.get("/api/sync/file/private/contacts.json", &[("authorization", &sync)]).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.call("PUT", "/api/sync/file/private/contacts.json", &[("authorization", &sync)], "{}").await.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.call("DELETE", "/api/sync/file/private/contacts.json", &[("authorization", &sync)], Body::empty()).await.status, StatusCode::FORBIDDEN);
+    let m = t.get("/api/sync/manifest", &[("authorization", &sync)]).await;
+    assert!(!String::from_utf8_lossy(&m.body).contains("private/"));
+}
+
+#[test]
+fn older_reader_tables_get_the_contact_columns() {
+    let db = rusqlite::Connection::open_in_memory().unwrap();
+    db.execute_batch(
+        "CREATE TABLE readers(id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL, last_seen INTEGER);
+         INSERT INTO readers(email, name, status, created, last_seen) VALUES ('anna@example.ch', 'Anna', 'active', 100, 200), ('eve@example.ch', 'Eve', 'pending', 150, NULL);",
+    )
+    .unwrap();
+    crate::auth::migrate(&db).unwrap();
+    crate::auth::migrate(&db).unwrap(); // twice is fine
+    let l = crate::contacts::list(&db, &[]).unwrap();
+    assert_eq!((l[0]["firstSignIn"].as_i64(), l[0]["lastSignIn"].as_i64(), l[0]["updated"].as_i64(), l[0]["invitedBy"].as_str()), (Some(100), Some(200), Some(100), Some("self")));
+    assert!(l[1]["firstSignIn"].is_null());
+}

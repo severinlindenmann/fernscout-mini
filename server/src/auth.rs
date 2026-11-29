@@ -17,7 +17,7 @@ use serde_json::{json, Value};
 use sha2::Sha256;
 
 pub const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS readers(id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, status TEXT NOT NULL, approved INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, last_seen INTEGER);
+CREATE TABLE IF NOT EXISTS readers(id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, status TEXT NOT NULL, approved INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, last_seen INTEGER, invited_by TEXT NOT NULL DEFAULT 'self', first_signin INTEGER, last_signin INTEGER, updated INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS signin_codes(id INTEGER PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL, code_hash TEXT NOT NULL, link_hash TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, expires INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, mailed INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS signin_codes_email ON signin_codes(email, created);
 CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, reader_id INTEGER NOT NULL REFERENCES readers(id) ON DELETE CASCADE, created INTEGER NOT NULL, expires INTEGER NOT NULL);
@@ -88,6 +88,18 @@ pub fn migrate(db: &rusqlite::Connection) -> Result<(), String> {
     let cols: Vec<String> = db.prepare("PRAGMA table_info(readers)").and_then(|mut st| st.query_map([], |r| r.get::<_, String>(1)).map(|it| it.flatten().collect())).map_err(|e| e.to_string())?;
     if !cols.iter().any(|c| c == "approved") {
         db.execute_batch("ALTER TABLE readers ADD COLUMN approved INTEGER NOT NULL DEFAULT 0;").map_err(|e| e.to_string())?;
+    }
+    // contacts (docs/api.md "Contacts"): who invited them, first and last sign-in, time of the last change
+    if !cols.iter().any(|c| c == "updated") {
+        db.execute_batch(
+            "ALTER TABLE readers ADD COLUMN invited_by TEXT NOT NULL DEFAULT 'self';
+             ALTER TABLE readers ADD COLUMN first_signin INTEGER;
+             ALTER TABLE readers ADD COLUMN last_signin INTEGER;
+             ALTER TABLE readers ADD COLUMN updated INTEGER NOT NULL DEFAULT 0;
+             UPDATE readers SET invited_by = 'owner' WHERE approved = 1;
+             UPDATE readers SET first_signin = created, last_signin = last_seen WHERE last_seen IS NOT NULL;
+             UPDATE readers SET updated = created;",
+        ).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -198,9 +210,19 @@ enum Allow {
 
 /// Addresses in content/guests.json: ["a@x.ch", {"email": "b@y.ch", "name": "B"}] or {"guests": [...]}.
 fn invited(app: &App, email: &str) -> bool {
-    let Some(v) = std::fs::read(app.content.join("guests.json")).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { return false };
+    guests(app).iter().any(|(e, _)| e == email)
+}
+
+/// (normalized e-mail, name) of every address in guests.json.
+pub fn guests(app: &App) -> Vec<(String, String)> {
+    let Some(v) = std::fs::read(app.content.join("guests.json")).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { return vec![] };
     let list = v.as_array().cloned().or_else(|| v["guests"].as_array().cloned()).unwrap_or_default();
-    list.iter().any(|g| g.as_str().or_else(|| g["email"].as_str()).map(|s| s.trim().eq_ignore_ascii_case(email)).unwrap_or(false))
+    list.iter()
+        .filter_map(|g| {
+            let e = norm_email(&json!(g.as_str().or_else(|| g["email"].as_str())?))?;
+            Some((e, clean_name(&g["name"])))
+        })
+        .collect()
 }
 
 pub fn allow_mode(app: &App) -> String {
@@ -290,7 +312,7 @@ pub async fn start(State(app): S, headers: HeaderMap, ext: Extensions, Json(b): 
             // an access request the owner can approve (GET api/readers)
             let pending: i64 = db.query_row("SELECT COUNT(*) FROM readers WHERE status = 'pending'", [], |r| r.get(0)).unwrap_or(0);
             if pending < MAX_PENDING {
-                let _ = db.execute("INSERT OR IGNORE INTO readers(email, name, status, created) VALUES (?1,?2,'pending',?3)", rusqlite::params![email, name, now]);
+                let _ = db.execute("INSERT OR IGNORE INTO readers(email, name, status, invited_by, created, updated) VALUES (?1,?2,'pending','self',?3,?3)", rusqlite::params![email, name, now]);
             }
         }
         allow == Allow::Yes
@@ -315,9 +337,13 @@ pub async fn start(State(app): S, headers: HeaderMap, ext: Extensions, Json(b): 
 fn finish(app: &App, db: &rusqlite::Connection, email: &str, name: &str, sid: String) -> Res {
     let now = now_secs();
     db.execute("UPDATE signin_codes SET used = 1 WHERE email = ?1", [email]).map_err(|e| err(500, &e.to_string()))?;
+    let by = if invited(app, email) { "owner" } else { "self" };
+    // the name the reader typed is a change like the owner's rename: the newer one wins (contacts sync)
     db.execute(
-        "INSERT INTO readers(email, name, status, created, last_seen) VALUES (?1,?2,'active',?3,?3) ON CONFLICT(email) DO UPDATE SET name = excluded.name, status = 'active', last_seen = excluded.last_seen",
-        rusqlite::params![email, name, now],
+        "INSERT INTO readers(email, name, status, invited_by, created, last_seen, first_signin, last_signin, updated) VALUES (?1,?2,'active',?4,?3,?3,?3,?3,?3)
+         ON CONFLICT(email) DO UPDATE SET updated = CASE WHEN name <> excluded.name OR status <> 'active' THEN excluded.updated ELSE updated END,
+           name = excluded.name, status = 'active', last_seen = excluded.last_seen, first_signin = COALESCE(first_signin, excluded.first_signin), last_signin = excluded.last_signin",
+        rusqlite::params![email, name, now, by],
     ).map_err(|e| err(500, &e.to_string()))?;
     let id: i64 = db.query_row("SELECT id FROM readers WHERE email = ?1", [email], |r| r.get(0)).map_err(|e| err(500, &e.to_string()))?;
     let days = session_days(app);
@@ -439,11 +465,12 @@ pub async fn readers_list(State(app): S, headers: HeaderMap, Query(q): Q) -> Res
     need(&app.sync_token, &headers, &q)?;
     let db = app.db.lock().unwrap();
     let mut st = db
-        .prepare("SELECT r.email, r.name, r.status, r.created, r.last_seen, (SELECT COUNT(*) FROM sessions s WHERE s.reader_id = r.id AND s.expires > ?1) FROM readers r ORDER BY r.created")
+        .prepare("SELECT r.email, r.name, r.status, r.created, r.last_seen, (SELECT COUNT(*) FROM sessions s WHERE s.reader_id = r.id AND s.expires > ?1), r.invited_by, r.first_signin, r.last_signin, r.updated FROM readers r ORDER BY r.created")
         .map_err(|e| err(500, &e.to_string()))?;
     let rows: Vec<Value> = st
         .query_map([now_secs()], |r| {
-            Ok(json!({"email": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "status": r.get::<_, String>(2)?, "created": r.get::<_, i64>(3)?, "lastSeen": r.get::<_, Option<i64>>(4)?, "sessions": r.get::<_, i64>(5)?}))
+            Ok(json!({"email": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "status": r.get::<_, String>(2)?, "created": r.get::<_, i64>(3)?, "lastSeen": r.get::<_, Option<i64>>(4)?, "sessions": r.get::<_, i64>(5)?,
+                "invitedBy": r.get::<_, String>(6)?, "firstSignIn": r.get::<_, Option<i64>>(7)?, "lastSignIn": r.get::<_, Option<i64>>(8)?, "updated": r.get::<_, i64>(9)?}))
         })
         .map_err(|e| err(500, &e.to_string()))?
         .flatten()
@@ -458,7 +485,7 @@ pub async fn readers_approve(State(app): S, headers: HeaderMap, Query(q): Q, Jso
     let name = clean_name(&b["name"]);
     let db = app.db.lock().unwrap();
     db.execute(
-        "INSERT INTO readers(email, name, status, approved, created) VALUES (?1, ?2, 'active', 1, ?3) ON CONFLICT(email) DO UPDATE SET status = 'active', approved = 1, name = CASE WHEN ?2 = '' THEN name ELSE ?2 END",
+        "INSERT INTO readers(email, name, status, approved, invited_by, created, updated) VALUES (?1, ?2, 'active', 1, 'owner', ?3, ?3) ON CONFLICT(email) DO UPDATE SET status = 'active', approved = 1, name = CASE WHEN ?2 = '' THEN name ELSE ?2 END, updated = ?3",
         rusqlite::params![email, name, now_secs()],
     ).map_err(|e| err(500, &e.to_string()))?;
     Ok(json(json!({"email": email, "status": "active"})))
@@ -470,7 +497,7 @@ pub async fn readers_remove(State(app): S, Path(email): Path<String>, headers: H
     let email = norm_email(&json!(email)).ok_or_else(|| err(400, "a valid e-mail address is required"))?;
     let db = app.db.lock().unwrap();
     db.execute(
-        "INSERT INTO readers(email, name, status, created) VALUES (?1, '', 'removed', ?2) ON CONFLICT(email) DO UPDATE SET status = 'removed', approved = 0",
+        "INSERT INTO readers(email, name, status, invited_by, created, updated) VALUES (?1, '', 'removed', 'owner', ?2, ?2) ON CONFLICT(email) DO UPDATE SET status = 'removed', approved = 0, updated = ?2",
         rusqlite::params![email, now_secs()],
     ).map_err(|e| err(500, &e.to_string()))?;
     let ended = db.execute("DELETE FROM sessions WHERE reader_id = (SELECT id FROM readers WHERE email = ?1)", [&email]).map_err(|e| err(500, &e.to_string()))?;
