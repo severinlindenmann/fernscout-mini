@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>fernscout-mini · Plan</title>
+<style>
+:root{--bg:#faf9f7;--s:#f3f1ee;--line:#e7e5e1;--text:#16181d;--muted:#6b7079;--accent:#d13b2e;--ok:#2f7d4f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-feature-settings:"tnum"}
+main{max-width:860px;margin:0 auto;padding:40px 20px 100px}
+.eyebrow{font-size:.8rem;color:var(--muted)}
+h1{font-size:clamp(1.7rem,4.5vw,2.4rem);letter-spacing:-.02em;line-height:1.15;margin:.3em 0 .4em}
+h2{font-size:1.25rem;letter-spacing:-.01em;margin:56px 0 10px;padding-top:18px;border-top:1px solid var(--line)}
+h3{font-size:1rem;margin:26px 0 6px}
+p,li{max-width:68ch}
+.muted{color:var(--muted)}
+a{color:var(--accent)}
+table{border-collapse:collapse;width:100%;font-size:.93rem;margin:10px 0}
+td,th{border-bottom:1px solid var(--line);padding:8px 8px 8px 0;text-align:left;vertical-align:top}
+th{font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--s);padding:1px 5px;border-radius:4px}
+pre{font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--s);border-radius:10px;padding:14px 16px;overflow:auto}
+.yes{color:var(--ok);font-weight:600}.no{color:var(--muted)}
+.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0}
+.flow div{border:1px solid var(--line);border-radius:10px;padding:12px;background:#fff;font-size:.9rem}
+.flow b{display:block;margin-bottom:4px}
+@media(max-width:720px){.flow{grid-template-columns:1fr 1fr}}
+.ms{border-left:2px solid var(--line);padding:2px 0 2px 16px;margin:14px 0}
+.ms b{display:block}
+.ms.now{border-color:var(--accent)}
+.note{border-left:2px solid var(--accent);padding:4px 14px;margin:16px 0;background:#fff}
+nav.toc{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.9rem;margin:18px 0 0}
+nav.toc a{color:var(--muted);text-decoration:none}nav.toc a:hover{color:var(--accent)}
+.back{position:fixed;left:16px;top:14px;font-size:.85rem;color:var(--muted);text-decoration:none;background:var(--bg);padding:4px 8px;border-radius:6px}
+</style>
+</head>
+<body>
+<a class="back" href="../">← Overview</a>
+<main>
+<div class="eyebrow">fernscout-mini · Plan v2 · 28 Nov 2026 · <a href="v1.html">v1</a></div>
+<h1>A small travel blog that lives in a folder, and a phone app that only sends where you are.</h1>
+<p class="muted">Built from your checklist, round-2 and round-3 feedback, and a working Rust test server. Mockup: <a href="../r3/">round 3</a>.</p>
+<nav class="toc">
+  <a href="#decided">What you decided</a><a href="#design">Design changes</a><a href="#arch">How it works</a>
+  <a href="#sync">Sync with a token</a><a href="#config">Config file</a><a href="#stack">Stack and repo</a>
+  <a href="#phone">iPhone app</a><a href="#data">Your 30 trips</a><a href="#skills">Skills</a>
+  <a href="#orch">orch requests</a><a href="#steps">Steps</a>
+</nav>
+
+<h2 id="decided">What you decided</h2>
+<table>
+<tr><th>In</th><th>Out (or later, as a skill)</th></tr>
+<tr><td>
+Map with the snake, street detail when zoomed in, "now" card with live weather, weather per day, sunrise/sunset,
+CO2 per transport mode, budget (total vs plan, per day, per category, per country), day entries, transport per day
+and per track piece, full-screen photo gallery, guest comments, one-tap reactions, "new since your last visit",
+DE / EN / HU, archive, lifetime map, 2027 plan as a ghost route, own tiny iPhone app with batched uploads, live
+position with a 6 h delay you set, local preview skill, two-way content sync, EXIF stripping, your traveller <b>figures</b> (with a generate-figures skill), landing page for new visitors, weather page, budget only when a trip has one, photo pins on the map, street-level zoom.<br><br><b>Settled:</b> site at <code>publish.severin.io/a/travel</code> (an orch mini app), repo <code>severinlindenmann/fernscout-mini</code> (public, MIT), guest-only by default, live delay 6 h.
+</td><td class="muted">
+Private tier (only public + guest), stats strip, who-wrote-it badge, on-this-day, search, food/phrase fields,
+offline web app, the lifetime "world map" view, an import-fernscout skill. Email digest and photo book later as <b>local skills</b> in the same repo, not features of the site. Retiring fernscout.ch is a separate task.
+</td></tr>
+</table>
+
+<h2 id="design">Design: what changed from round 1</h2>
+<ul>
+<li><b>One design instead of four:</b> Faden's map-first layout and scroll-equals-time, with Almanach's logbook rows as the day list.</li>
+<li><b>No emoji anywhere.</b> One icon family, <a href="https://lucide.dev">Lucide</a> (ISC licence, 1.5–2 px line icons), for transport, weather and the snake's head. I compared it with Phosphor (MIT, has a duotone style), Tabler (MIT, 5000 icons) and Meteocons (MIT, animated weather icons). Lucide won because its icons sit quietly next to text. If you want livelier weather, Meteocons could be swapped in for weather only.</li>
+<li><b>Calmer, less "generated":</b>
+  <ul>
+  <li>One typeface (Inter) with tabular numbers. No typewriter fonts, stamps or badges.</li>
+  <li>A single red, used only for the route, the live dot and the active state.</li>
+  <li>Short labels, no explanation sentences, country names instead of flags.</li>
+  </ul></li>
+<li><b>The map frames the trip, not the world.</b> The flight from home is drawn, but the map zooms to where you actually are; "Whole route" shows everything.</li>
+<li><b>Street detail from zoom 8:</b> country shapes far out (the severin.io look), streets when you zoom into a town. In the product this comes from Protomaps vector tiles (the 57 MB <code>world.pmtiles</code> already on Hostinger, plus a small city-detail extract) or OpenFreeMap. No 130 GB tile server.</li>
+<li><b>Round 3:</b> a calm landing page for strangers (blog name, one sentence, a drifting map with no exact position, the code field), a weather page that updates with your position, Reisen as a list by year with small route sketches instead of the world map, street-level zoom when a day opens, photo pins, and a steady replay (about 3 days per second, under 8 s for a 3-week trip).</li>
+<li><b>Guests:</b> a first name and one family code. The code can also be a link (<code>…/?code=balaton</code>). The browser stays signed in.</li>
+</ul>
+
+<h2 id="arch">How it works</h2>
+<div class="flow">
+  <div><b>1 · Folder</b>Your trips on the laptop. Same files as fernscout.ch today. This is the truth.</div>
+  <div><b>2 · Preview</b><code>mini preview</code> runs the exact server and pages from the repo against your folder, on localhost.</div>
+  <div><b>3 · Sync</b><code>mini sync</code> sends only changed content files with your sync token. No build, no app code.</div>
+  <div><b>4 · Site</b>The same server on Hostinger reads the folder on every request, so a new day is live the moment its file lands.</div>
+</div>
+<p>The app (server and pages) is updated separately and rarely: <code>git pull</code> + container restart, or a GitHub release. Content and code never travel together.</p>
+<p><b>Location and weather live in the folder too.</b> The phone talks directly to the server. The server appends its points to <code>gps/2026-11.jsonl</code> and, for the newest point, fetches the weather into <code>weather/now.json</code> and <code>weather/2026-11.jsonl</code>. These files are content like any day, so <code>mini sync</code> brings them down and your laptop has exactly the same data as the server. You can also add or fix GPS or weather locally and sync it back up. For these log files the server merges by timestamp instead of overwriting, so nothing the phone sent in the meantime is lost.</p>
+<p>Only <b>comments and reactions</b> stay server-side (SQLite next to the folder), and the sync copies them down read-only for the preview.</p>
+
+<h2 id="sync">Sync: only new days and data, with a managed token</h2>
+<h3>Tokens</h3>
+<ul>
+<li>Tokens are <b>server settings set when the app is deployed</b>, not something the app creates: <code>MINI_SYNC_TOKEN</code> (laptop), <code>MINI_GPS_TOKEN</code> (phone), <code>MINI_SECRET</code> (signs reader sessions and mail codes), <code>MINI_SMTP_URL</code> (the mail account that sends sign-in codes). You generate them once (stored in Proton Pass) and set them in the deploy.</li>
+<li>Locally the sync token goes into the macOS Keychain (<code>mini login https://publish.severin.io/a/travel</code>), never into the repo or the folder. The phone gets its token by scanning a QR code.</li>
+<li>The sync token can read the manifest and write or delete content files. The GPS token can only send points. To revoke one, change the setting and redeploy.</li>
+</ul>
+<h3>What one sync does</h3>
+<pre>mini sync
+  1. scan the folder → list of files with sha256 + size     (trips/**, config.json)
+  2. GET  /api/sync/manifest            (Bearer sync-token) → what the server has
+  3. diff: new, changed, deleted
+  4. photos: make 2 sizes (2000 px, 640 px), strip EXIF location, keep originals local
+  5. PUT  /api/sync/file/&lt;path&gt;          only new/changed files, resumable, 4 at a time
+  6. DELETE /api/sync/file/&lt;path&gt;       files you removed (asks first if more than 10)
+  7. pull: new/changed gps/*.jsonl, weather/*  → merged into your folder
+          comments + reactions              → .mini/inbox (read-only copy)
+  8. print: "2 new days, 33 photos, config changed · 35 files · 28 MB · 41 s"</pre>
+<p class="muted">fernscout already has the same pattern (<code>/api/v2/&lt;user&gt;/sync/manifest</code> and <code>/sync/file</code>). mini reuses the idea, single-user and much smaller.</p>
+<h3>Safety</h3>
+<ul>
+<li>Upload goes to a temp name, then is renamed, so a reader never sees half a file. The manifest is checked again at the end.</li>
+<li>A dry run (<code>mini sync --dry-run</code>) shows the list without sending. The preview's Sync button shows the same list before it starts.</li>
+<li>The server refuses paths outside <code>trips/</code>, <code>gps/</code>, <code>weather/</code>, <code>figures/</code> and <code>config.json</code>, and files over 25 MB (videos up to 500 MB).</li>
+<li>Log files (<code>gps/</code>, <code>weather/</code>) are merged line by line by timestamp, and the sync never deletes them.</li>
+</ul>
+
+<h2 id="signin">Sign-in by e-mail (round 7)</h2>
+<ul>
+<li>A reader types <b>first name and e-mail</b>. The server mails a <b>6-digit code and a link</b> (both valid 15 minutes, one use). Either one signs in.</li>
+<li>After that the browser keeps a signed session for <b>365 days</b>. When it runs out the page says "Willkommen zurück, Anna" with one button "Neuen Link schicken".</li>
+<li>Comments carry the real person (name + e-mail) instead of a free name. Readers can sign out; you can remove a reader on the server, which ends their session.</li>
+<li>Limits: at most 5 codes per address per hour, 5 wrong tries per code, the same answer for known and unknown addresses (no address probing).</li>
+<li>Mail sending needs an SMTP account (<code>MINI_SMTP_URL</code>), e.g. a send-only address on severin.io. Proton needs a paid plan for SMTP; a small transactional provider costs a few francs a month. Open: which one (asked in the ticket).</li>
+<li>Replaces the shared family code <code>MINI_GUEST_CODE</code>. The private-link fallback for mini apps without cookies stays a feature request for orch.</li>
+</ul>
+<h2 id="config">Config file (synced like content)</h2>
+<pre>config.json
+{
+  "title": "Sevi + Viki",
+  "languages": ["de", "en", "hu"],
+  "currency": "CHF",
+  "visibility": "guest",              // default for trips: "public" or "guest"
+  "guest": {
+    "signIn": "email",                 // first name + e-mail, code or link by mail
+    "sessionDays": 365,
+    "allow": "invited",                // "invited": only addresses in guests.json (or approved by you) | "anyone"
+    "comments": true,
+    "reactions": true
+  },
+  "live": {
+    "enabled": true,
+    "delayHours": 6,                   // you set it, sync sends it
+    "precision": "town",               // "town" | "exact"
+    "hideAround": [{ "name": "home", "radiusM": 1000 }]   // coordinates stay local, only the radius rule syncs
+  },
+  "map": { "detailFromZoom": 8 }
+}</pre>
+<p>Per trip and per day: <code>"visibility": "public" | "guest"</code>. A photo can be <code>guest</code> on a public day. The server sends guest-only files and text only to a browser with a valid guest cookie, so hiding isn't just CSS.</p>
+
+<h2 id="stack">Stack and repo</h2>
+<p><b>Tested today:</b> a Rust test server (axum) that reads your folder directly, run on this Mac against 3 real trips:</p>
+<table>
+<tr><th>Measured</th><th>Result</th></tr>
+<tr><td>Photo already sized (cached)</td><td>2–3 ms (p50), about 6000 requests/s</td></tr>
+<tr><td>Photo first time at a new size (640 px / 1280 px)</td><td>about 145 ms, made once, then cached for a year</td></tr>
+<tr><td>Trip data (JSON) from the folder</td><td>1.7 ms, refreshed automatically when a file changes</td></tr>
+<tr><td>Program size</td><td>4.9 MB; container about 80 MB</td></tr>
+<tr><td>Sync, GPS + weather, merge, guest tokens, comments</td><td>all working; self-test passes</td></tr>
+</table>
+<p class="muted">Not yet tested on Kiri: that needs the publish add-on turned on (asked in the ticket). The Dockerfile follows the orch Rust template.</p>
+<table>
+<tr><th>Part</th><th>Choice</th><th>Why</th></tr>
+<tr><td>Server</td><td>Rust: axum + tokio, image resizing built in, SQLite (rusqlite)</td><td>One small binary, fast, low memory, runs as an orch mini app (docker stack).</td></tr>
+<tr><td>Pages</td><td>Plain HTML + small JavaScript modules, no framework, no build</td><td>Works under <code>/a/travel</code> with relative links, loads fast on phones, the preview is the site.</td></tr>
+<tr><td>Map</td><td>MapLibre GL + one Protomaps <code>.pmtiles</code> file served by the Rust server</td><td>Country shapes far out, streets close in, smooth zoom and route drawing; no tile server, no key.</td></tr>
+<tr><td>Photos</td><td>Resized on the server on first view, cached; laptop strips location and converts HEIC before sync</td><td>Measured 2–3 ms once cached.</td></tr>
+<tr><td>Weather</td><td>open-meteo, fetched by the server with each new position</td><td>Free, no key.</td></tr>
+</table>
+<pre>fernscout-mini/              MIT, public
+  server/                    Rust (axum): pages, api/sync, api/gps, api/guest, api/now, media
+  web/                       CSS, JS, icons (Lucide), map style
+  cli/                       mini preview | sync | login (Rust, same crate)
+  ios/                       SwiftUI tracker app
+  skills/                    Claude skills (see below)
+  example/                   a small sample trip so anyone can try it
+  deploy/                    Dockerfile, compose, Caddy snippet
+  docs/                      folder format, sync protocol, privacy</pre>
+
+<h2 id="phone">iPhone app</h2>
+<ul>
+<li><b>One screen</b> (SwiftUI): recording on/off, last upload, points today, server, "send now". No web view, no camera, no push, no widgets.</li>
+<li><b>Battery approach, taken from fernscout's recorder:</b>
+  <ul>
+  <li>iOS wakes the app for big location changes and for arrivals/departures ("visits").</li>
+  <li>Precise GPS (100 m) runs only between leaving and arriving, then stops; a 150 m fence wakes it again.</li>
+  <li>The motion sensor gives walk/bike/car for free. Altitude is now recorded too, for the altitude profile.</li>
+  </ul></li>
+<li><b>Uploads:</b> points collect in a file on the phone and are sent in a batch every 4 h (setting: 2–8 h), or on "send now". Failed batches retry for 7 days. Endpoint <code>POST /api/gps</code> with the <code>gps</code> token (paired by QR code from <code>mini token new --scope gps --qr</code>).</li>
+<li><b>Permissions kept:</b> Location "Always" + "When in use", background location, Motion (optional). <b>Dropped:</b> camera, microphone, photos, notifications, app group, widgets, Live Activity, share extension, universal links.</li>
+<li><b>App Store:</b> ship as a new version of the existing fernscout app (same bundle id, so the listing and testers stay). Write review notes that explain the "Always" reason plainly and include a demo server. TestFlight first. If Apple rejects it as too thin (guideline 4.2), fall back to TestFlight-only or OwnTracks.</li>
+</ul>
+
+<h2 id="data">Your 30 trips</h2>
+<ul>
+<li>The folder format stays: <code>trip.json</code>, <code>entries/&lt;date&gt;-&lt;slug&gt;.json</code>, <code>media/</code>, <code>track.json</code>. mini reads them unchanged.</li>
+<li>Ignored (may stay in the folder): figures, postcards, photobooks, WhatsApp inbox, contacts, studio files, <code>declined</code> notes.</li>
+<li>Mapping: <code>guest</code> → guest. The one <code>private</code> trip (daily updates) is left out of sync unless you change it. Photos marked <code>private</code> become guest.</li>
+<li>Figures come over as they are (<code>figures/*.json</code>); the site shows them, the generate-figures skill makes new ones.</li>
+<li>The one-time copy of your 30 trips is a manual step (as I did for the mockups); no import skill.</li>
+</ul>
+
+<h2 id="skills">Claude skills in the repo</h2>
+<table>
+<tr><td><code>mini-new-day</code></td><td>Write a day from photos, notes and GPS: place, weather, costs, transport, DE + EN + HU.</td></tr>
+<tr><td><code>mini-preview</code></td><td>Start the preview, check it as public and as guest at phone width.</td></tr>
+<tr><td><code>mini-sync</code></td><td>Dry run, then sync; report what went up and what came back.</td></tr>
+<tr><td><code>mini-privacy-check</code></td><td>Before sync: nothing guest-only marked public, no home on the map, no EXIF.</td></tr>
+<tr><td><code>mini-setup-server</code></td><td>Deploy as orch mini app, set the four settings, backup.</td></tr>
+<tr><td><code>generate-figures</code></td><td>Make or update your traveller figures (figures/*.json, the same as on fernscout.ch) for a trip.</td></tr>
+<tr><td class="muted"><code>mini-share-day</code> (later)</td><td class="muted">Turn a day into an email for family.</td></tr>
+<tr><td class="muted"><code>mini-photobook</code> (later)</td><td class="muted">Local photobook with live preview.</td></tr>
+</table>
+
+<h2 id="orch">What orch would need (feature requests)</h2>
+<ol>
+<li><b>Settings for apps:</b> a way to set secret settings for a docker app at deploy time (e.g. <code>[env]</code> names in app.toml, values from the workspace secrets). Today <code>orch publish app</code> has none, so the four tokens have no clean place.</li>
+<li><b>Remembering guests:</b> mini apps run with no cookies or browser storage. Without that, a guest has to keep a personal link (<code>…/a/travel/?g=…</code>). Ask: an app.toml opt-in for first-party cookies on the app's own path.</li>
+<li><b>Room for content:</b> confirm <code>$DATA_DIR</code> can hold several GB (your trips are about 4 GB with originals, about 600 MB without) and survives redeploys; backups of it.</li>
+<li><b>Pass-through:</b> the publish proxy must keep the app's <code>Cache-Control</code>/<code>ETag</code> headers and HTTP Range requests (videos, map file), and allow uploads up to 500 MB on the sync path.</li>
+</ol>
+
+<h2 id="steps">Steps</h2>
+<div class="ms now"><b>0 · Design sign-off</b>Round 3 mockup after the review pass; publish add-on on; orch feature requests filed.</div>
+<div class="ms"><b>1 · Repo and server</b>New repo, Rust server from today's test, folder reader, pages for trip, days, weather, budget, Reisen, landing. <span class="muted">~3 days</span></div>
+<div class="ms"><b>2 · Map</b>MapLibre + pmtiles, snake, photo pins, street zoom, 2027 ghost route. <span class="muted">~2 days</span></div>
+<div class="ms"><b>3 · Guests</b>Code and link, first name, comments, reactions, new since last visit, guest-only enforced on the server. <span class="muted">~1 day</span></div>
+<div class="ms"><b>4 · Sync</b><code>mini sync</code> both ways with the merge rule, Keychain login, Sync button in the preview. <span class="muted">~2 days</span></div>
+<div class="ms"><b>5 · Online</b>Deploy as orch mini app at publish.severin.io/a/travel, settings, copy of the 30 trips and figures, backup. Needs your OK. <span class="muted">~1 day</span></div>
+<div class="ms"><b>6 · iPhone app</b>SwiftUI tracker from fernscout's recorder (plus altitude), QR pairing, TestFlight, then App Store as a new version of the fernscout app. <span class="muted">~3 days + review</span></div>
+<div class="ms"><b>7 · Skills and docs</b>mini-new-day, mini-preview, mini-sync, mini-privacy-check, mini-setup-server, generate-figures; README and example trip. <span class="muted">~1 day</span></div>
+</main>
+</body>
+</html>
