@@ -13,7 +13,7 @@
 //!
 //! What the last sync saw on the server is kept in `private/.contacts-state.json`, so a change in the file can be
 //! told from a change on the server.
-use crate::local;
+
 use crate::remote::{Client, NetError};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -108,15 +108,23 @@ impl Report {
     }
 }
 
-/// What the owner can change about a person: (name, status).
+/// What the owner can change about a person: name, status, and for the weekly teaser the language
+/// (`"lang": "de"`, empty = not known) and `"mail": "weekly" | "off"` (empty = not set in the file).
 #[derive(Clone, Debug, PartialEq)]
 struct Editable {
     name: String,
     status: String,
+    lang: String,
+    mail: String,
 }
 
 fn editable(v: &Value) -> Editable {
-    Editable { name: v["name"].as_str().unwrap_or("").trim().to_string(), status: v["status"].as_str().unwrap_or("active").to_string() }
+    Editable {
+        name: v["name"].as_str().unwrap_or("").trim().to_string(),
+        status: v["status"].as_str().unwrap_or("active").to_string(),
+        lang: v["lang"].as_str().unwrap_or("").trim().to_lowercase(),
+        mail: v["mail"].as_str().unwrap_or("").trim().to_lowercase(),
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -153,6 +161,12 @@ impl Change {
                 }
                 if let Some(st) = self.status_change() {
                     v["status"] = json!(st);
+                }
+                if !e.lang.is_empty() && self.before.as_ref().map(|b| b.lang != e.lang).unwrap_or(true) {
+                    v["lang"] = json!(e.lang);
+                }
+                if !e.mail.is_empty() && self.before.as_ref().map(|b| b.mail != e.mail).unwrap_or(true) {
+                    v["mail"] = json!(e.mail);
                 }
             }
         }
@@ -237,11 +251,11 @@ fn read_state(content: &Path, url: &str) -> State {
 }
 
 fn write_state(content: &Path, url: &str, s: &State) -> Result<(), String> {
-    let base: Map<String, Value> = s.base.iter().map(|(k, e)| (k.clone(), json!({"name": e.name, "status": e.status}))).collect();
+    let base: Map<String, Value> = s.base.iter().map(|(k, e)| (k.clone(), json!({"name": e.name, "status": e.status, "lang": e.lang, "mail": e.mail}))).collect();
     let pending: Map<String, Value> = s
         .pending
         .iter()
-        .map(|(k, (to, ts))| (k.clone(), match to { Some(e) => json!({"name": e.name, "status": e.status, "ts": ts}), None => json!({"removed": true, "ts": ts}) }))
+        .map(|(k, (to, ts))| (k.clone(), match to { Some(e) => json!({"name": e.name, "status": e.status, "lang": e.lang, "mail": e.mail, "ts": ts}), None => json!({"removed": true, "ts": ts}) }))
         .collect();
     let v = json!({"url": url, "base": base, "pending": pending});
     let f = state_file(content);
@@ -271,12 +285,22 @@ fn person(server: Option<&Value>, mine: Option<&Value>, show: Option<&Editable>,
         }
         o.insert("name".into(), s["name"].clone());
         o.insert("status".into(), s["status"].clone());
+        if let Some(l) = s["lang"].as_str() {
+            o.insert("lang".into(), json!(l));
+        }
+        o.insert("mail".into(), json!(s["mail"].as_str().unwrap_or("weekly")));
     } else {
         o.insert("invitedBy".into(), json!("owner"));
     }
     if let Some(e) = show {
         o.insert("name".into(), json!(e.name));
         o.insert("status".into(), json!(e.status));
+        if !e.lang.is_empty() {
+            o.insert("lang".into(), json!(e.lang));
+        }
+        if !e.mail.is_empty() {
+            o.insert("mail".into(), json!(e.mail));
+        }
     }
     o.insert("source".into(), json!(source));
     Value::Object(o)
@@ -353,9 +377,29 @@ pub fn sync(client: &Client, content: &Path, o: &Options) -> Result<Report, Stri
                 }
                 _ => {}
             }
-            // an empty name is no rename
-            if let (true, Some(b)) = (e.name.is_empty(), &before) {
-                e.name = b.name.clone();
+            // an empty name is no rename; a language or teaser setting left out is no change either
+            if let Some(b) = &before {
+                if e.name.is_empty() {
+                    e.name = b.name.clone();
+                }
+                if e.lang.is_empty() {
+                    e.lang = b.lang.clone();
+                }
+                if e.mail.is_empty() {
+                    e.mail = b.mail.clone();
+                }
+            }
+            let bad_lang = !e.lang.is_empty() && !(e.lang.len() == 2 && e.lang.chars().all(|c| c.is_ascii_lowercase()));
+            let bad_mail = !["", "weekly", "off"].contains(&e.mail.as_str());
+            if bad_lang || bad_mail {
+                rep.warnings.push(format!("{FILE}: {email}: use \"lang\": \"de\" (two letters) and \"mail\": \"weekly\" or \"off\". Not sent"));
+                let b = before.clone().unwrap_or(Editable { name: String::new(), status: String::new(), lang: String::new(), mail: String::new() });
+                if bad_lang {
+                    e.lang = b.lang;
+                }
+                if bad_mail {
+                    e.mail = b.mail;
+                }
             }
             // no change, or the server has it already (an earlier answer got lost)
             if before.as_ref() == Some(&e) || srv.get(email).map(editable).as_ref() == Some(&e) {

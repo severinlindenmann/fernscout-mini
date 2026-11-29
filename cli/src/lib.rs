@@ -4,6 +4,8 @@ pub mod config;
 pub mod contacts;
 pub mod keychain;
 pub mod local;
+pub mod mail;
+pub mod mail_preview;
 pub mod preview;
 pub mod remote;
 pub mod summary;

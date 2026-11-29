@@ -176,6 +176,8 @@ pub struct Ctx<'a> {
     pub site: &'a str,
     pub t: &'a Text,
     pub map_url: Option<&'a str>,
+    /// the map's credit line ("© OpenStreetMap"), shown small under it
+    pub map_credit: Option<&'a str>,
     pub photo_url: Option<&'a str>,
     pub day_url: &'a str,
     pub week_url: &'a str,
@@ -230,6 +232,10 @@ pub fn render(c: &Ctx) -> (String, String, String) {
             m = esc(m),
             alt = esc(&format!("{}: {}", w.map, t.button)),
         );
+        if let Some(cr) = c.map_credit.filter(|c| !c.is_empty()) {
+            h += &format!(r#" <tr><td class="pad mut" style="padding:4px 32px 0;font:400 11px/1.4 {FONT};color:#8a909b;text-align:right">{}</td></tr>
+"#, esc(cr));
+        }
     }
     h += &format!(
         r#" <tr><td class="pad" style="padding:24px 32px 6px;font:400 17px/1.55 {FONT};color:#0f1115">
@@ -427,7 +433,8 @@ fn store_draft(app: &App, b: &Value) -> Result<Value, (u16, String)> {
         atomic_write(&img_dir(app).join(&name), &png).map_err(|e| (500, e.to_string()))?;
         images["map"] = json!(name);
     }
-    let d = json!({"week": week, "trip": trip, "day": day, "from": m["from"], "to": m["to"], "texts": parsed, "images": images, "stored": now_secs()});
+    let credit = m["mapCredit"].as_str().map(|c| c.chars().take(120).collect::<String>());
+    let d = json!({"week": week, "trip": trip, "day": day, "from": m["from"], "to": m["to"], "mapCredit": credit, "texts": parsed, "images": images, "stored": now_secs()});
     atomic_write(&draft_file(app, &week), serde_json::to_string_pretty(&d).unwrap().as_bytes()).map_err(|e| (500, e.to_string()))?;
     Ok(d)
 }
@@ -471,7 +478,8 @@ fn build(app: &App, base: &str, d: &Value, r: &Recipient, personal: bool) -> Bui
     };
     let cfg = app.config();
     let site = cfg["title"].as_str().unwrap_or("fernscout-mini").to_string();
-    let c = Ctx { lang: &r.lang, name: &r.name, site: &site, t: &t, map_url: map.as_deref(), photo_url: photo.as_deref(), day_url: &day_url, week_url: &week_url, prefs_url: &prefs_url, others: langs };
+    let credit = d["mapCredit"].as_str().map(String::from);
+    let c = Ctx { lang: &r.lang, name: &r.name, site: &site, t: &t, map_url: map.as_deref(), map_credit: credit.as_deref(), photo_url: photo.as_deref(), day_url: &day_url, week_url: &week_url, prefs_url: &prefs_url, others: langs };
     let (subject, html, text) = render(&c);
     let mut headers = vec![];
     if personal {
@@ -735,11 +743,12 @@ fn by_unsub(db: &rusqlite::Connection, u: &str) -> Option<(String, String, Strin
 }
 
 /// Changes the reader's teaser setting and/or language (a reader the server does not have yet, from
-/// guests.json, gets a row). Counts as a change for the contacts sync.
+/// guests.json, gets a row). Counts as a change for the contacts sync. Never lets anyone in: a new row is
+/// not approved, so whether they may sign in still depends on guests.json alone.
 pub fn set_prefs(db: &rusqlite::Connection, email: &str, name: &str, mail: Option<&str>, lang: Option<&str>) -> Result<(), String> {
     let now = now_secs();
     db.execute(
-        "INSERT INTO readers(email, name, status, approved, invited_by, created, updated, mail, lang) VALUES (?1, ?2, 'active', 1, 'owner', ?3, ?3, COALESCE(?4, 'weekly'), ?5)
+        "INSERT INTO readers(email, name, status, approved, invited_by, created, updated, mail, lang) VALUES (?1, ?2, 'active', 0, 'owner', ?3, ?3, COALESCE(?4, 'weekly'), ?5)
          ON CONFLICT(email) DO UPDATE SET mail = COALESCE(?4, mail), lang = COALESCE(?5, lang), updated = ?3",
         rusqlite::params![email, name, now, mail, lang],
     )
@@ -883,7 +892,7 @@ mod unit {
     #[test]
     fn renders_escaped_with_every_part() {
         let t = Text { subject: "Week <2>".into(), header: "Week 2".into(), button: "Bay".into(), caption: "Kayak".into(), stats: "7 days".into(), signature: "Sevi".into(), translated: false, text: "Two & more.".into() };
-        let c = Ctx { lang: "en", name: "Lukas", site: "Sevi + Viki", t: &t, map_url: Some("https://x/m.png"), photo_url: Some("https://x/p.jpg"), day_url: "https://x/mail/open?k=1", week_url: "https://x/mail/open?k=1&to=week", prefs_url: "https://x/mail/prefs?u=2", others: vec!["de".into(), "en".into()] };
+        let c = Ctx { lang: "en", name: "Lukas", site: "Sevi + Viki", t: &t, map_url: Some("https://x/m.png"), map_credit: Some("© OpenStreetMap"), photo_url: Some("https://x/p.jpg"), day_url: "https://x/mail/open?k=1", week_url: "https://x/mail/open?k=1&to=week", prefs_url: "https://x/mail/prefs?u=2", others: vec!["de".into(), "en".into()] };
         let (s, h, x) = render(&c);
         assert_eq!(s, "Week <2>");
         assert!(h.contains("Week &lt;2&gt;") && !h.contains("Week <2>"));

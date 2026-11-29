@@ -1126,6 +1126,19 @@ async fn teaser_unsubscribe_one_click_and_settings_page() {
     assert_eq!(t.post("/api/mail/prefs", &[], json!({"u": u, "mail": "weekly", "lang": "hu"})).await.json(), json!({"mail": "weekly", "lang": "hu"}));
     assert_eq!(t.post("/api/mail/prefs", &[], json!({"u": u, "mail": "daily"})).await.status, 400);
     assert_eq!(t.post("/api/mail/prefs", &[], json!({"u": "test", "mail": "off"})).await.status, 404);
+    // a settings change never lets anyone in: Dora (invited, never signed in) unsubscribes, then the owner
+    // takes her off the invite list; she can no longer sign in
+    t.write("guests.json", &json!(["anna@example.ch", "dora@example.ch"]).to_string());
+    let r = t.post("/api/mail/send", &[("authorization", &sync)], teaser("2026-W48")).await;
+    assert_eq!(r.json()["total"], 3, "{}", r.json());
+    t.wait_job().await;
+    let dora = teaser_mails(&t).into_iter().find(|m| m.to == "dora@example.ch").unwrap();
+    assert_eq!(t.call("POST", &format!("/api/mail/unsubscribe?u={}", unsub_of(&dora)), &[], Body::empty()).await.status, 200);
+    t.write("guests.json", &json!(["anna@example.ch"]).to_string());
+    let n = t.mails().len();
+    t.post("/api/auth/start", &[], json!({"name": "Dora", "email": "dora@example.ch"})).await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(t.mails().len(), n, "no code for an address that is no longer invited");
     // the draft has no Hungarian: she gets English
     let r = t.post("/api/mail/send", &[("authorization", &sync)], teaser("2026-W47")).await;
     assert_eq!(r.json()["languages"], json!({"en": 2}));

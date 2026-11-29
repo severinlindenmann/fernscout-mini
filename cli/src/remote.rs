@@ -178,6 +178,24 @@ impl Client {
         r.into_json().map_err(|e| NetError::Retry(format!("bad answer: {e}")))
     }
 
+    /// POST api/mail/send: the weekly teaser (docs/api.md, "Weekly teaser mail").
+    pub fn mail_send(&self, body: &Value) -> Result<Value, NetError> {
+        let r = self.agent.post(&self.url("api/mail/send")).set("Authorization", &self.auth()).send_json(body.clone()).map_err(map_err).and_then(no_redirect)?;
+        r.into_json().map_err(|e| NetError::Retry(format!("bad answer: {e}")))
+    }
+
+    /// GET api/mail/status?week=
+    pub fn mail_status(&self, week: &str) -> Result<Value, NetError> {
+        let r = self.agent.get(&self.url(&format!("api/mail/status?week={}", encode_path(week)))).set("Authorization", &self.auth()).call().map_err(map_err).and_then(no_redirect)?;
+        r.into_json().map_err(|e| NetError::Retry(format!("bad answer: {e}")))
+    }
+
+    /// POST api/mail/cancel
+    pub fn mail_cancel(&self) -> Result<Value, NetError> {
+        let r = self.agent.post(&self.url("api/mail/cancel")).set("Authorization", &self.auth()).call().map_err(map_err).and_then(no_redirect)?;
+        r.into_json().map_err(|e| NetError::Retry(format!("bad answer: {e}")))
+    }
+
     pub fn inbox(&self) -> Result<Value, NetError> {
         let r = self.agent.get(&self.url("api/sync/inbox")).set("Authorization", &self.auth()).call().map_err(map_err).and_then(no_redirect)?;
         r.into_json().map_err(|e| NetError::Retry(format!("bad inbox: {e}")))

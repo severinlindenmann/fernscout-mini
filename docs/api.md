@@ -46,6 +46,7 @@ The sync token cannot post GPS points and the GPS token cannot sync.
 | `MINI_MAX_FILE_MB`, `MINI_MAX_VIDEO_MB` | upload limits (video = `.mp4 .mov .m4v .webm`) | `25`, `500` |
 | `MINI_WEATHER_URL` | weather URL template with `{lat}` `{lon}` (open-meteo `current` format) | open-meteo forecast |
 | `MINI_WEATHER_MIN_SECS` | minimum seconds between weather fetches | `600` |
+| `MINI_MAIL_GAP_MS` | milliseconds between two weekly teaser mails; never less than 1000 | `1000` |
 | `MINI_SEED_DEMO=1`, `DEMO_DIR`, `WEB_DIR` | container demo seed and static folder | |
 
 ### config.json keys the server reads
@@ -150,7 +151,8 @@ A removed reader can never sign in (until approved again) and their sessions end
 ```json
 {"name": "Anna", "email": "anna@example.com", "lang": "de"}
 ```
-`lang`: `de` (default), `en` or `hu`, the language of the mail.
+`lang`: `de` (default), `en` or `hu`, the language of the mail. The site sends the language it shows; any
+two-letter code is also kept as the reader's language for the weekly teaser (`lang` in the contacts).
 → `200 {"sent": true, "expiresIn": 900}` for every valid request. `400` bad address or empty name, `429` limit.
 
 The mail contains the code and the link `<MINI_PUBLIC_URL>?signin=<token>`.
@@ -217,8 +219,13 @@ Sorted by e-mail. `status`: `active` (may sign in) | `pending` (asked for access
 signed in under `guest.allow: "anyone"`). `firstSignIn` stays; `lastSignIn` moves with every sign-in.
 Addresses only in `guests.json` come with `"from": "guests.json"` and `updated: 0`.
 
+`lang` is the reader's language (`null` = not known; set at sign-in from the site's language, by the reader with
+`POST api/me/prefs` or the teaser's settings page, or by the owner). `mail` is `weekly` (gets the weekly teaser)
+or `off`.
+
 `updated` is the time of the last change to the person: added, approved, blocked, renamed, an access request,
-or a sign-in that changed the name or the status. A sign-in under the same name is no change.
+a new language or teaser setting, or a sign-in that changed the name or the status. A sign-in under the same
+name is no change.
 
 ### `PUT api/sync/contacts`
 ```json
@@ -229,7 +236,8 @@ or a sign-in that changed the name or the status. A sign-in under the same name 
 ]}
 ```
 At most 1000 changes (`413`). Each: `email`, optional `name`, optional `status` (`active` lets the person in,
-also a pending request; `removed` blocks; `pending` is ignored, only the reader can ask), and `updated`, the
+also a pending request; `removed` blocks; `pending` is ignored, only the reader can ask), optional `lang`
+(two letters) and `mail` (`weekly` | `off`), and `updated`, the
 time the change was made on the laptop (a time in the future counts as now).
 - A new address is added as invited by the owner (`active`, so it may sign in now) or straight away `removed`.
 - **Newest wins**: a change older than or as old as the person's `updated` is not applied
@@ -328,6 +336,87 @@ Comments and reactions for the laptop's read-only copy (`.mini/inbox`).
  "now": 1795940000}
 ```
 Pass the last `now` as `since` next time to get only what is new.
+
+## Weekly teaser mail
+
+A short mail per week (skill `mini-mail`, `mini mail`): map with the week's route, one photo, two sentences, a
+button to the day. The laptop sends the draft, the server mails it: one mail per `MINI_MAIL_GAP_MS` (at least a
+second), each person once per draft (`week`), in their language, HTML (tables, inline styles, dark mode) plus a
+plain-text part. No tracking pixel, no counters: the log says only `sent` or `error`. Without `MINI_SMTP_URL`
+(log mode) every mail is written to `$DATA_DIR/outbox/<week>/<n>-<lang>-<address>.eml` instead.
+
+**Who gets it**: every `active` reader the owner let in (or in `guests.json`) whose `mail` is not `off`, minus
+the ones who got this week already. Their language: `lang` if the draft has it, else `en`, else `de`, else the
+draft's first language.
+
+### `POST api/mail/send` (sync token)
+```json
+{"week": "2025-W36",
+ "mail": {"trip": "thailand-2025", "day": "2025-09-06-phang-nga-bucht", "photo": "media/thailand-2025/2025-09-06-phang-nga-bucht/a.jpg",
+          "from": "2025-09-01", "to": "2025-09-07", "mapCredit": "© OpenStreetMap"},
+ "texts": {"de": "<de.md>", "en": "<en.md>"},
+ "map": "<PNG, base64>",
+ "only": ["anna@example.ch"], "langs": {"anna@example.ch": "en"},
+ "test": false, "to": ["owner@example.ch"]}
+```
+- `texts`: one `<lang>.md` per language: `subject:`, `header:`, `button:`, `caption:`, `stats:`, `signature:`,
+  `translated:` lines, then `---` and the text. Subject and text are required.
+- `day` must be a published day of `trip`; `photo` must be an image in a published day (`400` otherwise): only
+  what a signed-in reader may see goes into a mail. The photo (resized to 1280 px) and the map get public
+  addresses `api/mail/img/<40 hex>.jpg|png` that cannot be guessed (an HMAC of the secret, the week and the bytes).
+- `only` (optional): send only to these of the recipients. `langs` (optional): another language for some of them,
+  for this mail only.
+- `test: true` with `to` (1 to 5 addresses): every language to each of them, subject `[Test <lang>] …`, links
+  that open the day but sign nobody in, no unsubscribe link, nothing in the log.
+- `409` while another send runs.
+
+→ `{"week": "2025-W36", "test": false, "total": 11, "alreadySent": 1, "languages": {"de": 6, "en": 2, "hu": 3},
+"logMode": true, "secondsPerMail": 1.0}`. Sending runs in the background.
+
+### `GET api/mail/status?week=<week>` (sync token)
+```json
+{"week": "2025-W36", "logMode": true,
+ "job": {"week": "2025-W36", "test": false, "total": 11, "done": 4, "failed": 0, "running": true, "cancelled": false, "started": 1795940000, "finished": null},
+ "log": [{"email": "anna@example.ch", "name": "Anna", "lang": "de", "status": "sent", "error": null, "t": 1795940001}]}
+```
+`job` is the running or last send of that week (`null` after a server restart). `log` is every person of that
+week: `sent`, `sending` or `error`. `mini mail status` writes it to `mail/<week>/sent.jsonl`.
+
+### `POST api/mail/cancel` (sync token)
+Stops after the mail being sent now. → `{"cancelled": true}`. Sending again sends only to the ones left.
+
+### `GET api/mail/img/<name>`
+The photo or map of a sent draft. Public (mail programs cannot sign in), `Cache-Control: public, immutable`.
+
+### What is in each mail
+- The button and the photo: `<base>mail/open?k=<key>`; the "whole week" link: the same with `&to=week`.
+  The key is personal, random, kept only as a hash, valid 30 days and **once**.
+- The footer: `<base>mail/prefs?u=<token>` (stop teasers, change language; `&lang=xx` for the other
+  languages of the draft), and the headers `List-Unsubscribe: <<base>api/mail/unsubscribe?u=<token>>` and
+  `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058).
+
+### `GET mail/open?k=<key>[&to=week]`
+A small page (no-store, no referrer) that takes the key out of the address, then: already signed in → opens the
+day; else posts the key to `api/auth/mail-key` and opens the day, with `&signin=1` when the key no longer works.
+Mail scanners that only open links use nothing up. It opens `<base>?trip=<id>&day=<entry id>` (the week:
+`<base>?trip=<id>&from=<date>`); **the web front end opens that day** (and shows the sign-in on `signin=1`).
+
+### `POST api/auth/mail-key`
+`{"key": "<key>"}` → like `api/auth/verify` (session for `guest.sessionDays`, cookie, `{"token", "name", "email",
+"expires"}`). `401` for a key used before, expired, unknown, or for someone who may no longer sign in: a
+forwarded mail never signs in a second person; they sign in with a code instead.
+
+### `POST api/mail/unsubscribe?u=<token>`
+One click (body ignored) → `{"mail": "off"}`; `404` unknown token. The person can still read the site.
+
+### `GET mail/prefs?u=<token>[&lang=xx]` and `POST api/mail/prefs`
+The settings page from the footer: teasers on or off, language (`de`, `en`, `hu`). Opening it changes nothing;
+its buttons post `{"u": "<token>", "mail"?: "weekly"|"off", "lang"?: "de"}` → `{"mail": "off", "lang": "de"}`.
+A change never lets anyone in: for someone only in `guests.json` the new row is not approved, so taking them off
+the list still stops their sign-in.
+
+### `POST api/me/prefs` (reader)
+`{"lang"?: "en", "mail"?: "weekly"|"off"}`: the language the reader picked on the site, or teasers on or off.
 
 ## Pages
 

@@ -76,6 +76,8 @@ bytes for the same list.
 - `source`: `server` (as on the server), `guests.json` (on the invite list, never signed in), `local` (added in
   the file, not sent yet), `edited` (changed in the file, not sent yet).
 - `invitedBy`: `owner` (you added or approved them, or they are in `guests.json`) or `self` (they asked).
+- `lang`: the reader's language for the weekly teaser (`de`, `en`, `hu` …; set when they sign in, you can
+  change it). `mail`: `weekly` or `off` (no teaser; set by you or by their own unsubscribe).
 - Times are Unix seconds. Fields you add yourself (`"group"`, `"note"` …) are kept on every sync.
 
 **Changing it.** Add a person (`email` and `name` are enough: they are then invited and may sign in), change a
@@ -129,12 +131,42 @@ preview carries `X-Mini-Preview: 1`, so the page can tell it runs locally.
 | `POST api/preview/sync[?lang=][&yes=1]` | starts a sync → `202`. `yes=1` allows more than 10 deletions. `409` while one runs. |
 | `GET api/preview/sync` | `{"running": true, "progress": {"phase": "upload", "filesDone": 12, "filesTotal": 35, "bytesDone": …, "bytesTotal": …}, "result": null}`; when done `result` is the report (`ok`, `sent[]`, `deleted[]`, `pulled[]`, `counts`, `newComments`, `bytes`, `secs`, `interrupted`, `text[]`). |
 
+## mail
+
+The weekly teaser (skill `skills/mini-mail`, server side docs/api.md "Weekly teaser mail"). A draft is
+`mail/<ISO week>/` in the content folder (`mail.json`, `<lang>.md`, `map.png`, `sent.jsonl`); `mini sync` never
+uploads it.
+
+```sh
+mini mail draft [--week 2025-W36] [--trip <id>] [--force] [--offline]
+mini mail preview [<week>] [--open] [--to you@example.ch]
+mini mail test [<week>] [--to you@example.ch]
+mini mail send [<week>] [--yes] [--only a@example.ch,b@example.ch]
+mini mail status [<week>]
+```
+
+- `draft` picks the days since the last teaser that went out (else the last 7), the day for the button and a
+  photo (most hearts in `.mini/inbox.json`, else the newest day with a photo), writes `mail.json`, a first
+  `<lang>.md` per language (config.json `languages` plus every contact's `lang`, `TODO` where the two sentences
+  go) and draws `map.png`: the week's route and a pin on map tiles (config.json `mail.tiles`, default
+  OpenStreetMap, cached in `.mini/tiles/`; `--offline` draws it without tiles). Existing texts are kept unless
+  `--force`.
+- `preview` serves the page on 127.0.0.1 (port 8790 or the next free one): recipients by language from
+  `private/contacts.json` (uncheck a person, or give them another language for this mail), every language as the
+  real mail at desktop and phone width, "Testmail an mich", "Text ändern" (opens the `.md`; the page reloads when
+  it is saved), and Send with progress and Stop. It answers only requests for 127.0.0.1 and JSON posts.
+- `test` sends every language to `--to` or config.json `"mail": {"testTo": "you@example.ch"}`.
+- `send` asks first (or `--yes`), refuses while a text says `TODO`, waits for the server and writes
+  `sent.jsonl`; `mail.json` then says `"status": "sent"`. Sending the same week again reaches only the ones left.
+- Against a server without a mail account (log mode) the mails land in the server's `$DATA_DIR/outbox/<week>/`.
+
 ## Tests
 
 ```sh
 cargo test -p mini          # unit tests + cli/tests/sync_e2e.rs (real server on a local port, example/content)
 sh cli/e2e-example.sh       # the built binaries: login (Keychain, own service), sync twice, phone GPS, preview, logout
 sh cli/e2e-contacts.sh      # the built binaries: readers come down, a local addition goes up with --contacts-up
+sh cli/e2e-mail.sh          # the weekly teaser against a local server in log mode: draft, preview, test, send, link, unsubscribe
 ```
 
 ## Not done here

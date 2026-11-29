@@ -722,7 +722,9 @@ name = "mini"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "hex",
+ "image",
  "libc",
  "rusqlite",
  "serde_json",
