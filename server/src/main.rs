@@ -140,6 +140,7 @@ impl App {
     pub fn with_db(data: PathBuf, web: PathBuf, content: PathBuf, cache: PathBuf, db: rusqlite::Connection, s: Settings, mailer: mail::Mailer) -> Result<App, String> {
         db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;").map_err(|e| e.to_string())?;
         db.execute_batch(auth::SCHEMA).map_err(|e| e.to_string())?;
+        auth::migrate(&db)?;
         // Signing secret: env, else a random one kept in DATA_DIR so sessions survive restarts.
         let secret = match s.secret {
             Some(s) => s.into_bytes(),

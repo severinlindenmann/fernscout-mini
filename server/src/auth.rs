@@ -83,6 +83,15 @@ fn ip_hit(app: &App, ip: &str) {
     v.push(now);
 }
 
+/// Brings an older database up to SCHEMA (columns added after the first release of a table).
+pub fn migrate(db: &rusqlite::Connection) -> Result<(), String> {
+    let cols: Vec<String> = db.prepare("PRAGMA table_info(readers)").and_then(|mut st| st.query_map([], |r| r.get::<_, String>(1)).map(|it| it.flatten().collect())).map_err(|e| e.to_string())?;
+    if !cols.iter().any(|c| c == "approved") {
+        db.execute_batch("ALTER TABLE readers ADD COLUMN approved INTEGER NOT NULL DEFAULT 0;").map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 pub const CODE_SECS: i64 = 15 * 60;
 const MAX_PENDING: i64 = 1000;
 pub const CODES_PER_HOUR: i64 = 5;
@@ -201,7 +210,15 @@ pub fn allow_mode(app: &App) -> String {
 /// removed: never. anyone: yes. invited: in guests.json now, or approved by the owner (having signed in
 /// before is not enough, so dropping an address from guests.json stops new sign-ins).
 fn allowed(app: &App, db: &rusqlite::Connection, email: &str) -> Allow {
-    let row: Option<(String, i64)> = db.query_row("SELECT status, approved FROM readers WHERE email = ?1", [email], |r| Ok((r.get(0)?, r.get(1)?))).ok();
+    let row: Option<(String, i64)> = match db.query_row("SELECT status, approved FROM readers WHERE email = ?1", [email], |r| Ok((r.get(0)?, r.get(1)?))) {
+        Ok(r) => Some(r),
+        Err(rusqlite::Error::QueryReturnedNoRows) => None,
+        Err(e) => {
+            // fail closed: a database problem never lets anyone in
+            eprintln!("readers lookup failed: {e}");
+            return Allow::No;
+        }
+    };
     match row {
         Some((s, _)) if s == "removed" => Allow::Removed,
         _ if allow_mode(app) == "anyone" => Allow::Yes,

@@ -757,3 +757,15 @@ fn smtp_needs_public_url() {
     let s = Settings { public_url: Some("https://mini.test/a/travel/".into()), ..s };
     assert!(Mailer::from_settings(&s).is_ok());
 }
+
+#[test]
+fn old_readers_table_gets_the_approved_column() {
+    let db = rusqlite::Connection::open_in_memory().unwrap();
+    db.execute_batch("CREATE TABLE readers(id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL, last_seen INTEGER); INSERT INTO readers(email, name, status, created) VALUES ('a@example.com', 'A', 'removed', 1);").unwrap();
+    let dir = std::env::temp_dir().join(format!("mini-migrate-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("content")).unwrap();
+    let app = App::with_db(dir.clone(), dir.join("web"), dir.join("content"), dir.join("cache"), db, Settings { secret: Some("s".into()), ..Settings::default() }, Mailer::Log).unwrap();
+    let n: i64 = app.db.lock().unwrap().query_row("SELECT approved FROM readers WHERE email = 'a@example.com'", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 0);
+    let _ = std::fs::remove_dir_all(dir);
+}
