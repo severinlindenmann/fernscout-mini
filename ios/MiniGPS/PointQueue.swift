@@ -9,9 +9,10 @@ struct Point: Codable, Equatable {
     let acc: Double // horizontal accuracy in metres
     let mode: String? // on_foot, bike, car, unknown, or nil when motion said nothing
 
-    /// What the server's POST /api/gps takes today: `[t, lat, lon]` or
-    /// `[t, lat, lon, "mode"]` (fernscout-mini server/src/api.rs, gps_post).
-    /// When docs/api.md settles another shape, change only this.
+    /// One row of `POST api/gps` as docs/api.md defines it:
+    /// `[t, lat, lon, mode?, alt?]`, t in Unix seconds, at most 20 000 rows per
+    /// call, resending is safe. `acc` stays on the phone: the contract has no
+    /// field for it. Change only this if the contract changes.
     var wire: Any {
         var row: [Any] = [t, lat, lon]
         if let mode { row.append(mode) }

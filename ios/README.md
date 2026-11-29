@@ -47,10 +47,12 @@ the app (iOS gives background apps no timers). A batch is removed only after a
 2xx. Failed batches stay and are retried; points older than 7 days are
 dropped. A 401 shows "scan the setup code again".
 
-Body: `POST <server>/api/gps`, `Authorization: Bearer <key>`, a JSON array of
-rows `[t, lat, lon]` or `[t, lat, lon, "mode"]` (t in epoch seconds), the shape
-the server takes today. Until `docs/api.md` exists this is decided in one
-place: `Point.wire` in `MiniGPS/PointQueue.swift`.
+Body, as `docs/api.md` (`POST api/gps`) defines it: `Authorization: Bearer <key>`
+and a JSON array of rows `[t, lat, lon]` or `[t, lat, lon, "mode"]` (t in Unix
+seconds), at most 2 000 per call (the server takes up to 20 000). Resending a
+batch is safe; the server answers `{accepted, rejected, added}`. Accuracy is
+kept on the phone only: the contract has no field for it. The row shape lives in
+one place, `Point.wire` in `MiniGPS/PointQueue.swift`.
 
 ## Build and run
 
