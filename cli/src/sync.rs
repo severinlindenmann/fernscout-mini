@@ -439,7 +439,7 @@ pub fn run(client: &Client, opts: &Options, progress: &Shared, confirm: &dyn Fn(
     // 7. GPS and weather: both sides end with the server's merged copy
     progress.lock().unwrap().phase = "logs".into();
     let write_local = |cache: &mut HashCache, rel: &str, b: &[u8]| -> Result<(), String> {
-        let full = content.join(rel);
+        let full = local::safe_target(content, rel)?;
         server::util::atomic_write(&full, b).map_err(|e| format!("cannot write {rel}: {e}"))?;
         cache.note(rel, &full, &server::util::sha_hex(b));
         Ok(())

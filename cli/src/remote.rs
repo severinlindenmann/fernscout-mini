@@ -115,6 +115,7 @@ impl Client {
         let files = v["files"].as_array().ok_or_else(|| NetError::Refused(200, "the manifest has no file list; is this a fernscout-mini server?".into()))?;
         Ok(files
             .iter()
+            .filter(|f| f["path"].as_str().map(crate::local::safe_rel).unwrap_or(false))
             .filter_map(|f| Some(RemoteFile { path: f["path"].as_str()?.to_string(), size: f["size"].as_u64().unwrap_or(0), sha256: f["sha256"].as_str()?.to_string() }))
             .map(|f| (f.path.clone(), f))
             .collect())

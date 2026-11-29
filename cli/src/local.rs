@@ -45,6 +45,28 @@ pub fn trip_is_private(trip_dir: &Path) -> bool {
     v["visibility"].as_str() == Some("private") || v["sync"] == json!(false)
 }
 
+/// A path the sync API may touch (the server's own rules: no `..`, no hidden parts, only the sync folders).
+/// Paths from the server's manifest go through this, so a broken or hostile server cannot name other files.
+pub fn safe_rel(p: &str) -> bool {
+    server::util::safe_parts(p).map(|v| server::util::sync_allowed(&v)).unwrap_or(false)
+}
+
+/// Where a file from the server may be written: a safe path whose folder, after links are resolved, is still
+/// inside the content folder (a symlinked gps/ pointing elsewhere is refused).
+pub fn safe_target(content: &Path, rel: &str) -> Result<PathBuf, String> {
+    if !safe_rel(rel) {
+        return Err(format!("refused path from the server: {rel}"));
+    }
+    let full = content.join(rel);
+    let parent = full.parent().ok_or("no parent")?;
+    std::fs::create_dir_all(parent).map_err(|e| format!("cannot create the folder for {rel}: {e}"))?;
+    let (root, dir) = (content.canonicalize().map_err(|e| e.to_string())?, parent.canonicalize().map_err(|e| e.to_string())?);
+    if !dir.starts_with(&root) || std::fs::symlink_metadata(&full).map(|m| m.file_type().is_symlink()).unwrap_or(false) {
+        return Err(format!("refused: {rel} would be written outside the content folder"));
+    }
+    Ok(full)
+}
+
 pub fn sha_file(p: &Path) -> std::io::Result<String> {
     let mut f = std::fs::File::open(p)?;
     let mut h = Sha256::new();
@@ -174,6 +196,21 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn server_paths_are_checked() {
+        assert!(safe_rel("gps/2026-11.jsonl") && safe_rel("config.json") && safe_rel("trips/a/media/d/p.jpg"));
+        for bad in ["gps/../../x", "../x", "/etc/passwd", "gps//x", "gps/.hidden", "secrets.txt", "gps", "trips/a\\b", "c:x"] {
+            assert!(!safe_rel(bad), "{bad}");
+        }
+        let d = tmp("target");
+        let outside = tmp("outside");
+        std::os::unix::fs::symlink(&outside, d.join("gps")).unwrap();
+        assert!(safe_target(&d, "gps/2026-11.jsonl").is_err(), "symlinked folder");
+        assert!(safe_target(&d, "weather/now.json").is_ok());
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_dir_all(&outside);
     }
 
     #[test]
