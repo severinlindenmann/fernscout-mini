@@ -152,6 +152,12 @@ fn walk(root: &Path, dir: &Path, rel: &str, cache: &mut HashCache, scan: &mut Sc
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(format!("cannot read the folder {rel}: {e}")),
     };
+    // every folder walked, the sync roots included, must really be inside the content folder (trips/ itself
+    // could be a link to somewhere else)
+    let real = std::fs::canonicalize(dir).map_err(|e| format!("cannot read the folder {rel}: {e}"))?;
+    if !real.starts_with(root) || std::fs::symlink_metadata(dir).map(|m| m.file_type().is_symlink()).unwrap_or(false) {
+        return Err(format!("{rel} is a link to a folder; copy the folder in instead"));
+    }
     let mut entries = vec![];
     for e in rd {
         entries.push(e.map_err(|er| format!("cannot read the folder {rel}: {er}"))?);
@@ -176,7 +182,7 @@ fn walk(root: &Path, dir: &Path, rel: &str, cache: &mut HashCache, scan: &mut Sc
         }
         // a linked file is only sent when it points inside the content folder: a link to ~/.ssh/… must never
         // end up on the site (left out, its server copy would be deleted, so the sync stops instead)
-        if link && !std::fs::canonicalize(e.path()).map(|t| t.starts_with(root)).unwrap_or(false) {
+        if m.is_file() && !std::fs::canonicalize(e.path()).map(|t| t.starts_with(root)).unwrap_or(false) {
             return Err(format!("{rp} is a link to a file outside the content folder; copy the file in instead"));
         }
         if m.is_dir() {
@@ -201,7 +207,7 @@ pub fn scan(content: &Path, cache: &mut HashCache) -> Result<Scan, String> {
     }
     for f in TOP_FILES {
         let p = content.join(f);
-        if std::fs::symlink_metadata(&p).map(|m| m.file_type().is_symlink()).unwrap_or(false) && !std::fs::canonicalize(&p).map(|t| t.starts_with(&root)).unwrap_or(false) {
+        if p.exists() && !std::fs::canonicalize(&p).map(|t| t.starts_with(&root)).unwrap_or(false) {
             return Err(format!("{f} is a link to a file outside the content folder; copy the file in instead"));
         }
         let m = match std::fs::metadata(&p) {
@@ -259,6 +265,10 @@ mod tests {
         std::os::unix::fs::symlink(outside.join("id_rsa"), d.join("trips/a/media/x/k.jpg")).unwrap();
         assert!(scan(&d, &mut HashCache::empty(&d)).unwrap_err().contains("outside the content folder"));
         std::fs::remove_file(d.join("trips/a/media/x/k.jpg")).unwrap();
+        // a sync root that is itself a link
+        std::os::unix::fs::symlink(&outside, d.join("figures")).unwrap();
+        assert!(scan(&d, &mut HashCache::empty(&d)).unwrap_err().contains("figures is a link"));
+        std::fs::remove_file(d.join("figures")).unwrap();
         std::os::unix::fs::symlink(outside.join("id_rsa"), d.join("config.json")).unwrap();
         assert!(scan(&d, &mut HashCache::empty(&d)).unwrap_err().contains("outside the content folder"));
         let _ = std::fs::remove_dir_all(&d);
