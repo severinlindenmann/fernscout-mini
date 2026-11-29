@@ -39,7 +39,27 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: io.severin.mini.gps.tests
+  MiniGPSUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - MiniGPSUITests
+    dependencies:
+      - target: MiniGPS
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: io.severin.mini.gps.uitests
+        TEST_TARGET_NAME: MiniGPS
 schemes:
+  MiniGPSPairing:
+    build:
+      targets:
+        MiniGPS: all
+        MiniGPSUITests: [test]
+    test:
+      targets:
+        - MiniGPSUITests
   MiniGPS:
     build:
       targets:

@@ -78,4 +78,20 @@ it into the project.
 `-uploadInterval <seconds>` shortens the 30-minute batch interval for tests.
 Points land in `/tmp/mini-data/content/gps/<YYYY-MM>.jsonl`.
 
+## Pairing UI test
+
+The scheme `MiniGPSPairing` (target `MiniGPSUITests`) walks what a person does
+after scanning: the setup link opens the app, "Use this server" is tapped, and
+the status screen must show an upload within 2 minutes. It needs the local
+server above, a route running and a **test** key (the link lands in the test log):
+
+    xcrun simctl keychain <udid> reset        # start unpaired
+    xcrun simctl privacy <udid> grant location-always io.severin.mini.gps
+    xcrun simctl location <udid> start --speed=20 --distance=50 47.3769,8.5417 47.3900,8.5150
+    TEST_RUNNER_SETUP_LINK="minigps://setup?server=http%3A%2F%2F127.0.0.1%3A8817&token=gps-test" \
+      xcodebuild test -project MiniGPS.xcodeproj -scheme MiniGPSPairing -destination 'id=<udid>'
+
+With the skill `skills/pair-phone` (PR #5) the link comes from its QR code and
+the skill confirms the first point on the server side.
+
 Not included: App Store or TestFlight.
