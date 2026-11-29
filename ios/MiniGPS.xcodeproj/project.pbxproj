@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		3D7A4403B438E7FB226A4646 /* Tracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BE73FC7D937ED23CE114E18 /* Tracker.swift */; };
+		4F8C1D110A3751B84E77EF01 /* StoreScreenshotsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 326E722152E28F264AC6F508 /* StoreScreenshotsUITests.swift */; };
 		780BD0932F158E6FA18C0660 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 33BA33D576AE607EF2D3685C /* Assets.xcassets */; };
 		85533BABE6E580760AECB0D5 /* PointQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120840540B41F02691433E6E /* PointQueue.swift */; };
 		920486131666A9006876E981 /* MiniGPSTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 987EB8EE34CD7637F749FD92 /* MiniGPSTests.swift */; };
@@ -43,6 +44,7 @@
 		120840540B41F02691433E6E /* PointQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PointQueue.swift; sourceTree = "<group>"; };
 		1BE73FC7D937ED23CE114E18 /* Tracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tracker.swift; sourceTree = "<group>"; };
 		2BD43611EC47256313D370CD /* PairingUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingUITests.swift; sourceTree = "<group>"; };
+		326E722152E28F264AC6F508 /* StoreScreenshotsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreScreenshotsUITests.swift; sourceTree = "<group>"; };
 		33BA33D576AE607EF2D3685C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		4755C46D9ABE893532209659 /* Setup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Setup.swift; sourceTree = "<group>"; };
 		4A942A315D6999291EF5BDD0 /* MiniGPS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MiniGPS.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -105,6 +107,7 @@
 			isa = PBXGroup;
 			children = (
 				2BD43611EC47256313D370CD /* PairingUITests.swift */,
+				326E722152E28F264AC6F508 /* StoreScreenshotsUITests.swift */,
 			);
 			path = MiniGPSUITests;
 			sourceTree = "<group>";
@@ -237,6 +240,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BE3FDEB52FA402ABA223E1C8 /* PairingUITests.swift in Sources */,
+				4F8C1D110A3751B84E77EF01 /* StoreScreenshotsUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
