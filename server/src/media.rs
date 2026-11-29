@@ -42,7 +42,7 @@ pub fn resize_jpeg(src: &[u8], w: u32) -> Result<Vec<u8>, String> {
 const IMMUTABLE: &str = "max-age=31536000, immutable";
 
 pub async fn media(State(app): S, Path((trip, day, file)): Path<(String, String, String)>, headers: HeaderMap, Query(q): Q) -> Res {
-    let guest = crate::api::guest_name(&app, &headers, &q).is_some();
+    let guest = crate::auth::reader(&app, &headers, &q).is_some();
     let rel = format!("{trip}/{day}/{file}");
     if util::safe_parts(&rel).is_none() {
         return Err(err(404, "not found"));

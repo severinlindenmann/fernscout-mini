@@ -1,4 +1,4 @@
-//! Sync API, phone GPS + weather, delayed "now", guest tokens, comments and reactions, and the --check self-test.
+//! Sync API, phone GPS + weather, delayed "now", comments and reactions, and the --check self-test.
 use crate::util::{self, ct_eq, now_secs, safe_parts, sync_allowed};
 use crate::{err, App, Res, E, Q, S};
 use axum::body::Body;
@@ -6,8 +6,6 @@ use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, Request};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use base64::Engine;
-use hmac::{Hmac, Mac};
 use http_body_util::BodyExt;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -16,7 +14,7 @@ use tokio::io::AsyncWriteExt;
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
-fn json(v: Value) -> Response {
+pub fn json(v: Value) -> Response {
     ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-store")], v.to_string()).into_response()
 }
 
@@ -27,79 +25,12 @@ fn bearer(h: &HeaderMap, q: &std::collections::HashMap<String, String>) -> Optio
     h.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.split_once(' ')).map(|(_, t)| t.trim().to_string()).or_else(|| q.get("t").cloned())
 }
 
-fn need(expected: &Option<String>, h: &HeaderMap, q: &std::collections::HashMap<String, String>) -> Result<(), E> {
+pub fn need(expected: &Option<String>, h: &HeaderMap, q: &std::collections::HashMap<String, String>) -> Result<(), E> {
     let Some(exp) = expected else { return Err(err(503, "endpoint disabled: token not configured")) };
     match bearer(h, q) {
         Some(t) if ct_eq(&t, exp) => Ok(()),
         _ => Err(err(401, "bad or missing token")),
     }
-}
-
-type HmacSha = Hmac<Sha256>;
-const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::URL_SAFE_NO_PAD;
-
-pub fn sign_guest(secret: &[u8], name: &str, exp: i64) -> String {
-    let body = format!("g1.{}.{exp}", B64.encode(name));
-    let mut m = HmacSha::new_from_slice(secret).unwrap();
-    m.update(body.as_bytes());
-    format!("{body}.{}", hex::encode(m.finalize().into_bytes()))
-}
-
-pub fn verify_guest(secret: &[u8], tok: &str) -> Option<String> {
-    let (body, sig) = tok.rsplit_once('.')?;
-    let mut m = HmacSha::new_from_slice(secret).ok()?;
-    m.update(body.as_bytes());
-    m.verify_slice(&hex::decode(sig).ok()?).ok()?; // constant time
-    let mut p = body.split('.');
-    (p.next()? == "g1").then_some(())?;
-    let name = String::from_utf8(B64.decode(p.next()?).ok()?).ok()?;
-    let exp: i64 = p.next()?.parse().ok()?;
-    (exp > now_secs()).then_some(name)
-}
-
-/// Guest identity from cookie `mini_guest`, ?g=, or `Authorization: Guest|Bearer <token>`.
-pub fn guest_name(app: &App, h: &HeaderMap, q: &std::collections::HashMap<String, String>) -> Option<String> {
-    if let Some(g) = q.get("g") {
-        if let Some(n) = verify_guest(&app.secret, g) {
-            return Some(n);
-        }
-    }
-    if let Some(a) = h.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.split_once(' ')) {
-        if let Some(n) = verify_guest(&app.secret, a.1.trim()) {
-            return Some(n);
-        }
-    }
-    let c = h.get(header::COOKIE)?.to_str().ok()?;
-    c.split(';').filter_map(|p| p.trim().strip_prefix("mini_guest=")).find_map(|t| verify_guest(&app.secret, t))
-}
-
-fn need_guest(app: &App, h: &HeaderMap, q: &std::collections::HashMap<String, String>) -> Result<String, E> {
-    guest_name(app, h, q).ok_or_else(|| err(401, "guest token required"))
-}
-
-pub async fn guest_login(State(app): S, Json(b): Json<Value>) -> Res {
-    let Some(code) = &app.guest_code else { return Err(err(503, "guest code not configured")) };
-    let given = b["code"].as_str().unwrap_or("").trim().to_lowercase();
-    let name: String = b["name"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).collect::<String>().trim().chars().take(40).collect();
-    if !ct_eq(&given, &code.trim().to_lowercase()) {
-        tokio::time::sleep(std::time::Duration::from_millis(400)).await; // slow down guessing
-        return Err(err(401, "wrong code"));
-    }
-    if name.is_empty() {
-        return Err(err(400, "name required"));
-    }
-    let exp = now_secs() + 180 * 86400;
-    let tok = sign_guest(&app.secret, &name, exp);
-    let mut r = json(json!({"token": tok, "name": name, "exp": exp}));
-    r.headers_mut().insert(header::SET_COOKIE, format!("mini_guest={tok}; Path=/; Max-Age=15552000; SameSite=Lax; HttpOnly").parse().unwrap());
-    Ok(r)
-}
-
-pub async fn me(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
-    Ok(json(match guest_name(&app, &headers, &q) {
-        Some(n) => json!({"guest": true, "name": n}),
-        None => json!({"guest": false}),
-    }))
 }
 
 // ---------- sync ----------
@@ -371,10 +302,15 @@ async fn weather_update(app: Arc<App>, t: i64, lat: f64, lon: f64) {
     };
     let w = json!({"t": t, "lat": lat, "lon": lon, "temp": cur["temperature_2m"], "code": cur["weather_code"], "wind": cur["wind_speed_10m"], "day": cur["is_day"], "fetched": now_secs()});
     let _g = app.write_lock.lock().await;
-    let _ = util::atomic_write(&now_path, w.to_string().as_bytes());
+    // month log first, then now.json: whoever sees now.json also finds the point in the log
     let mp = app.content.join("weather").join(format!("{}.jsonl", util::year_month(t)));
     let (merged, _) = util::merge_jsonl(&std::fs::read_to_string(&mp).unwrap_or_default(), &json!({"t": t, "lat": lat, "lon": lon, "temp": w["temp"], "code": w["code"], "wind": w["wind"]}).to_string());
-    let _ = util::atomic_write(&mp, merged.as_bytes());
+    if let Err(e) = util::atomic_write(&mp, merged.as_bytes()) {
+        return eprintln!("weather log write failed: {e}");
+    }
+    if let Err(e) = util::atomic_write(&now_path, w.to_string().as_bytes()) {
+        eprintln!("weather/now.json write failed: {e}");
+    }
 }
 
 fn haversine_m(a: (f64, f64), b: (f64, f64)) -> f64 {
@@ -403,7 +339,7 @@ pub fn fix_before(content: &std::path::Path, cutoff: i64) -> Option<(i64, f64, f
 }
 
 pub async fn now(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
-    need_guest(&app, &headers, &q)?;
+    crate::auth::need_reader(&app, &headers, &q)?;
     let cfg = app.config();
     let live = &cfg["live"];
     if live["enabled"] == json!(false) {
@@ -437,22 +373,40 @@ pub async fn now(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
 
 // ---------- comments and reactions (SQLite) ----------
 
+/// The trip exists and has a published entry with this id.
 fn td_valid(app: &Arc<App>, trip: &str, day: &str) -> bool {
-    crate::util::safe_name(trip) && crate::util::safe_name(day) && app.trip(trip).is_some()
+    if !crate::util::safe_name(trip) || !crate::util::safe_name(day) {
+        return false;
+    }
+    app.trip(trip).map(|t| t.day_ids.contains(day)).unwrap_or(false)
 }
 
+fn feature_on(app: &App, k: &str) -> Result<(), E> {
+    if app.config()["guest"][k] == json!(false) {
+        return Err(err(403, &format!("{k} are turned off")));
+    }
+    Ok(())
+}
+
+/// GET api/comments?trip=<id>[&day=<entry id>] (reader): oldest first.
 pub async fn comments_get(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
-    need_guest(&app, &headers, &q)?;
+    let me = crate::auth::need_reader(&app, &headers, &q)?;
     let trip = q.get("trip").ok_or_else(|| err(400, "trip required"))?;
     let day = q.get("day").cloned().unwrap_or_default();
     let db = app.db.lock().unwrap();
-    let mut st = db.prepare("SELECT id, day, name, text, ts FROM comments WHERE trip=?1 AND (?2='' OR day=?2) ORDER BY ts, id LIMIT 2000").map_err(|e| err(500, &e.to_string()))?;
-    let rows: Vec<Value> = st.query_map([trip, &day], |r| Ok(json!({"id": r.get::<_, i64>(0)?, "day": r.get::<_, String>(1)?, "name": r.get::<_, String>(2)?, "text": r.get::<_, String>(3)?, "ts": r.get::<_, i64>(4)?}))).map_err(|e| err(500, &e.to_string()))?.flatten().collect();
+    let mut st = db.prepare("SELECT id, day, name, text, ts, reader_id FROM comments WHERE trip=?1 AND (?2='' OR day=?2) ORDER BY ts, id LIMIT 2000").map_err(|e| err(500, &e.to_string()))?;
+    let rows: Vec<Value> = st
+        .query_map([trip, &day], |r| Ok(json!({"id": r.get::<_, i64>(0)?, "day": r.get::<_, String>(1)?, "name": r.get::<_, String>(2)?, "text": r.get::<_, String>(3)?, "ts": r.get::<_, i64>(4)?, "mine": r.get::<_, i64>(5)? == me.id})))
+        .map_err(|e| err(500, &e.to_string()))?
+        .flatten()
+        .collect();
     Ok(json(Value::Array(rows)))
 }
 
+/// POST api/comments {trip, day, text} (reader). The name is the reader's own.
 pub async fn comments_post(State(app): S, headers: HeaderMap, Query(q): Q, Json(b): Json<Value>) -> Res {
-    let name = need_guest(&app, &headers, &q)?;
+    let me = crate::auth::need_reader(&app, &headers, &q)?;
+    feature_on(&app, "comments")?;
     let (trip, day) = (b["trip"].as_str().unwrap_or("").to_string(), b["day"].as_str().unwrap_or("").to_string());
     let text = b["text"].as_str().unwrap_or("").trim().to_string();
     if text.is_empty() || text.chars().count() > 2000 {
@@ -460,15 +414,33 @@ pub async fn comments_post(State(app): S, headers: HeaderMap, Query(q): Q, Json(
     }
     let a = app.clone();
     let ok = tokio::task::spawn_blocking(move || td_valid(&a, &trip, &day).then_some((trip, day))).await.map_err(|_| err(500, "join"))?;
-    let (trip, day) = ok.ok_or_else(|| err(404, "no such trip"))?;
+    let (trip, day) = ok.ok_or_else(|| err(404, "no such trip or day"))?;
     let ts = now_secs();
     let db = app.db.lock().unwrap();
-    db.execute("INSERT INTO comments(trip, day, name, text, ts) VALUES (?1,?2,?3,?4,?5)", rusqlite::params![trip, day, name, text, ts]).map_err(|e| err(500, &e.to_string()))?;
-    Ok(json(json!({"id": db.last_insert_rowid(), "name": name, "text": text, "ts": ts})))
+    db.execute("INSERT INTO comments(trip, day, reader_id, name, text, ts) VALUES (?1,?2,?3,?4,?5,?6)", rusqlite::params![trip, day, me.id, me.name, text, ts]).map_err(|e| err(500, &e.to_string()))?;
+    Ok(json(json!({"id": db.last_insert_rowid(), "day": day, "name": me.name, "text": text, "ts": ts, "mine": true})))
 }
 
+/// DELETE api/comments/<id>: the author (reader session) or the owner (sync token).
+pub async fn comments_delete(State(app): S, Path(id): Path<i64>, headers: HeaderMap, Query(q): Q) -> Res {
+    let owner = need(&app.sync_token, &headers, &q).is_ok();
+    let me = if owner { None } else { Some(crate::auth::need_reader(&app, &headers, &q)?) };
+    let db = app.db.lock().unwrap();
+    let n = match me {
+        None => db.execute("DELETE FROM comments WHERE id=?1", [id]),
+        Some(r) => db.execute("DELETE FROM comments WHERE id=?1 AND reader_id=?2", [id, r.id]),
+    }
+    .map_err(|e| err(500, &e.to_string()))?;
+    if n == 0 {
+        return Err(err(404, "no such comment"));
+    }
+    Ok(json(json!({"id": id, "deleted": true})))
+}
+
+/// POST api/react {trip, day, kind:"heart"} (reader): toggles the reader's heart.
 pub async fn react(State(app): S, headers: HeaderMap, Query(q): Q, Json(b): Json<Value>) -> Res {
-    let name = need_guest(&app, &headers, &q)?;
+    let me = crate::auth::need_reader(&app, &headers, &q)?;
+    feature_on(&app, "reactions")?;
     let (trip, day) = (b["trip"].as_str().unwrap_or("").to_string(), b["day"].as_str().unwrap_or("").to_string());
     let kind = b["kind"].as_str().unwrap_or("heart").to_string();
     if kind != "heart" {
@@ -476,26 +448,47 @@ pub async fn react(State(app): S, headers: HeaderMap, Query(q): Q, Json(b): Json
     }
     let a = app.clone();
     let ok = tokio::task::spawn_blocking(move || td_valid(&a, &trip, &day).then_some((trip, day))).await.map_err(|_| err(500, "join"))?;
-    let (trip, day) = ok.ok_or_else(|| err(404, "no such trip"))?;
+    let (trip, day) = ok.ok_or_else(|| err(404, "no such trip or day"))?;
     let db = app.db.lock().unwrap();
-    let removed = db.execute("DELETE FROM reactions WHERE trip=?1 AND day=?2 AND name=?3 AND kind=?4", rusqlite::params![trip, day, name, kind]).map_err(|e| err(500, &e.to_string()))?;
+    let removed = db.execute("DELETE FROM reactions WHERE trip=?1 AND day=?2 AND reader_id=?3 AND kind=?4", rusqlite::params![trip, day, me.id, kind]).map_err(|e| err(500, &e.to_string()))?;
     if removed == 0 {
-        db.execute("INSERT INTO reactions(trip, day, name, kind, ts) VALUES (?1,?2,?3,?4,?5)", rusqlite::params![trip, day, name, kind, now_secs()]).map_err(|e| err(500, &e.to_string()))?;
+        db.execute("INSERT INTO reactions(trip, day, reader_id, kind, ts) VALUES (?1,?2,?3,?4,?5)", rusqlite::params![trip, day, me.id, kind, now_secs()]).map_err(|e| err(500, &e.to_string()))?;
     }
     let n: i64 = db.query_row("SELECT COUNT(*) FROM reactions WHERE trip=?1 AND day=?2 AND kind=?3", rusqlite::params![trip, day, kind], |r| r.get(0)).unwrap_or(0);
     Ok(json(json!({"day": day, "heart": n, "mine": removed == 0})))
 }
 
+/// GET api/reactions?trip=<id> (reader): {"<day>": {"heart": n, "mine": bool}}
 pub async fn reactions_get(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
-    let name = need_guest(&app, &headers, &q)?;
+    let me = crate::auth::need_reader(&app, &headers, &q)?;
     let trip = q.get("trip").ok_or_else(|| err(400, "trip required"))?;
     let db = app.db.lock().unwrap();
-    let mut st = db.prepare("SELECT day, COUNT(*), SUM(name=?2) FROM reactions WHERE trip=?1 AND kind='heart' GROUP BY day").map_err(|e| err(500, &e.to_string()))?;
+    let mut st = db.prepare("SELECT day, COUNT(*), SUM(reader_id=?2) FROM reactions WHERE trip=?1 AND kind='heart' GROUP BY day").map_err(|e| err(500, &e.to_string()))?;
     let mut out = serde_json::Map::new();
-    for r in st.query_map(rusqlite::params![trip, name], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))).map_err(|e| err(500, &e.to_string()))?.flatten() {
+    for r in st.query_map(rusqlite::params![trip, me.id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))).map_err(|e| err(500, &e.to_string()))?.flatten() {
         out.insert(r.0, json!({"heart": r.1, "mine": r.2 > 0}));
     }
     Ok(json(Value::Object(out)))
+}
+
+/// GET api/sync/inbox[?since=<ts>] (sync token): comments and reactions for the laptop's read-only copy.
+pub async fn inbox(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
+    need(&app.sync_token, &headers, &q)?;
+    let since: i64 = q.get("since").and_then(|s| s.parse().ok()).unwrap_or(0);
+    let db = app.db.lock().unwrap();
+    let mut st = db.prepare("SELECT id, trip, day, name, text, ts FROM comments WHERE ts >= ?1 ORDER BY ts, id").map_err(|e| err(500, &e.to_string()))?;
+    let comments: Vec<Value> = st
+        .query_map([since], |r| Ok(json!({"id": r.get::<_, i64>(0)?, "trip": r.get::<_, String>(1)?, "day": r.get::<_, String>(2)?, "name": r.get::<_, String>(3)?, "text": r.get::<_, String>(4)?, "ts": r.get::<_, i64>(5)?})))
+        .map_err(|e| err(500, &e.to_string()))?
+        .flatten()
+        .collect();
+    let mut st = db.prepare("SELECT x.trip, x.day, x.kind, r.name, x.ts FROM reactions x LEFT JOIN readers r ON r.id = x.reader_id WHERE x.ts >= ?1 ORDER BY x.ts").map_err(|e| err(500, &e.to_string()))?;
+    let reactions: Vec<Value> = st
+        .query_map([since], |r| Ok(json!({"trip": r.get::<_, String>(0)?, "day": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)?, "name": r.get::<_, Option<String>>(3)?, "ts": r.get::<_, i64>(4)?})))
+        .map_err(|e| err(500, &e.to_string()))?
+        .flatten()
+        .collect();
+    Ok(json(json!({"comments": comments, "reactions": reactions, "now": now_secs()})))
 }
 
 // ---------- --check ----------
@@ -521,13 +514,12 @@ pub fn self_check() -> Result<usize, String> {
     ok!(sync_allowed(&["trips", "a"]) && sync_allowed(&["config.json"]) && !sync_allowed(&["mini.sqlite"]) && !sync_allowed(&["config.json", "x"]) && !sync_allowed(&["cache", "x"]), "allow list");
     ok!(util::year_month(1_782_000_000) == "2026-06", format!("year_month {}", util::year_month(1_782_000_000)));
     ok!(ct_eq("abc", "abc") && !ct_eq("abc", "abd") && !ct_eq("abc", "abcd"), "ct_eq");
-    // guest tokens
+    // session tokens
     let sec = b"secret";
-    let t = sign_guest(sec, "Anna", now_secs() + 60);
-    ok!(verify_guest(sec, &t).as_deref() == Some("Anna"), "guest token verifies");
-    ok!(verify_guest(b"other", &t).is_none(), "wrong secret refused");
-    ok!(verify_guest(sec, &t.replace("g1.", "g1.x")).is_none(), "tampered refused");
-    ok!(verify_guest(sec, &sign_guest(sec, "Anna", now_secs() - 1)).is_none(), "expired refused");
+    let t = crate::auth::sign_session(sec, "abc", now_secs() + 60);
+    ok!(crate::auth::verify_session(sec, &t).map(|x| x.0).as_deref() == Some("abc"), "session token verifies");
+    ok!(crate::auth::verify_session(b"other", &t).is_none(), "wrong secret refused");
+    ok!(crate::auth::verify_session(sec, &t.replace("s1.abc", "s1.abd")).is_none(), "tampered refused");
     // image resize
     let mut buf = vec![];
     let img = image::RgbImage::from_fn(1400, 1000, |x, y| image::Rgb([(x / 6) as u8, (y / 4) as u8, 90]));
@@ -546,7 +538,7 @@ pub fn self_check() -> Result<usize, String> {
         w("content/trips/t1/entries/2026-01-01-a.json", r#"{"title":"A","date":"2026-01-01","coordinates":{"lat":1.0,"lng":2.0},"costs":[{"amount":12.5,"currency":"CHF"}],"status":"published"}"#);
         w("content/trips/t1/entries/2026-01-02-b.json", r#"{"title":"B","date":"2026-01-02","visibility":"guest","status":"published"}"#);
         let db = rusqlite::Connection::open_in_memory().map_err(|e| e.to_string())?;
-        let app = App::with_db(dir.clone(), "web".into(), dir.join("content"), dir.join("cache"), db)?;
+        let app = App::with_db(dir.clone(), "web".into(), dir.join("content"), dir.join("cache"), db, crate::Settings::default(), crate::mail::Mailer::Log)?;
         let t = app.trip("t1").ok_or("trip did not build")?;
         let g: Value = serde_json::from_str(&t.guest_json).map_err(|e| e.to_string())?;
         let p: Value = serde_json::from_str(t.public_json.as_ref().ok_or("no public view")?).map_err(|e| e.to_string())?;

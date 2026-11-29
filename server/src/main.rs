@@ -1,9 +1,13 @@
-//! travel-stack: single-user read-only travel blog backend for orch publish (docker stack, store sqlite).
-//! Env: HOST PORT DATA_DIR (set by orch) + MINI_SYNC_TOKEN MINI_GPS_TOKEN MINI_GUEST_CODE MINI_SECRET (see README).
+//! fernscout-mini server: single-user travel blog backend for orch publish (docker stack, store sqlite).
+//! Env: HOST PORT DATA_DIR (set by orch) + MINI_SYNC_TOKEN MINI_GPS_TOKEN MINI_SECRET MINI_SMTP_URL ... (see docs/api.md).
 mod api;
+mod auth;
 mod content;
+mod mail;
 mod media;
 mod util;
+#[cfg(test)]
+mod tests;
 
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
@@ -36,12 +40,14 @@ pub struct App {
     pub web: PathBuf,
     pub sync_token: Option<String>,
     pub gps_token: Option<String>,
-    pub guest_code: Option<String>,
     pub secret: Vec<u8>,
     pub max_file: u64,
     pub max_video: u64,
     pub weather_url: String,
     pub weather_min_secs: i64,
+    pub public_url: Option<String>,
+    pub mail_per_hour: i64,
+    pub mailer: mail::Mailer,
     pub db: Mutex<rusqlite::Connection>,
     pub trips: RwLock<HashMap<String, Arc<content::TripData>>>,
     pub cfg: Mutex<Option<(u64, Arc<Value>)>>,
@@ -52,30 +58,80 @@ pub struct App {
     pub resize_sem: tokio::sync::Semaphore,
 }
 
-fn env(k: &str) -> Option<String> {
+pub fn env(k: &str) -> Option<String> {
     std::env::var(k).ok().filter(|v| !v.is_empty())
 }
 
+/// Server settings, read from the environment once at start (tests build their own).
+pub struct Settings {
+    pub sync_token: Option<String>,
+    pub gps_token: Option<String>,
+    pub secret: Option<String>,
+    pub max_file_mb: u64,
+    pub max_video_mb: u64,
+    pub weather_url: String,
+    pub weather_min_secs: i64,
+    pub smtp_url: Option<String>,
+    pub mail_from: Option<String>,
+    pub public_url: Option<String>,
+    pub mail_per_hour: i64,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            sync_token: None,
+            gps_token: None,
+            secret: None,
+            max_file_mb: 25,
+            max_video_mb: 500,
+            weather_url: "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,weather_code,wind_speed_10m,is_day&timezone=auto".into(),
+            weather_min_secs: 600,
+            smtp_url: None,
+            mail_from: None,
+            public_url: None,
+            mail_per_hour: 100,
+        }
+    }
+}
+
+impl Settings {
+    pub fn from_env() -> Settings {
+        let d = Settings::default();
+        let num = |k: &str, d: i64| env(k).and_then(|v| v.parse::<i64>().ok()).unwrap_or(d);
+        Settings {
+            sync_token: env("MINI_SYNC_TOKEN"),
+            gps_token: env("MINI_GPS_TOKEN"),
+            secret: env("MINI_SECRET"),
+            max_file_mb: num("MINI_MAX_FILE_MB", 25) as u64,
+            max_video_mb: num("MINI_MAX_VIDEO_MB", 500) as u64,
+            weather_url: env("MINI_WEATHER_URL").unwrap_or(d.weather_url),
+            weather_min_secs: num("MINI_WEATHER_MIN_SECS", 600),
+            smtp_url: env("MINI_SMTP_URL"),
+            mail_from: env("MINI_MAIL_FROM"),
+            public_url: env("MINI_PUBLIC_URL"),
+            mail_per_hour: num("MINI_MAIL_PER_HOUR", 100),
+        }
+    }
+}
+
 impl App {
-    pub fn new(data: PathBuf, web: PathBuf) -> Result<App, String> {
+    pub fn new(data: PathBuf, web: PathBuf, s: Settings) -> Result<App, String> {
         let content = data.join("content");
         let cache = data.join("cache");
         for d in [&content, &cache] {
             std::fs::create_dir_all(d).map_err(|e| format!("cannot create {}: {e}", d.display()))?;
         }
         let db = rusqlite::Connection::open(data.join("mini.sqlite")).map_err(|e| e.to_string())?;
-        Self::with_db(data, web, content, cache, db)
+        let mailer = mail::Mailer::from_settings(&s)?;
+        Self::with_db(data, web, content, cache, db, s, mailer)
     }
 
-    pub fn with_db(data: PathBuf, web: PathBuf, content: PathBuf, cache: PathBuf, db: rusqlite::Connection) -> Result<App, String> {
-        db.execute_batch(
-            "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
-             CREATE TABLE IF NOT EXISTS comments(id INTEGER PRIMARY KEY, trip TEXT NOT NULL, day TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL);
-             CREATE INDEX IF NOT EXISTS comments_td ON comments(trip, day);
-             CREATE TABLE IF NOT EXISTS reactions(trip TEXT NOT NULL, day TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(trip, day, name, kind));",
-        ).map_err(|e| e.to_string())?;
-        // Signing secret: env, else a random one kept in DATA_DIR so guest tokens survive restarts.
-        let secret = match env("MINI_SECRET") {
+    pub fn with_db(data: PathBuf, web: PathBuf, content: PathBuf, cache: PathBuf, db: rusqlite::Connection, s: Settings, mailer: mail::Mailer) -> Result<App, String> {
+        db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;").map_err(|e| e.to_string())?;
+        db.execute_batch(auth::SCHEMA).map_err(|e| e.to_string())?;
+        // Signing secret: env, else a random one kept in DATA_DIR so sessions survive restarts.
+        let secret = match s.secret {
             Some(s) => s.into_bytes(),
             None => {
                 let f = data.join("secret.key");
@@ -89,17 +145,18 @@ impl App {
                 }
             }
         };
-        let mb = |k: &str, d: u64| env(k).and_then(|v| v.parse::<u64>().ok()).unwrap_or(d) * 1024 * 1024;
         Ok(App {
             content, data, cache, web,
-            sync_token: env("MINI_SYNC_TOKEN"),
-            gps_token: env("MINI_GPS_TOKEN"),
-            guest_code: env("MINI_GUEST_CODE"),
+            sync_token: s.sync_token,
+            gps_token: s.gps_token,
             secret,
-            max_file: mb("MINI_MAX_FILE_MB", 25),
-            max_video: mb("MINI_MAX_VIDEO_MB", 500),
-            weather_url: env("MINI_WEATHER_URL").unwrap_or_else(|| "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,weather_code,wind_speed_10m,is_day&timezone=auto".into()),
-            weather_min_secs: env("MINI_WEATHER_MIN_SECS").and_then(|v| v.parse().ok()).unwrap_or(600),
+            max_file: s.max_file_mb * 1024 * 1024,
+            max_video: s.max_video_mb * 1024 * 1024,
+            weather_url: s.weather_url,
+            weather_min_secs: s.weather_min_secs,
+            public_url: s.public_url,
+            mail_per_hour: s.mail_per_hour,
+            mailer,
             db: Mutex::new(db),
             trips: RwLock::new(HashMap::new()),
             cfg: Mutex::new(None),
@@ -202,7 +259,7 @@ pub fn json_resp(headers: &HeaderMap, body: String, private: bool) -> Response {
 }
 
 async fn index_json(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
-    let guest = api::guest_name(&app, &headers, &q).is_some();
+    let guest = auth::reader(&app, &headers, &q).is_some();
     let a = app.clone();
     let idx = tokio::task::spawn_blocking(move || a.index()).await.map_err(|_| err(500, "join"))?;
     Ok(json_resp(&headers, if guest { idx.0.clone() } else { idx.1.clone() }, guest))
@@ -210,7 +267,7 @@ async fn index_json(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
 
 async fn trip_json(State(app): S, Path(id): Path<String>, headers: HeaderMap, Query(q): Q) -> Res {
     let id = id.strip_suffix(".json").unwrap_or(&id).to_string();
-    let guest = api::guest_name(&app, &headers, &q).is_some();
+    let guest = auth::reader(&app, &headers, &q).is_some();
     let a = app.clone();
     let t = tokio::task::spawn_blocking(move || a.trip(&id)).await.map_err(|_| err(500, "join"))?;
     let t = t.ok_or_else(|| err(404, "no such trip"))?;
@@ -230,9 +287,17 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/sync/file/{*path}", get(api::sync_get).put(api::sync_put).delete(api::sync_delete))
         .route("/api/gps", post(api::gps_post))
         .route("/api/now", get(api::now))
-        .route("/api/guest", post(api::guest_login))
-        .route("/api/me", get(api::me))
+        .route("/api/sync/inbox", get(api::inbox))
+        .route("/api/auth/start", post(auth::start))
+        .route("/api/auth/verify", post(auth::verify))
+        .route("/api/auth/link", post(auth::link))
+        .route("/api/auth/signout", post(auth::signout))
+        .route("/api/me", get(auth::me))
+        .route("/api/readers", get(auth::readers_list))
+        .route("/api/readers/approve", post(auth::readers_approve))
+        .route("/api/readers/{email}", axum::routing::delete(auth::readers_remove))
         .route("/api/comments", get(api::comments_get).post(api::comments_post))
+        .route("/api/comments/{id}", axum::routing::delete(api::comments_delete))
         .route("/api/react", post(api::react))
         .route("/api/reactions", get(api::reactions_get))
         .fallback_service(web)
@@ -255,11 +320,14 @@ fn main() {
     rt.block_on(async {
         let data = PathBuf::from(env("DATA_DIR").unwrap_or_else(|| ".data".into()));
         let web = PathBuf::from(env("WEB_DIR").unwrap_or_else(|| if PathBuf::from("/app/web").is_dir() { "/app/web".into() } else { "web".into() }));
-        let app = Arc::new(App::new(data, web).unwrap_or_else(|e| {
+        let app = Arc::new(App::new(data, web, Settings::from_env()).unwrap_or_else(|e| {
             eprintln!("startup: {e}");
             std::process::exit(1)
         }));
         seed_demo(&app);
+        if app.mailer.is_log() {
+            eprintln!("MINI_SMTP_URL not set: sign-in codes are written to this log, not mailed");
+        }
         let host = env("HOST").unwrap_or_else(|| "127.0.0.1".into());
         let port = env("PORT").unwrap_or_else(|| "8000".into());
         let l = tokio::net::TcpListener::bind(format!("{host}:{port}")).await.expect("cannot listen on $HOST:$PORT");

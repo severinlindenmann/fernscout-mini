@@ -44,10 +44,10 @@ pub fn safe_name(c: &str) -> bool {
     safe_parts(c).map(|p| p.len() == 1).unwrap_or(false)
 }
 
-/// Paths the sync API may touch (relative to content/).
+/// Paths the sync API may touch (relative to content/). guests.json is the invite list (never served to readers).
 pub fn sync_allowed(parts: &[&str]) -> bool {
     match parts {
-        ["config.json"] => true,
+        ["config.json"] | ["guests.json"] => true,
         [root, _, ..] => matches!(*root, "trips" | "gps" | "weather" | "figures"),
         _ => false,
     }
@@ -87,12 +87,12 @@ pub fn year_month(t: i64) -> String {
     format!("{y:04}-{m:02}")
 }
 
+/// Bytes from the OS random source. Panics if it cannot be read: codes, links, sessions and the fallback
+/// secret must never be predictable.
 pub fn random_bytes(n: usize) -> Vec<u8> {
     use std::io::Read;
     let mut b = vec![0u8; n];
-    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
-        let _ = f.read_exact(&mut b);
-    }
+    std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b)).expect("cannot read /dev/urandom");
     b
 }
 

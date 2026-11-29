@@ -14,6 +14,8 @@ pub struct TripData {
     pub index_public: Option<Value>,
     /// "trip/day/file" of media a public visitor may see.
     pub public_media: HashSet<String>,
+    /// ids of published entries (what comments and reactions may point at).
+    pub day_ids: HashSet<String>,
 }
 
 fn read_json(p: &Path) -> Option<Value> {
@@ -197,6 +199,7 @@ pub fn build_trip(content: &Path, id: &str, cfg: &Value, stamp: u64) -> Result<T
 
     let public = trip_public.then(|| public_view(&full));
     let public_media = public.as_ref().map(media_set).unwrap_or_default();
+    let day_ids = full["entries"].as_array().into_iter().flatten().filter_map(|e| e["id"].as_str().map(String::from)).collect();
     Ok(TripData {
         stamp,
         guest_json: serde_json::to_string(&full).map_err(|e| e.to_string())?,
@@ -204,6 +207,7 @@ pub fn build_trip(content: &Path, id: &str, cfg: &Value, stamp: u64) -> Result<T
         index_guest: index_row(&full, false),
         index_public: public.as_ref().map(|p| index_row(p, true)),
         public_media,
+        day_ids,
     })
 }
 
@@ -254,7 +258,8 @@ pub fn build_index(cfg: &Value, rows: Vec<&Value>) -> String {
     let mut rows: Vec<Value> = rows.into_iter().cloned().collect();
     rows.sort_by(|a, b| b["from"].as_str().unwrap_or("").cmp(a["from"].as_str().unwrap_or("")));
     serde_json::to_string(&json!({
-        "title": cfg.get("title"), "tagline": cfg.get("tagline"), "locales": cfg.get("locales"),
-        "currency": cfg.get("baseCurrency"), "trips": rows
+        "title": cfg.get("title"), "tagline": cfg.get("tagline"),
+        "locales": cfg.get("languages").or_else(|| cfg.get("locales")),
+        "currency": cfg.get("currency").or_else(|| cfg.get("baseCurrency")), "trips": rows
     })).unwrap_or_default()
 }
