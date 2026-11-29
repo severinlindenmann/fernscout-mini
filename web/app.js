@@ -1359,7 +1359,7 @@
     const title = h3 === null ? '' : `<h3>${h3 !== undefined ? esc(h3) : TRIP.id === LIVE ? t('sofar') : t('wxTrip')}</h3>`;
     const sumParts = wxSumTxt(E);
     sumParts[0] = 'Im Schnitt ' + sumParts[0].replace(/^.*\s(\S+°)$/, '$1');
-    const sum = `<div class="muted" id="hsum" data-sep="${' · '}" style="font-size:13.5px;min-height:20px">${nwJoin(sumParts, ' · ')}</div>`;
+    const sum = `<div class="muted" id="hsum" data-sep="${' · '}" style="font-size:0.8438rem;min-height:20px">${nwJoin(sumParts, ' · ')}</div>`;
     const pl_ = 28, pr = 30, pt = 14, pb = 6;
     const hiAll = E.map(e => e.weather.tempMax), loAll = E.map(e => e.weather.tempMin);
     /* f15: axis in round 10 degree steps derived from the data (20/30/40) */
