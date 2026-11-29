@@ -48,6 +48,7 @@ pub struct App {
     pub public_url: Option<String>,
     pub mail_per_hour: i64,
     pub ip_per_hour: i64,
+    pub trusted_proxies: Vec<std::net::IpAddr>,
     pub mailer: mail::Mailer,
     pub db: Mutex<rusqlite::Connection>,
     pub trips: RwLock<HashMap<String, Arc<content::TripData>>>,
@@ -79,6 +80,7 @@ pub struct Settings {
     pub public_url: Option<String>,
     pub mail_per_hour: i64,
     pub ip_per_hour: i64,
+    pub trusted_proxies: Vec<std::net::IpAddr>,
 }
 
 impl Default for Settings {
@@ -96,6 +98,7 @@ impl Default for Settings {
             public_url: None,
             mail_per_hour: 100,
             ip_per_hour: 30,
+            trusted_proxies: vec![],
         }
     }
 }
@@ -117,6 +120,7 @@ impl Settings {
             public_url: env("MINI_PUBLIC_URL"),
             mail_per_hour: num("MINI_MAIL_PER_HOUR", 100),
             ip_per_hour: num("MINI_IP_PER_HOUR", 30),
+            trusted_proxies: env("MINI_TRUSTED_PROXIES").map(|v| v.split(',').filter_map(|p| p.trim().parse().ok()).collect()).unwrap_or_default(),
         }
     }
 }
@@ -146,6 +150,10 @@ impl App {
                     _ => {
                         let b = util::random_bytes(48);
                         let _ = util::atomic_write(&f, &b);
+                        {
+                            use std::os::unix::fs::PermissionsExt;
+                            let _ = std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o600));
+                        }
                         b
                     }
                 }
@@ -163,6 +171,7 @@ impl App {
             public_url: s.public_url,
             mail_per_hour: s.mail_per_hour,
             ip_per_hour: s.ip_per_hour,
+            trusted_proxies: s.trusted_proxies,
             ip_hits: Mutex::new(HashMap::new()),
             mailer,
             db: Mutex::new(db),

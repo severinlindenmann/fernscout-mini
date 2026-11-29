@@ -56,8 +56,9 @@ pub fn file_stamp(p: &Path) -> u64 {
 }
 
 fn vis_of(item: Option<&str>, parent_public: bool) -> bool {
-    // public only if the parent is public AND the item does not say guest/private
-    parent_public && !matches!(item, Some("guest") | Some("private"))
+    // public only if the parent is public AND the item says nothing or "public"; any other value (a typo,
+    // "Guest", "friends") counts as guest, so a mistake never makes something public
+    parent_public && matches!(item, None | Some("public"))
 }
 
 fn str_of<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
@@ -87,8 +88,8 @@ pub fn build_trip(content: &Path, id: &str, cfg: &Value, stamp: u64) -> Result<T
     let default_vis = str_of(cfg, "visibility").unwrap_or("guest");
     let trip_public = match str_of(&t, "visibility") {
         Some("public") => true,
-        Some("guest") | Some("private") => false,
-        _ => default_vis == "public",
+        None => default_vis == "public",
+        _ => false,
     };
 
     let mut files: Vec<_> = std::fs::read_dir(tdir.join("entries"))
@@ -211,7 +212,8 @@ pub fn build_trip(content: &Path, id: &str, cfg: &Value, stamp: u64) -> Result<T
     })
 }
 
-/// What a visitor without a guest token gets: no costs, no budget, no guest-only days or photos.
+/// What a visitor without a session gets: no costs, no budget, no guest-only days or photos, and nothing
+/// derived from them (track pieces of guest days, their countries, a guest photo as cover).
 fn public_view(t: &Value) -> Value {
     let mut t = t.clone();
     let o = t.as_object_mut().unwrap();
@@ -226,6 +228,18 @@ fn public_view(t: &Value) -> Value {
                 ms.retain(|m| m["vis"] == "public");
             }
         }
+    }
+    let es = o["entries"].as_array().cloned().unwrap_or_default();
+    let days: HashSet<String> = es.iter().filter_map(|e| e["date"].as_str().map(String::from)).collect();
+    if let Some(Value::Array(segs)) = o.get_mut("track") {
+        segs.retain(|s| s["day"].as_str().map(|d| days.contains(d)).unwrap_or(false));
+    }
+    let countries: std::collections::BTreeSet<String> = es.iter().filter_map(|e| e["cc"].as_str().map(String::from)).collect();
+    o.insert("countries".into(), json!(countries));
+    let images: Vec<String> = es.iter().flat_map(|e| e["media"].as_array().cloned().unwrap_or_default()).filter(|m| m["type"] == "image").filter_map(|m| m["src"].as_str().map(String::from)).collect();
+    let cover_ok = o["cover"].as_str().map(|c| images.iter().any(|i| i == c)).unwrap_or(false);
+    if !cover_ok {
+        o.insert("cover".into(), json!(images.first()));
     }
     t
 }

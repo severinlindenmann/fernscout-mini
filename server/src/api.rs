@@ -71,8 +71,10 @@ pub async fn manifest(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
         for root in ["trips", "gps", "weather", "figures"] {
             walk(&a, &a.content.join(root), root, &mut out);
         }
-        if let Ok(m) = std::fs::metadata(a.content.join("config.json")) {
-            walk_one(&a, "config.json", &m, &mut out);
+        for f in ["config.json", "guests.json"] {
+            if let Ok(m) = std::fs::metadata(a.content.join(f)) {
+                walk_one(&a, f, &m, &mut out);
+            }
         }
         out.sort_by(|x, y| x["path"].as_str().cmp(&y["path"].as_str()));
         out

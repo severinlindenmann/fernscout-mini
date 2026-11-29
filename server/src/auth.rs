@@ -17,7 +17,7 @@ use serde_json::{json, Value};
 use sha2::Sha256;
 
 pub const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS readers(id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL, last_seen INTEGER);
+CREATE TABLE IF NOT EXISTS readers(id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, status TEXT NOT NULL, approved INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, last_seen INTEGER);
 CREATE TABLE IF NOT EXISTS signin_codes(id INTEGER PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL, code_hash TEXT NOT NULL, link_hash TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, expires INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, mailed INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS signin_codes_email ON signin_codes(email, created);
 CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, reader_id INTEGER NOT NULL REFERENCES readers(id) ON DELETE CASCADE, created INTEGER NOT NULL, expires INTEGER NOT NULL);
@@ -26,34 +26,65 @@ CREATE INDEX IF NOT EXISTS comments_td ON comments(trip, day);
 CREATE TABLE IF NOT EXISTS reactions(trip TEXT NOT NULL, day TEXT NOT NULL, reader_id INTEGER NOT NULL, kind TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(trip, day, reader_id, kind));
 ";
 
-/// Client address: the right-most X-Forwarded-For entry (added by the proxy in front), else the TCP peer.
-fn client_ip(h: &HeaderMap, ext: &Extensions) -> String {
-    if let Some(x) = h.get("x-forwarded-for").and_then(|v| v.to_str().ok()).and_then(|v| v.rsplit(',').next()).map(|v| v.trim()).filter(|v| !v.is_empty()) {
-        return x.chars().take(64).collect();
+/// Client address for the per-IP limit. X-Forwarded-For is read only when the TCP peer is a trusted proxy
+/// (loopback or MINI_TRUSTED_PROXIES); then the right-most entry that is not a trusted proxy counts.
+/// IPv6 addresses count per /64, so one host cannot rotate through its own range.
+fn client_ip(app: &App, h: &HeaderMap, ext: &Extensions) -> String {
+    use std::net::IpAddr;
+    let trusted = |ip: &IpAddr| ip.is_loopback() || app.trusted_proxies.contains(ip);
+    // no peer address only happens in-process (tests); treat like a local proxy
+    let peer: Option<IpAddr> = ext.get::<axum::extract::ConnectInfo<std::net::SocketAddr>>().map(|c| c.0.ip());
+    let mut ip = peer;
+    if peer.as_ref().map(trusted).unwrap_or(true) {
+        if let Some(x) = h.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
+            if let Some(c) = x.rsplit(',').filter_map(|p| p.trim().parse::<IpAddr>().ok()).find(|p| !trusted(p)) {
+                ip = Some(c);
+            }
+        }
     }
-    ext.get::<axum::extract::ConnectInfo<std::net::SocketAddr>>().map(|c| c.0.ip().to_string()).unwrap_or_else(|| "local".into())
+    match ip {
+        Some(IpAddr::V6(v6)) if v6.to_ipv4_mapped().is_none() => {
+            let s = v6.segments();
+            format!("{:x}:{:x}:{:x}:{:x}::/64", s[0], s[1], s[2], s[3])
+        }
+        Some(IpAddr::V6(v6)) => v6.to_ipv4_mapped().unwrap().to_string(),
+        Some(v4) => v4.to_string(),
+        None => "local".into(),
+    }
 }
 
 /// 429 when this IP made MINI_IP_PER_HOUR sign-in attempts (starts plus failed verifies/links) in the last hour.
 fn ip_check(app: &App, ip: &str) -> Result<(), crate::E> {
     let now = now_secs();
-    let mut m = app.ip_hits.lock().unwrap();
-    if m.len() > 10_000 {
-        m.retain(|_, v| v.iter().any(|t| *t > now - 3600));
-    }
-    let v = m.entry(ip.to_string()).or_default();
-    v.retain(|t| *t > now - 3600);
-    if v.len() as i64 >= app.ip_per_hour {
+    let m = app.ip_hits.lock().unwrap();
+    let n = m.get(ip).map(|v| v.iter().filter(|t| **t > now - 3600).count()).unwrap_or(0);
+    if n as i64 >= app.ip_per_hour {
         return Err(err(429, "too many sign-in attempts from this network; try again later"));
     }
     Ok(())
 }
 
+const MAX_IPS: usize = 20_000;
+
 fn ip_hit(app: &App, ip: &str) {
-    app.ip_hits.lock().unwrap().entry(ip.to_string()).or_default().push(now_secs());
+    let now = now_secs();
+    let mut m = app.ip_hits.lock().unwrap();
+    if !m.contains_key(ip) && m.len() >= MAX_IPS {
+        m.retain(|_, v| v.iter().any(|t| *t > now - 3600));
+        if m.len() >= MAX_IPS {
+            // still full: forget the address that was quiet the longest
+            if let Some(k) = m.iter().min_by_key(|(_, v)| v.last().copied().unwrap_or(0)).map(|(k, _)| k.clone()) {
+                m.remove(&k);
+            }
+        }
+    }
+    let v = m.entry(ip.to_string()).or_default();
+    v.retain(|t| *t > now - 3600);
+    v.push(now);
 }
 
 pub const CODE_SECS: i64 = 15 * 60;
+const MAX_PENDING: i64 = 1000;
 pub const CODES_PER_HOUR: i64 = 5;
 pub const TRIES_PER_CODE: i64 = 5;
 const COOKIE: &str = "mini_session";
@@ -167,12 +198,15 @@ pub fn allow_mode(app: &App) -> String {
     app.config()["guest"]["allow"].as_str().filter(|m| *m == "anyone").unwrap_or("invited").to_string()
 }
 
+/// removed: never. anyone: yes. invited: in guests.json now, or approved by the owner (having signed in
+/// before is not enough, so dropping an address from guests.json stops new sign-ins).
 fn allowed(app: &App, db: &rusqlite::Connection, email: &str) -> Allow {
-    let status: Option<String> = db.query_row("SELECT status FROM readers WHERE email = ?1", [email], |r| r.get(0)).ok();
-    match status.as_deref() {
-        Some("removed") => Allow::Removed,
-        Some("active") => Allow::Yes,
-        _ if allow_mode(app) == "anyone" || invited(app, email) => Allow::Yes,
+    let row: Option<(String, i64)> = db.query_row("SELECT status, approved FROM readers WHERE email = ?1", [email], |r| Ok((r.get(0)?, r.get(1)?))).ok();
+    match row {
+        Some((s, _)) if s == "removed" => Allow::Removed,
+        _ if allow_mode(app) == "anyone" => Allow::Yes,
+        Some((_, 1)) => Allow::Yes,
+        _ if invited(app, email) => Allow::Yes,
         _ => Allow::No,
     }
 }
@@ -207,7 +241,7 @@ fn cookie(app: &App, tok: &str, max_age: i64) -> String {
 
 /// POST api/auth/start {name, email, lang?} -> always {"sent":true} for a valid request (also for addresses that may not sign in).
 pub async fn start(State(app): S, headers: HeaderMap, ext: Extensions, Json(b): Json<Value>) -> Res {
-    let ip = client_ip(&headers, &ext);
+    let ip = client_ip(&app, &headers, &ext);
     ip_check(&app, &ip)?;
     ip_hit(&app, &ip);
     let name = clean_name(&b["name"]);
@@ -237,7 +271,10 @@ pub async fn start(State(app): S, headers: HeaderMap, ext: Extensions, Json(b): 
         ).map_err(|e| err(500, &e.to_string()))?;
         if allow == Allow::No {
             // an access request the owner can approve (GET api/readers)
-            let _ = db.execute("INSERT OR IGNORE INTO readers(email, name, status, created) VALUES (?1,?2,'pending',?3)", rusqlite::params![email, name, now]);
+            let pending: i64 = db.query_row("SELECT COUNT(*) FROM readers WHERE status = 'pending'", [], |r| r.get(0)).unwrap_or(0);
+            if pending < MAX_PENDING {
+                let _ = db.execute("INSERT OR IGNORE INTO readers(email, name, status, created) VALUES (?1,?2,'pending',?3)", rusqlite::params![email, name, now]);
+            }
         }
         allow == Allow::Yes
     };
@@ -257,7 +294,8 @@ pub async fn start(State(app): S, headers: HeaderMap, ext: Extensions, Json(b): 
 }
 
 /// Code or link accepted: mark used, make the reader active, open a session.
-fn finish(app: &App, db: &rusqlite::Connection, email: &str, name: &str) -> Res {
+/// `sid` is made before the db lock is taken (no file access while holding it).
+fn finish(app: &App, db: &rusqlite::Connection, email: &str, name: &str, sid: String) -> Res {
     let now = now_secs();
     db.execute("UPDATE signin_codes SET used = 1 WHERE email = ?1", [email]).map_err(|e| err(500, &e.to_string()))?;
     db.execute(
@@ -267,7 +305,6 @@ fn finish(app: &App, db: &rusqlite::Connection, email: &str, name: &str) -> Res 
     let id: i64 = db.query_row("SELECT id FROM readers WHERE email = ?1", [email], |r| r.get(0)).map_err(|e| err(500, &e.to_string()))?;
     let days = session_days(app);
     let exp = now + days * 86400;
-    let sid = hex::encode(random_bytes(16));
     db.execute("INSERT INTO sessions(id, reader_id, created, expires) VALUES (?1,?2,?3,?4)", rusqlite::params![sid, id, now, exp]).map_err(|e| err(500, &e.to_string()))?;
     let tok = sign_session(&app.secret, &sid, exp);
     let mut r = json(json!({"token": tok, "name": name, "email": email, "expires": exp}));
@@ -277,7 +314,7 @@ fn finish(app: &App, db: &rusqlite::Connection, email: &str, name: &str) -> Res 
 
 /// POST api/auth/verify {email, code}
 pub async fn verify(State(app): S, headers: HeaderMap, ext: Extensions, Json(b): Json<Value>) -> Res {
-    let ip = client_ip(&headers, &ext);
+    let ip = client_ip(&app, &headers, &ext);
     ip_check(&app, &ip)?;
     let r = verify_inner(&app, &b);
     if r.is_err() {
@@ -290,30 +327,32 @@ fn verify_inner(app: &App, b: &Value) -> Res {
     let email = norm_email(&b["email"]).ok_or_else(|| err(400, "a valid e-mail address is required"))?;
     let code: String = b["code"].as_str().map(|s| s.chars().filter(|c| !c.is_whitespace()).collect()).or_else(|| b["code"].as_u64().map(|n| format!("{n:06}"))).unwrap_or_default();
     let wrong = || err(401, "wrong or expired code");
+    let sid = hex::encode(random_bytes(16));
+    let want = code_hash(&app.secret, &email, &code);
     let db = app.db.lock().unwrap();
-    let row: Option<(i64, String, String, i64, i64)> = db
-        .query_row(
-            "SELECT id, name, code_hash, tries, mailed FROM signin_codes WHERE email = ?1 AND used = 0 AND expires > ?2 ORDER BY id DESC LIMIT 1",
-            rusqlite::params![email, now_secs()],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
-        )
-        .ok();
-    let Some((id, name, hash, tries, mailed)) = row else { return Err(wrong()) };
-    if tries >= TRIES_PER_CODE {
-        return Err(wrong());
+    // every open code of this address counts (a second request does not void the first mail)
+    let rows: Vec<(i64, String, String, i64)> = {
+        let mut st = db.prepare("SELECT id, name, code_hash, mailed FROM signin_codes WHERE email = ?1 AND used = 0 AND expires > ?2 AND tries < ?3 ORDER BY id DESC").map_err(|e| err(500, &e.to_string()))?;
+        let v = st.query_map(rusqlite::params![email, now_secs(), TRIES_PER_CODE], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).map_err(|e| err(500, &e.to_string()))?.flatten().collect();
+        v
+    };
+    let hit = rows.iter().filter(|r| ct_eq(&r.2, &want)).find(|r| r.3 == 1 && code.len() == 6).map(|r| r.1.clone());
+    match hit {
+        Some(name) if allowed(app, &db, &email) == Allow::Yes => finish(app, &db, &email, &name, sid),
+        _ => {
+            // a wrong try counts against every open code; the mailed links stay usable
+            for r in &rows {
+                let _ = db.execute("UPDATE signin_codes SET tries = tries + 1 WHERE id = ?1", [r.0]);
+            }
+            Err(wrong())
+        }
     }
-    let good = code.len() == 6 && ct_eq(&hash, &code_hash(&app.secret, &email, &code));
-    if !good || mailed == 0 || allowed(&app, &db, &email) != Allow::Yes {
-        let _ = db.execute("UPDATE signin_codes SET tries = tries + 1 WHERE id = ?1", [id]);
-        return Err(wrong());
-    }
-    finish(&app, &db, &email, &name)
 }
 
 /// POST api/auth/link {token}: the token from the mailed link (…/?signin=<token>). The page posts it, so mail
 /// scanners that open links do not use it up.
 pub async fn link(State(app): S, headers: HeaderMap, ext: Extensions, Json(b): Json<Value>) -> Res {
-    let ip = client_ip(&headers, &ext);
+    let ip = client_ip(&app, &headers, &ext);
     ip_check(&app, &ip)?;
     let r = link_inner(&app, &b);
     if r.is_err() {
@@ -328,19 +367,21 @@ fn link_inner(app: &App, b: &Value) -> Res {
     if tok.is_empty() || tok.len() > 200 {
         return Err(bad());
     }
+    let sid = hex::encode(random_bytes(16));
     let db = app.db.lock().unwrap();
+    // wrong code tries do not touch the link: its token is long enough on its own
     let row: Option<(String, String)> = db
         .query_row(
-            "SELECT email, name FROM signin_codes WHERE link_hash = ?1 AND used = 0 AND mailed = 1 AND tries < ?2 AND expires > ?3",
-            rusqlite::params![sha_hex(tok.as_bytes()), TRIES_PER_CODE, now_secs()],
+            "SELECT email, name FROM signin_codes WHERE link_hash = ?1 AND used = 0 AND mailed = 1 AND expires > ?2",
+            rusqlite::params![sha_hex(tok.as_bytes()), now_secs()],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .ok();
     let Some((email, name)) = row else { return Err(bad()) };
-    if allowed(&app, &db, &email) != Allow::Yes {
+    if allowed(app, &db, &email) != Allow::Yes {
         return Err(bad());
     }
-    finish(&app, &db, &email, &name)
+    finish(app, &db, &email, &name, sid)
 }
 
 /// GET api/me: {signedIn:true,name,email,expires} | {signedIn:false[,expired:true,name,email]} + how sign-in works.
@@ -400,7 +441,7 @@ pub async fn readers_approve(State(app): S, headers: HeaderMap, Query(q): Q, Jso
     let name = clean_name(&b["name"]);
     let db = app.db.lock().unwrap();
     db.execute(
-        "INSERT INTO readers(email, name, status, created) VALUES (?1, ?2, 'active', ?3) ON CONFLICT(email) DO UPDATE SET status = 'active', name = CASE WHEN ?2 = '' THEN name ELSE ?2 END",
+        "INSERT INTO readers(email, name, status, approved, created) VALUES (?1, ?2, 'active', 1, ?3) ON CONFLICT(email) DO UPDATE SET status = 'active', approved = 1, name = CASE WHEN ?2 = '' THEN name ELSE ?2 END",
         rusqlite::params![email, name, now_secs()],
     ).map_err(|e| err(500, &e.to_string()))?;
     Ok(json(json!({"email": email, "status": "active"})))
@@ -412,7 +453,7 @@ pub async fn readers_remove(State(app): S, Path(email): Path<String>, headers: H
     let email = norm_email(&json!(email)).ok_or_else(|| err(400, "a valid e-mail address is required"))?;
     let db = app.db.lock().unwrap();
     db.execute(
-        "INSERT INTO readers(email, name, status, created) VALUES (?1, '', 'removed', ?2) ON CONFLICT(email) DO UPDATE SET status = 'removed'",
+        "INSERT INTO readers(email, name, status, created) VALUES (?1, '', 'removed', ?2) ON CONFLICT(email) DO UPDATE SET status = 'removed', approved = 0",
         rusqlite::params![email, now_secs()],
     ).map_err(|e| err(500, &e.to_string()))?;
     let ended = db.execute("DELETE FROM sessions WHERE reader_id = (SELECT id FROM readers WHERE email = ?1)", [&email]).map_err(|e| err(500, &e.to_string()))?;

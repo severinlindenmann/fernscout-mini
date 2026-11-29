@@ -41,7 +41,8 @@ The sync token cannot post GPS points and the GPS token cannot sync.
 | `MINI_MAIL_FROM` | sender, e.g. `Sevi + Viki <travel@example.org>` | required when `MINI_SMTP_URL` is set |
 | `MINI_PUBLIC_URL` | base URL used in the mailed link and the cookie path, e.g. `https://publish.severin.io/a/travel/` | required with `MINI_SMTP_URL` (the server will not start without it); log mode only: `http://<Host header>/` |
 | `MINI_MAIL_PER_HOUR` | sign-in mails per hour for the whole server | `100` |
-| `MINI_IP_PER_HOUR` | sign-in attempts per client address per hour (every `start`, every failed `verify` / `link`); the address is the right-most `X-Forwarded-For` entry, else the TCP peer | `30` |
+| `MINI_IP_PER_HOUR` | sign-in attempts per client address per hour (every `start`, every failed `verify` / `link`); IPv6 counts per /64 | `30` |
+| `MINI_TRUSTED_PROXIES` | comma list of proxy IPs whose `X-Forwarded-For` is believed (loopback always is); the client is the right-most entry that is not a trusted proxy, else the TCP peer | none |
 | `MINI_MAX_FILE_MB`, `MINI_MAX_VIDEO_MB` | upload limits (video = `.mp4 .mov .m4v .webm`) | `25`, `500` |
 | `MINI_WEATHER_URL` | weather URL template with `{lat}` `{lon}` (open-meteo `current` format) | open-meteo forecast |
 | `MINI_WEATHER_MIN_SECS` | minimum seconds between weather fetches | `600` |
@@ -107,7 +108,9 @@ One trip (`.json` is optional). `404` for a missing trip and, for visitors, for 
 ```
 Built from the folder (`trips/<id>/trip.json`, `entries/*.json` with `status: "published"`, `track.json`,
 `media/`) on each request and cached until a file changes, so a synced day shows at once.
-Visitors get no `budget`, `costTotalCHF` or entry `costs`, and only entries and media whose `vis` is `public`.
+Visitors get no `budget`, `costTotalCHF` or entry `costs`, and only entries and media whose `vis` is `public`;
+`track`, `countries` and `cover` are built from those public days only. In the content files a `visibility`
+other than missing, `public` (or `trip` on days and media) counts as guest, so a typo never makes anything public.
 Entry `id` is the entry file name without `.json`; comments and reactions use it as `day`.
 
 ## Media (visitor or reader)
@@ -127,13 +130,18 @@ Use `src` and `v` from the trip JSON: `<src>?w=1280&v=<v>`.
 A reader gives a first name and an e-mail address. The server mails a 6-digit code and a link; both work once
 and for 15 minutes, and either one signs in. The session lasts `guest.sessionDays` (365).
 
+Every open code of an address works (a second request does not void the first mail). A wrong code counts
+against all open codes of that address; the mailed links are not affected by wrong codes.
+
 Limits: 5 codes per address per hour (`429`), 5 wrong tries per code (then the code is dead),
 `MINI_IP_PER_HOUR` attempts per client address (`429`), at most `MINI_MAIL_PER_HOUR` mails for the whole
 server (`429`). Known and unknown addresses get the same answer.
 
 Who may sign in (`config.json` `guest.allow`):
-- `invited` (default): addresses in `guests.json`, or approved with `POST api/readers/approve`. Other addresses
-  get the usual answer but no mail, and show up as `pending` in `GET api/readers` (an access request).
+- `invited` (default): addresses in `guests.json` right now, or approved with `POST api/readers/approve`.
+  Other addresses get the usual answer but no mail, and show up as `pending` in `GET api/readers` (an access
+  request, at most 1000 kept). Dropping an address from `guests.json` stops new sign-ins; sessions already
+  open run on until they expire or `DELETE api/readers/<email>` ends them.
 - `anyone`: every address that receives the mail.
 
 A removed reader can never sign in (until approved again) and their sessions end at once.
@@ -152,7 +160,7 @@ The mail contains the code and the link `<MINI_PUBLIC_URL>?signin=<token>`.
 {"email": "anna@example.com", "code": "615389"}
 ```
 → `200 {"token": "s1.…", "name": "Anna", "email": "anna@example.com", "expires": 1827475200}` and
-`Set-Cookie: mini_session=<token>; Path=<path of MINI_PUBLIC_URL, else />; Max-Age=31536000; SameSite=Lax; HttpOnly[; Secure]`
+`Set-Cookie: mini_session=<token>; Path=<path of MINI_PUBLIC_URL, else />; Max-Age=<sessionDays × 86400>; SameSite=Lax; HttpOnly[; Secure]`
 (`Secure` when `MINI_PUBLIC_URL` is https; the path keeps other apps on the same host from receiving it). `401 wrong or expired code` otherwise.
 
 ### `POST api/auth/link`
@@ -246,7 +254,7 @@ Paths are relative to the content folder. Allowed: `trips/**`, `gps/**`, `weathe
 ```json
 {"files": [{"path": "config.json", "sha256": "…", "size": 412, "mtime": 1795930000}, …]}
 ```
-Sorted by path. Hidden files and temp files are left out. Compare `sha256` with the local files to find new,
+Sorted by path, `guests.json` included. Hidden files and temp files are left out. Compare `sha256` with the local files to find new,
 changed and deleted ones.
 
 ### `GET api/sync/file/<path>`

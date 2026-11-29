@@ -482,6 +482,80 @@ async fn five_wrong_tries_lock_the_code() {
         assert_eq!(t.post("/api/auth/verify", &[], json!({"email": "anna@example.com", "code": wrong})).await.status, 401);
     }
     assert_eq!(t.post("/api/auth/verify", &[], json!({"email": "anna@example.com", "code": code})).await.status, 401, "locked after 5 wrong tries");
+    // someone guessing codes cannot kill the mailed link
+    assert_eq!(t.post("/api/auth/link", &[], json!({"token": link_of(&t.mail(0).await.unwrap())})).await.status, 200);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_request_does_not_void_the_first_code() {
+    let t = setup().await;
+    t.write("guests.json", &json!(["anna@example.com"]).to_string());
+    t.post("/api/auth/start", &[], json!({"name": "Anna", "email": "anna@example.com"})).await;
+    t.post("/api/auth/start", &[], json!({"name": "Anna", "email": "anna@example.com"})).await;
+    let first = t.mail(0).await.unwrap();
+    t.mail(1).await.unwrap();
+    assert_eq!(t.post("/api/auth/verify", &[], json!({"email": "anna@example.com", "code": code_of(&first)})).await.status, 200);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dropping_an_address_from_guests_json_stops_new_sign_ins() {
+    let t = setup().await;
+    t.sign_in("Anna", "anna@example.com").await;
+    t.write("guests.json", "[]");
+    let n = t.mails().len();
+    t.post("/api/auth/start", &[], json!({"name": "Anna", "email": "anna@example.com"})).await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(t.mails().len(), n, "no mail once the invite is gone");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn public_view_leaks_nothing_from_guest_days() {
+    let t = setup().await;
+    // day 2 (guest) gets its own country and is the trip cover
+    let e = t.app.content.join(format!("trips/{TRIP}/entries/2026-11-02-tag-2-am-see.json"));
+    let mut v: Value = serde_json::from_slice(&std::fs::read(&e).unwrap()).unwrap();
+    v["countryCode"] = json!("HU");
+    std::fs::write(&e, v.to_string()).unwrap();
+    let tp = t.app.content.join(format!("trips/{TRIP}/trip.json"));
+    let mut tj: Value = serde_json::from_slice(&std::fs::read(&tp).unwrap()).unwrap();
+    tj["cover"] = json!(format!("/media/{TRIP}/tag-2-am-see/p0.jpg"));
+    std::fs::write(&tp, tj.to_string()).unwrap();
+    let p = t.get(&format!("/api/trips/{TRIP}.json"), &[]).await;
+    let body = String::from_utf8_lossy(&p.body).to_string();
+    assert!(!body.contains("2026-11-02"), "no track piece or entry of the guest day");
+    assert!(!body.contains("tag-2-am-see"), "no guest photo, also not as cover");
+    assert!(!body.contains("\"HU\""), "no country of the guest day");
+    assert!(p.json()["cover"].as_str().unwrap().starts_with("media/"));
+    let idx = String::from_utf8_lossy(&t.get("/api/index.json", &[]).await.body).to_string();
+    assert!(!idx.contains("HU") && !idx.contains("tag-2-am-see"));
+    // a reader still sees all of it
+    let tok = t.sign_in("Anna", "anna@example.com").await;
+    let g = String::from_utf8_lossy(&t.get(&format!("/api/trips/{TRIP}.json"), &[("cookie", &cookie(&tok))]).await.body).to_string();
+    assert!(g.contains("2026-11-02") && g.contains("\"HU\""));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unknown_visibility_values_count_as_guest() {
+    let t = setup().await;
+    let e = t.app.content.join(format!("trips/{TRIP}/entries/2026-11-03-tag-3-heimreise.json"));
+    let mut v: Value = serde_json::from_slice(&std::fs::read(&e).unwrap()).unwrap();
+    v["media"][0]["visibility"] = json!("Guest");
+    v["media"][1]["visibility"] = json!("public");
+    std::fs::write(&e, v.to_string()).unwrap();
+    let body = String::from_utf8_lossy(&t.get(&format!("/api/trips/{TRIP}.json"), &[]).await.body).to_string();
+    assert!(!body.contains("tag-3-heimreise/p0.jpg"), "a typo never makes a photo public");
+    assert!(body.contains("tag-3-heimreise/p1.jpg"));
+    let tp = t.app.content.join(format!("trips/{TRIP}/trip.json"));
+    std::fs::write(&tp, std::fs::read_to_string(&tp).unwrap().replace("\"public\"", "\"friends\"")).unwrap();
+    assert_eq!(t.get(&format!("/api/trips/{TRIP}.json"), &[]).await.status, 404);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn manifest_lists_guests_json() {
+    let t = setup().await;
+    t.write("guests.json", "[]");
+    let m = t.get("/api/sync/manifest", &[("authorization", &format!("Bearer {SYNC}"))]).await.json();
+    assert!(m["files"].as_array().unwrap().iter().any(|f| f["path"] == "guests.json"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
