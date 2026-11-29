@@ -32,6 +32,8 @@ struct Setup: Codable, Equatable {
               !t.isEmpty, t.count <= 512, !t.contains(where: \.isWhitespace),
               let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased()
         else { return nil }
+        // A user name or password in the address only serves to disguise the host.
+        if url.user != nil || url.password != nil { return nil }
         if scheme == "http" {
             guard isLocal(host) else { return nil }
         } else if scheme != "https" {
@@ -40,6 +42,9 @@ struct Setup: Codable, Equatable {
         if url.absoluteString.hasSuffix("/") { url = URL(string: String(url.absoluteString.dropLast()))! }
         return Setup(server: url, token: t)
     }
+
+    /// The whole address as shown to the person before they confirm it.
+    var display: String { server.absoluteString }
 
     static func isLocal(_ host: String) -> Bool {
         host == "localhost" || host == "127.0.0.1" || host == "::1" || host.hasSuffix(".local")

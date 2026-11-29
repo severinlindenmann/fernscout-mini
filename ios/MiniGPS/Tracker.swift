@@ -101,8 +101,11 @@ final class Tracker: NSObject, ObservableObject {
     // MARK: setup
 
     func apply(_ s: Setup) {
-        // Points waiting for another server stay with that server: drop them.
-        if let old = setup, old.server != s.server { dropQueue() }
+        // Waiting points belong to the server they were recorded for. Fail
+        // closed: unless that owner is exactly this server, drop them, also
+        // when no setup is present (lost Keychain, older install).
+        if defaults.string(forKey: "queueServer") != s.server.absoluteString { dropQueue() }
+        defaults.set(s.server.absoluteString, forKey: "queueServer")
         SetupStore.save(s)
         setup = s
         setError(nil)
@@ -267,6 +270,7 @@ final class Tracker: NSObject, ObservableObject {
 
     private func dropQueue() {
         queue.clear()
+        defaults.removeObject(forKey: "queueServer")
         queued = 0
         lastAttempt = nil
         lastUpload = nil

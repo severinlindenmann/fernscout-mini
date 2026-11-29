@@ -19,6 +19,7 @@ final class SetupTests: XCTestCase {
         XCTAssertNil(Setup.parse("minigps://setup?server=ftp://example.org&token=x"))
         XCTAssertNil(Setup.parse("minigps://setup?server=https://example.org"))
         XCTAssertNil(Setup.parse("hello"))
+        XCTAssertNil(Setup.parse("minigps://setup?server=https://my.blog@evil.example&token=x"))
     }
 }
 

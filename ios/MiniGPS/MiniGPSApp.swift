@@ -37,16 +37,16 @@ struct RootView: View {
     var body: some View {
         screens
             .onOpenURL { url in linked = Setup.parse(url.absoluteString) }
-            .alert("Send your location to \(linked?.server.host ?? "")?",
+            .alert("Send your location to this server?",
                    isPresented: Binding(get: { linked != nil }, set: { if !$0 { linked = nil } }),
                    presenting: linked) { s in
                 Button("Use this server") { tracker.apply(s) }
                 Button("Cancel", role: .cancel) {}
             } message: { s in
-                Text(tracker.setup.map { $0.server != s.server
-                    ? "This replaces \($0.server.host ?? "your server"). Points not sent yet are deleted."
-                    : "Only do this if the link came from your own travel blog." }
-                    ?? "Only do this if the link came from your own travel blog.")
+                Text(s.display + "\n\n" + (tracker.setup.map { $0.server != s.server
+                    ? "This replaces \($0.display). Points not sent yet are deleted."
+                    : "This is the server already set up." }
+                    ?? "Only do this if the link came from your own travel blog."))
             }
     }
 
