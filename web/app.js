@@ -1,4 +1,5 @@
-/* fernscout-mini r6 (r5 with the owner's 85 choices as defaults, see CHANGES.md) r5 (r4 + 26 fixes + challenge options q01..q82 via Q('qNN'), see OPTIONS.md). r4: brand look (dark by default), coloured visited countries, calmer zoom, animated tabs/days/trips, options via window.OPT (see OPTIONS.md). */
+/* fernscout-mini reader: map, trip sheet, days, weather, budget, trips, sign-in, comments, hearts and (in mini preview)
+   the sync bar. Built from the round-7 mockup with the owner's choices; data from the server (api.js, docs/api.md). */
 (async function () {
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -8,9 +9,12 @@
   const EMO = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}️‍]/gu;
   const plain = s => String(s == null ? '' : s).replace(EMO, '').replace(/[ \t]{2,}/g, ' ').trim();
   const clean = s => esc(plain(s));
-  const TODAY = '2026-11-28', DELAY_H = 6, LIVE = Mini.LIVE_TRIP;
+  const TODAY = new Date().toLocaleDateString('en-CA'); /* YYYY-MM-DD, local */
+  /* LIVE: the trip the family is on now, else the newest one (set at boot from the trip list). DELAY_H: how old the
+     position shown is (live.delayHours on the server). */
+  let LIVE = null, DELAY_H = 6;
   const desktop = () => matchMedia('(min-width:900px)').matches;
-  const reduced = () => matchMedia('(prefers-reduced-motion:reduce)').matches || document.documentElement.classList.contains('shot-still') || !!window.__setup;
+  const reduced = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
   const hash = s => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
   const isFlight = m => m === 'flight' || m === 'plane';
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -22,18 +26,21 @@
   const shL = lon => lon < 0 ? lon + 360 : lon;
 
   /* ---------- state ---------- */
-  const KEY = 'fernscout-mini-r7';
-  const OPT = window.OPT || {};
-  const defaults = () => ({ guest: null, lang: 'de', local: false, as: 'guest', synced: false, hint: false, likes: {}, comments: {}, seen: {}, theme: null });
+  /* kept in this browser: language, theme, text size, hints, which days were seen. Who is signed in comes from the
+     server (api/me), the preview state from api/preview. */
+  const KEY = 'fernscout-mini';
+  const defaults = () => ({ guest: null, known: null, lang: 'de', local: false, as: 'guest', synced: false, hint: false, seen: {}, lastVisit: null, theme: null });
   let S = defaults();
   try { S = { ...defaults(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
   const q = new URLSearchParams(location.search);
-  if (q.get('local') === '1') { S.local = true; save(); }
-  /* guest-only by default: somebody without the code sees the landing page */
+  S.guest = null; S.local = false; /* never trusted from storage: set at boot by the server */
+  /* guest-only by default: somebody who is not signed in sees the landing page */
   const stranger = () => S.local ? S.as === 'stranger' : !S.guest;
-  const myName = () => (S.guest && S.guest.name) || 'Sevi';
-  const LAST_VISIT = '2025-09-11';
+  const myName = () => (S.guest && S.guest.name) || '';
+  /* days newer than the last visit get a 'neu' dot */
+  const LAST_VISIT = S.lastVisit || TODAY;
+  if (S.lastVisit !== TODAY) { S.lastVisit = TODAY; save(); }
 
   /* ---------- UI text: de / en / hu (entry text comes from the data) ---------- */
   const pl = (n, one, many) => n === 1 ? one : many;
@@ -109,6 +116,9 @@
       lastIn: (c, a) => `Zuletzt in ${c} · ${a}`, localTime: (tm, w) => `Ortszeit ${tm}${w ? ' · ' + w : ''}`, backSince: d => `Zurück seit ${d}`, nDaysS: n => `${n} Tage`, nowHome: 'Jetzt wieder in Zürich',
       tapDay: 'Tippe auf einen Tag', seeAll: 'Alle ansehen', chipAll: n => `1 / ${n} · Alle Fotos`, sunS: 'Sonne', details: 'Details', lSun: 'Sonne', lWay: 'Weg', lSpend: 'Ausgaben', lCo2: 'CO₂', onMap: 'Auf der Karte',
       commentBtn: 'Kommentieren', comments: 'Kommentare', you: 'du', and: 'und', others: n => `${n} andere`, newest: 'Neuester Tag', auto: 'Automatisch', neu: 'neu', hide: 'Schliessen',
+      tooMany: 'Zu viele Versuche. Bitte warte eine Stunde und versuch es dann nochmals.', linkOld: 'Dieser Link ist abgelaufen oder wurde schon benutzt. Lass dir einen neuen schicken.',
+      codeWrong: 'Der Code stimmt nicht oder ist abgelaufen.', offline: 'Keine Verbindung. Bitte versuch es nochmals.', mailBad: 'Diese E-Mail-Adresse sieht nicht vollständig aus.',
+      sendFail: 'Das hat nicht geklappt. Bitte versuch es nochmals.', heartsN: n => `${n} ${n === 1 ? 'Herz' : 'Herzen'}`,
       lang_de: 'Deutsch', lang_en: 'English', lang_hu: 'Magyar', ln: { de: { de: 'Deutsch', en: 'Englisch', hu: 'Ungarisch' }, en: { de: 'German', en: 'English', hu: 'Hungarian' }, hu: { de: 'Német', en: 'Angol', hu: 'Magyar' } },
     },
     en: {
@@ -119,23 +129,22 @@
       lastIn: (c, a) => `Last seen in ${c} · ${a}`, localTime: (tm, w) => `Local time ${tm}${w ? ' · ' + w : ''}`, backSince: d => `Back since ${d}`, nDaysS: n => `${n} days`, nowHome: 'Now back in Zurich',
       tapDay: 'Tap a day', seeAll: 'See all', chipAll: n => `1 / ${n} · All photos`, sunS: 'Sun', details: 'Details', lSun: 'Sun', lWay: 'Route', lSpend: 'Spending', lCo2: 'CO₂', onMap: 'On the map',
       commentBtn: 'Comment', comments: 'Comments', you: 'you', and: 'and', others: n => `${n} others`, newest: 'Latest day', auto: 'Automatic', neu: 'new', hide: 'Close',
+      tooMany: 'Too many tries. Please wait an hour and try again.', linkOld: 'This link has expired or was already used. Ask for a new one.',
+      codeWrong: 'That code is wrong or has expired.', offline: 'No connection. Please try again.', mailBad: 'This e-mail address does not look complete.',
+      sendFail: 'That did not work. Please try again.', heartsN: n => `${n} ${n === 1 ? 'heart' : 'hearts'}`,
     },
   };
   const uiT = (k, ...a) => { const v = T2[S.lang] && T2[S.lang][k] != null ? T2[S.lang][k] : T2.de[k]; return typeof v === 'function' ? v(...a) : v; };
   const t = (k, ...a) => {
     if (k === 'by') return uiT('by_lc');
     if (k === 'codeBad') return T[S.lang].codeBad;
-    if (k === 'linkHint') {
-      const x = "b";return uiT('hintHelp');
-    }
     const v = T[S.lang][k] != null ? T[S.lang][k] : T.de[k];return typeof v === 'function' ? v(...a) : v;
   };
   const applyStatic = () => {
     document.documentElement.lang = S.lang === 'de' ? 'de-CH' : S.lang;
+    if (INDEX && INDEX.title) { document.title = plain(INDEX.title); $('#landing h1').textContent = plain(INDEX.title); }
     $$('[data-i]').forEach(el => { if (!el.classList.contains('bad')) el.textContent = t(el.dataset.i); });
     $$('[data-ip]').forEach(el => { el.placeholder = t(el.dataset.ip); el.setAttribute('aria-label', t(el.dataset.ip)); });
-    /* q21 D: one line */
-    if (!$('#le').classList.contains('bad')) setMsg(false);
     { const li = $('#lInfo'); if (li) { li.innerHTML = I('info', 22); li.setAttribute('aria-label', uiT('info')); } }
   };
 
@@ -242,6 +251,7 @@
     return { ...tr, entries: e, track: null, to: e[e.length - 1].date };
   }
   let OPTS = [], pastLayer = null, TRIP = null, LIVET = null, thread = null, dots = null, planLayer = null, pinLayer = null, haloLayer = null;
+  let PV = null, buildTicks = () => {};
   let replaying = false, replayRaf = 0, started = false, justSignedIn = false, ended = false;
   let mapMode = 'trip'; // trip | plan
   let curIdx = 0, tab = 'days', openIdx = -1, rowEls = [];
@@ -454,6 +464,7 @@
   }
   async function showTrip(o = {}) {
     clearOverlays();mapMode = 'trip';ended = false;
+    if (socialFor !== TRIP.id) loadSocial();
     map.setMinZoom(1.5);
     applyVisited();
     const n = TRIP.entries.length, play = o.play && !reduced();
@@ -743,7 +754,6 @@
     tr.addEventListener('pointerdown', e => { drag = true; tr.setPointerCapture(e.pointerId); seek(at(e)); });
     tr.addEventListener('pointermove', e => { if (drag) seek(at(e)); });
     tr.addEventListener('pointerup', () => { drag = false; });
-    window.__rseek = seek;
   })();
 
   /* ---------- selecting a day (scroll = time) ---------- */
@@ -809,7 +819,6 @@
     if (!hit) return;
     let x = clamp(hit.x, 18, sz.x - 18), y = clamp(hit.y, 18, sz.y - 18), left = x < sz.x / 2;
     { const ot = $('#ourtime'), r = ot && !ot.hidden && ot.getBoundingClientRect(), mr = map.getContainer().getBoundingClientRect(); if (r && r.width && y < r.bottom - mr.top + 10 && x + (left ? 130 : 0) > r.left - mr.left - 10) { x = r.left - mr.left - 10; left = false; } } /* r7.1: never under the clock: it stays at the edge, left of the clock */
-    { const mk = document.getElementById('mockBtn'), r = mk && mk.getBoundingClientRect(), mr = map.getContainer().getBoundingClientRect(); if (r && r.width && left && y < r.bottom - mr.top + 12) x = Math.max(x, r.right - mr.left + 10); } /* r6: never under the Mockup chip */
     homePill = L.marker(map.containerPointToLatLng(L.point(x, y)), { zIndexOffset: 800, icon: L.divIcon({ className: 'hpw', html: `<button class="hpill" aria-label="${esc(t('fromHome'))}">${I('arrow-left', 14, 2)}<span>${esc(t('fromHome'))}</span></button>`, iconSize: [0, 0], iconAnchor: [left ? -6 : 0, 14] }) }).addTo(map);
     const el = homePill.getElement(); if (el && !left) el.classList.add('r');
     homePill.on('click', () => { const h = homeLL(); const fr = overviewFrame(); if (h) fitB(L.latLngBounds(fr.b.getSouthWest(), fr.b.getNorthEast()).extend(h), { pads: fr.pads, maxZoom: fr.maxZoom, fly: true }); });
@@ -939,12 +948,12 @@
         /* shared element: the row's thumbnail and title morph into the header (View Transition, 300 ms) */
         const th = src.querySelector('img'), ti = src.querySelector('b'); if (th) th.style.viewTransitionName = 'trip-thumb'; if (ti) ti.style.viewTransitionName = 'trip-title';
         const vt = document.startViewTransition(() => { if (th) th.style.viewTransitionName = ''; if (ti) ti.style.viewTransitionName = ''; update(); $('#title').style.viewTransitionName = 'trip-title'; $('#tcover').style.viewTransitionName = 'trip-thumb'; });
-        window.__vt = vt; vt.finished.finally(() => { $('#title').style.viewTransitionName = ''; $('#tcover').style.viewTransitionName = ''; }); return;
+        vt.finished.finally(() => { $('#title').style.viewTransitionName = ''; $('#tcover').style.viewTransitionName = ''; }); return;
       }
     }
     if (document.startViewTransition) {
       document.documentElement.style.setProperty('--vtd', dir);
-      try { window.__vt = document.startViewTransition(update); return; } catch (e) { /* fall through */ }
+      try { document.startViewTransition(update); return; } catch (e) { /* fall through */ }
     }
     update();pb.classList.remove('in-l', 'in-r');void pb.offsetWidth;pb.classList.add(dir > 0 ? 'in-r' : 'in-l');
     setTimeout(() => pb.classList.remove('in-l', 'in-r'), 260);
@@ -998,7 +1007,7 @@
        the open day's photos at 480, the next and previous day's first photos, every day's first photo at 160 for
        the list, the day card and the replay; the lightbox decodes its neighbours.
      - saveData / slow connections only get the 160 px pictures. */
-  if ('serviceWorker' in navigator && !window.SHOT) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   const PRE = new Set(), preQ = [];let preRun = 0;
   const slowNet = () => { const c = navigator.connection; return !!(c && (c.saveData || /2g/.test(c.effectiveType || ''))); };
   function pre(urls, high) {
@@ -1111,8 +1120,6 @@
   /* the media of a day for the lightbox: caption, meta line (date, time, place; the time is a stand-in, the data has none) and the entry's position */
   const hm = src => `${String(7 + hash(src) % 12).padStart(2, '0')}:${String(hash(src + 'm') % 60).padStart(2, '0')}`;
   const mediaList = i => { const e = TRIP.entries[i]; return (e.media || []).map(m => ({ src: m.src, caption: m.caption, vid: isVid(m), meta: `${fd(e.date)}, ${hm(m.src)} · ${placeShort(e)}`, ll: e.ll })); };
-  /* q43 D: a photo's own like (small heart and count on its thumbnail) */
-  const phl = m => { const k = 'p:' + m.src, on = !!S.likes[k], n = hash(m.src) % 4 + (on ? 1 : 0); return n ? `<i class="phl${on ? ' on' : ''}" data-pk="${esc(m.src)}">${I('heart', 12, 2)}${n}</i>` : ''; };
   function fillRow(i, instant) {
     preDay(i);
     const e = TRIP.entries[i], r = rowEls[i]; if (!r) return; const bd = $('.pad', r);
@@ -1137,19 +1144,27 @@
       const cb = $('.cbtn', bd); if (cb) cb.onclick = () => { f.classList.add('open'); cb.hidden = true; inp.focus(); }; } /* q41 D */
     if (f) f.onsubmit = ev => {
       ev.preventDefault(); const inp = $('input', f), tx = plain(inp.value); if (!tx) return;
-      const list = comments(e); list.push({ who: myName(), text: tx, at: Date.now() }); S.comments[e.id] = list; save();
-      fillRow(i, true); requestAnimationFrame(() => revealBottom($('.cbtn', rowEls[i]) || $('form', rowEls[i]))); /* f26 */
+      if (f.dataset.busy) return; f.dataset.busy = '1';
+      Api.comment(TRIP.id, e.id, inp.value.trim()).then(c => {
+        (CM[e.id] = CM[e.id] || []).push(c);
+        fillRow(i, true); requestAnimationFrame(() => revealBottom($('.cbtn', rowEls[i]) || $('form', rowEls[i]))); /* f26 */
+      }, () => { delete f.dataset.busy; shareNote(uiT('sendFail')); });
     };
   }
   /* f19: the same button node in both states, only fill, colour and count change; the scroll position is kept */
   function fillLike(bd, e) {
     const lk = $('.like', bd); if (!lk) return;
-    lk.onclick = () => {
-      const pb = $('#pbody'), st = pb.scrollTop; S.likes[e.id] = !S.likes[e.id]; save();
-      lk.classList.toggle('on', !!S.likes[e.id]); lk.setAttribute('aria-pressed', !!S.likes[e.id]); $('span', lk).textContent = likeCount(e);
-      const lt = $('.likers', bd); if (lt) lt.textContent = likers(e); /* q43 B */
-      lk.classList.remove('pop'); void lk.offsetWidth; lk.classList.add('pop');
+    lk.onclick = async () => {
+      const pb = $('#pbody'), st = pb.scrollTop, was = RX[e.id] || { heart: 0, mine: false };
+      const show = () => {
+        lk.classList.toggle('on', liked(e)); lk.setAttribute('aria-pressed', liked(e)); $('span', lk).textContent = likeCount(e);
+        const lt = $('.likers', bd); if (lt) lt.textContent = likers(e); /* q43 B */
+      };
+      RX[e.id] = { heart: Math.max(0, was.heart + (was.mine ? -1 : 1)), mine: !was.mine }; show(); /* at once, the server confirms */
+      lk.classList.remove('pop'); void lk.offsetWidth; if (liked(e)) lk.classList.add('pop');
       pb.scrollTop = st; lk.blur();
+      try { const r = await Api.react(TRIP.id, e.id); RX[e.id] = { heart: r.heart, mine: r.mine }; } catch (x) { RX[e.id] = was; }
+      show();
     };
   }
   /* f26: scroll so that el (and 24 px below it) is inside the visible part of the list */
@@ -1188,24 +1203,29 @@
     }
     return `<div class="det">${h}</div>`;
   }
-  const seedC = id => {
-    const h = hash(id);
-    const pool = [['Mami', 'Wunderschön, passt auf euch auf.'], ['Anikó', 'Nagyon szép, hiányoztok.'], ['Lukas', 'Neid. Pures Neid.'], ['Grosi', 'Hesch dr Sunnecreme dabi?'], ['Andreas', 'Das sieht genial aus.']];
-    if (h % 3 === 0) return [];
-    return [pool[h % 5], pool[(h + 2) % 5]].slice(0, 1 + (h % 2)).map(([who, text], k) => ({ who, text, at: Date.now() - (k + 1) * 36e5 * (h % 9 + 2) }));
-  };
-  const comments = e => S.comments[e.id] || (S.comments[e.id] = seedC(e.id));
-  const likeCount = e => (hash(e.id) % 5) + (S.likes[e.id] ? 1 : 0);
-  const likeHTML = e => `<button class="like ${S.likes[e.id] ? 'on' : ''}" aria-pressed="${!!S.likes[e.id]}" aria-label="${t('like')}">${I('heart', 20, 1.9)}<span>${likeCount(e)}</span></button>`;
-  /* q43 B: who liked it, in words ('Grosi, Mami und 2 andere') */
-  const LIKERS = ['Grosi', 'Mami', 'Lukas', 'Anikó', 'Andreas'];
+  /* comments and hearts of the open trip, from the server (reader only). CM: entry id -> comments, RX: entry id -> {heart, mine} */
+  let CM = {}, RX = {}, socialFor = null;
+  async function loadSocial() {
+    const id = TRIP && TRIP.id; CM = {}; RX = {}; socialFor = id;
+    if (!id || stranger()) return;
+    const [cs, rx] = await Promise.all([Api.comments(id).catch(() => []), Api.reactions(id).catch(() => ({}))]);
+    if (socialFor !== id) return;
+    for (const c of cs || []) (CM[c.day] = CM[c.day] || []).push(c);
+    RX = rx || {};
+    if (openIdx >= 0 && rowEls[openIdx] && $('.cm', rowEls[openIdx])) fillRow(openIdx, true);
+  }
+  const comments = e => (CM[e.id] || []).map(c => ({ id: c.id, who: c.name, text: c.text, at: c.ts * 1000, mine: !!c.mine }));
+  const liked = e => !!(RX[e.id] && RX[e.id].mine);
+  const likeCount = e => (RX[e.id] && RX[e.id].heart) || 0;
+  const likeHTML = e => `<button class="like ${liked(e) ? 'on' : ''}" aria-pressed="${liked(e)}" aria-label="${t('like')}">${I('heart', 20, 1.9)}<span>${likeCount(e)}</span></button>`;
+  /* who gave a heart, in words. The server sends the count and whether one is yours, not the names. */
   const likers = e => {
-    const base = hash(e.id) % 5, me = !!S.likes[e.id], n = base + (me ? 1 : 0); if (!n) return '';
-    const nm = (me ? [sentence(uiT('you'))] : []).concat(Array.from({ length: base }, (_, k) => LIKERS[(hash(e.id) + k) % 5]));
-    return n <= 2 ? nm.join(` ${uiT('and')} `) : `${nm[0]}, ${nm[1]} ${uiT('and')} ${uiT('others', n - 2)}`;
+    const n = likeCount(e), me = liked(e); if (!n) return '';
+    if (!me) return uiT('heartsN', n);
+    return n === 1 ? sentence(uiT('you')) : `${sentence(uiT('you'))} ${uiT('and')} ${uiT('others', n - 1)}`;
   };
   function social(e) {
-    const cs = comments(e), mine = c => c.who === myName();
+    const cs = comments(e), mine = c => c.mine;
     /* q42: a = name and text in one line (r4), b = heading + initials, c = quiet list, d = bubbles */
     const item = c => {
       const ag = agoBtn(relAgo(c.at), exactAt(c.at));
@@ -1577,7 +1597,7 @@
     const tr = asLive(await Mini.trip(id));
     TRIP = tr; curIdx = tr.entries.length - 1; openIdx = -1; tab = 'days'; Object.keys(scrollMem).forEach(k => { scrollMem[k] = undefined; });
     /* the list crossfades while the map flies from the old trip to the new one (q80 decides how) */
-    swap(() => { renderHead(); renderDays(); window._buildTicks(); }, 1, 'trip', src);
+    swap(() => { renderHead(); renderDays(); buildTicks(); }, 1, 'trip', src);
     await showTrip({ fly: started }); renderHead();
     if (!desktop()) collapse();
   }
@@ -1674,7 +1694,7 @@
   (function () {
     const tr = $('#scrubTrack'); let dragging = false;
     const build = () => { $$('.tick', tr).forEach(x => x.remove()); const n = TRIP.entries.length; for (let i = 0; i < n; i++) { const x = document.createElement('i'); x.className = 'tick'; x.style.left = (n > 1 ? i / (n - 1) : 0) * 100 + '%'; tr.appendChild(x); } };
-    window._buildTicks = build;
+    buildTicks = build;
     const at = e => { const r = tr.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1); };
     const apply = e => {
       if (!thread || mapMode !== 'trip') return; stopReplay();
@@ -1707,12 +1727,10 @@
       ${''}${''}`;
     showEl(lb);
     const tr = $('#lbTrack'), ph = () => $$('.slide .ph', tr)[cur], step = () => $('.slide', tr).offsetWidth + 8;
-    const likeUI = () => { const b = $('#lbLike'); if (!b || !media[cur]) return; const k2 = 'p:' + media[cur].src, on = !!S.likes[k2], n = hash(media[cur].src) % 4 + (on ? 1 : 0); b.className = on ? 'on' : ''; b.innerHTML = I('heart', 20, 1.9) + `<span>${n}</span>`; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', t('like')); };
-    const likePhoto = () => { const m = media[cur], k2 = 'p:' + m.src; S.likes[k2] = !S.likes[k2]; save(); likeUI(); $$('.phl').forEach(x => { if (x.dataset.pk === m.src) x.outerHTML = phl(m); }); };
     if (origin && !reduced()) growFrom(origin, ph());
     const setT = (el, anim) => { if (!el) return; el.style.transition = anim ? 'transform .22s cubic-bezier(.2,.8,.2,1)' : 'none'; el.style.transform = z > 1 ? `translate(${px}px,${py}px) scale(${z})` : (py ? `translateY(${py}px) scale(${1 - Math.min(py, 400) / 2400})` : ''); };
     const resetZoom = () => { if (z === 1 && !py) return; z = 1; px = py = 0; setT(ph(), true); tr.classList.remove('zoomed'); };
-    const upd = () => { const c = clamp(Math.round(tr.scrollLeft / step()), 0, media.length - 1); if (c !== cur) { cur = c; z = 1; px = py = 0; $$('.slide .ph', tr).forEach(e => { e.style.transform = ''; }); tr.classList.remove('zoomed'); } $('#lbCount').textContent = `${cur + 1} / ${media.length}`; likeUI(); };
+    const upd = () => { const c = clamp(Math.round(tr.scrollLeft / step()), 0, media.length - 1); if (c !== cur) { cur = c; z = 1; px = py = 0; $$('.slide .ph', tr).forEach(e => { e.style.transform = ''; }); tr.classList.remove('zoomed'); } $('#lbCount').textContent = `${cur + 1} / ${media.length}`; };
     tr.style.scrollBehavior = 'auto';tr.scrollLeft = k * step();upd();tr.style.scrollBehavior = '';
     tr.addEventListener('click', e => { /* q40 D: tap the band to hide it; q40 B: 'Auf der Karte' closes the gallery and pans to the photo */
       const ov = e.target.closest('.ov'); if (ov) { ov.classList.toggle('off'); return; }
@@ -1770,36 +1788,6 @@
   }
   $('#veil').onclick = popLayer;
   $('#pbody').addEventListener('focusin', e => { if (desktop() || !e.target.matches(':focus-visible')) return; const r = e.target.getBoundingClientRect(); if (r.bottom > innerHeight - 16 || r.top < (sheetTop || 0)) { if (snap !== 'full') setSnap('full', { refocus: false }); setTimeout(() => e.target.scrollIntoView({ block: 'nearest' }), 260); } });
-  let typedCode = '';
-  /* ==================== WELCOME (r5): q81 how the code step flows into the name step and the app ====================
-     a = name sheet stacks over the landing sheet (r4), b = one sheet morphs code -> name, c = landing slides down then the name sheet slides up,
-     d = landing fades out, the name sheet fades in */
-  /* q23: how the name step asks. a = label + field + 'Fertig' (r4), b = reason line, inline button, c = full-width button, d = b plus 'Später' (continues as Gast) */
-  const nameHTML = () => {
-    const err = `<div class="err" id="ne" hidden>${t('needName')}</div>`;
-    const lab = `<label for="gn">${t('first')}</label><p class="nwhy">${uiT('nameWhy')}</p>`, inp = `<input id="gn" type="text" autocomplete="given-name" maxlength="30" placeholder="${esc(uiT('namePh'))}">`;
-    return `<form id="nf" novalidate>${lab}<div class="nrow">${inp}<button class="btn dark" type="submit">${uiT('go')}</button></div>${err}${''}</form>`;
-  };
-  function bindName(inline) {
-    const fin = n => { S.guest = { name: n }; S.hint = true; save(); justSignedIn = true;
-      if (q.has('code')) history.replaceState(history.state, '', location.pathname);
-      if (!inline) popLayer(); applyAccess(); };
-    $('#gn').addEventListener('input', () => { $('#ne').hidden = true; });
-    $('#nf').onsubmit = e => { e.preventDefault(); const n = plain($('#gn').value); if (!n) { $('#ne').hidden = false; $('#gn').focus(); return; } fin(n); };
-    const later = $('#nlater'); if (later) later.onclick = () => fin('Gast');
-  }
-  function askName() {
-    const ln = $('.ln'), restore = () => { ln.style.transition = ln.style.transform = ln.style.opacity = ''; if (stranger() && typedCode) $('#lc').value = typedCode; };
-    { /* one morphing sheet: content crossfades with an 8 px slide while the height animates */
-      const h0 = ln.offsetHeight, kids = [...ln.children]; kids.forEach(k => { k.style.display = 'none'; });
-      const box = document.createElement('div'); box.className = 'namebox'; box.innerHTML = `<h1>${t('welcome')}</h1>${nameHTML()}<div class="by"><img src="lib/brand/logo/mark.svg" width="16" height="16" alt=""><span>${t('by')}</span></div>`;
-      ln.appendChild(box); ln.style.height = 'auto'; const h1 = ln.offsetHeight; ln.style.height = '';
-      if (!reduced()) { ln.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: 220, easing: EASE }); fade(box, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 200); }
-      $('#gn').focus({ preventScroll: true }); bindName(true); return;
-    }
-    openSheet(`<h2>${t('welcome')}</h2>${nameHTML()}`, restore);
-    $('#gn').focus({ preventScroll: true });bindName(false);
-  }
   function accSheet() {
     /* q64 how it closes, q65 how the choices look, q66 how languages are named, q76 theme list, q85 what a guest sees */
     const who = S.guest ? S.guest.name : myName(), nm = esc(who), rows = false;
@@ -1814,7 +1802,7 @@
     const themeHTML = themes.length ? grp('sTheme', t('theme'), themes.map(th => opt('data-th', th, thName(th))).join('')) : '';
     const head = `<h2>${nm}</h2>` + (`<div class="muted">${esc(uiT('guestSub'))}</div>`);
     const mailLine = S.guest && S.guest.email ? `<div class="muted amail">${esc(S.guest.email)} · angemeldet bis ${esc(new Date(S.guest.until || Date.now() + 31536000000).toLocaleDateString(loc(), { day: 'numeric', month: 'long', year: 'numeric' }))}</div>` : '';
-    const outT = 'Abmelden', canOut = !!S.guest && true;
+    const outT = 'Abmelden', canOut = !!S.guest && !S.local;
     const foot = (canOut ? `<button type="button" class="lout" id="lo">${outT}</button>` : '');
     const x = `<button type="button" class="sclose" id="sx2" aria-label="${t('close')}">${I('x', 24, 1.8)}</button>`;
     openSheet(`${x}${head.replace(/<div class="muted">[^<]*<\/div>/, '')}${mailLine}${langHTML}${fsHTML}${themeHTML}${foot}
@@ -1824,12 +1812,12 @@
     $$('#sFs button').forEach(b => { b.classList.toggle('on', b.dataset.fs === (S.fs || 'n')); b.onclick = () => { S.fs = b.dataset.fs; save(); document.documentElement.dataset.fs = S.fs; $$('#sFs button').forEach(x2 => x2.classList.toggle('on', x2 === b)); placeTabInd(); }; });
     $$('#sLang button').forEach(b => { b.classList.toggle('on', b.dataset.l === S.lang); b.onclick = () => { S.lang = b.dataset.l; save(); refreshAll(); accSheet(); }; });
     $$('.rrow').forEach(b => b.setAttribute('role', 'radio'));$$('.rrow').forEach(b => b.setAttribute('aria-checked', b.classList.contains('on')));
-    const lo = $('#lo');if (lo) lo.onclick = () => { if (S.guest && S.guest.email) S.known = { name: S.guest.name, email: S.guest.email }; S.guest = null; save(); popLayer(); applyAccess(); };
+    const lo = $('#lo');if (lo) lo.onclick = async () => {
+      lo.disabled = true; try { await Api.signout(); } catch (e) { lo.disabled = false; return; }
+      if (S.guest && S.guest.email) S.known = { name: S.guest.name, email: S.guest.email }; S.guest = null; S.until = 0; save(); popLayer();
+      await loadData(); applyAccess(); /* the landing comes back; guest-only data is dropped */
+    };
     if ($('#lx')) $('#lx').onclick = popLayer;if ($('#sx2')) $('#sx2').onclick = popLayer;
-    const chg = $('#chg');if (chg) chg.onclick = () => {
-        $('.nm').innerHTML = `<form id="cf" class="nrow"><input id="cn" type="text" maxlength="30" value="${nm}" aria-label="${esc(t('first'))}"><button class="btn dark" type="submit">${t('done')}</button></form>`; $('#cn').focus();
-        $('#cf').onsubmit = ev => { ev.preventDefault(); const v = plain($('#cn').value); if (!v) return; S.guest = { name: v }; save(); renderHead(); accSheet(); };
-      };
     { /* drag the sheet down to close it */
       const sh = $('#sheet'); let y0 = null, dy = 0;
       sh.ontouchstart = e => { if (sh.scrollTop <= 0 && e.touches.length === 1) { y0 = e.touches[0].clientY; dy = 0; } };
@@ -1840,45 +1828,36 @@
   $('#acc').onclick = accSheet;
   /* ---------- theme: dark by default, light on request; the map follows ---------- */
   const curTheme = () => document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
-  const mThemeLabel = () => { $('#mTheme').textContent = `${t('theme')}: ${curTheme() === 'dark' ? t('light') : t('dark')}`; };
   function setTheme(th) {
     const d = document.documentElement; S.theme = th; save();
     d.classList.add('tw'); d.dataset.theme = th === 'auto' ? (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light') : th; setTimeout(() => d.classList.remove('tw'), 360);
     map.restyle();
     if (stranger()) teaser(); else if (mapMode === 'plan') showPlan({ keep: true }); else showTrip({ keep: true });
-    mThemeLabel();
   }
   $('#hintX').onclick = () => dismissHint();
   $('#grab').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSnap(snap === 'mid' ? 'full' : 'mid'); } });
 
   /* ---------- landing for strangers ---------- */
-  $('#lf').onsubmit = e => {
-    e.preventDefault(); const v = $('#lc').value.trim().toLowerCase();
-    if (v === Mini.DEMO_GUEST_CODE) { setMsg(false); typedCode = $('#lc').value; askName(); }
-    else { setMsg(true, v ? t('codeBad') : t('codeEmpty')); $('#lc').focus(); }
-  };
-  /* f04/f05: one 22 px message line under the field in every state; the error replaces the helper text there, in the warn colour only */
-  /* q83 (where the code comes from: helper text, placeholder, mail link) and q84 (wrong code message, 'Code vergessen?') */
-  function setMsg(bad, txt) {
-    const el = $('#le'), lc = $('#lc'); el.classList.toggle('bad', bad); lc.classList.toggle('bad', bad);
-    if (bad) {
-      el.innerHTML = I('circle-alert', 16, 2) + `<span>${esc(txt)}</span>` + (`<button type="button" class="lforgot">${esc(uiT('forgot'))}</button>`);
-      const fb = $('.lforgot', el);if (fb) fb.onclick = () => { el.innerHTML = I('circle-alert', 16, 2) + `<span>${esc(uiT('askHelp'))}</span>`; };
-    } else {
-      lc.removeAttribute('aria-describedby');
-      el.textContent = t('linkHint');
-    }
-  }
-  $('#lc').addEventListener('input', () => setMsg(false));
   /* q22 D: the project line and the mark sit behind an info button on the landing */
   $('#lInfo').onclick = () => openSheet(`<h2>${esc(uiT('info'))}</h2><p class="muted">${esc(t('by'))}</p><div class="by big"><img src="lib/brand/logo/mark.svg" width="24" height="24" alt=""><span>severin.io</span></div><div class="acts2"><button class="btn line" id="lix">${t('close')}</button></div>`);
   /* ==================== r7 SIGN-IN (owner F): personal, by e-mail ====================
      1. first name + e-mail -> 'Code schicken'. 2. the mail holds a 6-digit code and a link; either signs in.
-     Signed in for 365 days (a token kept by the browser). Coming back after that: 'Willkommen zurück, Anna' and one
-     button 'Neuen Link schicken'. Mockup: any 6 digits work, no mail is sent. */
+     Signed in for 365 days (the server's session cookie). Coming back after that: 'Willkommen zurück, Anna' and one
+     button 'Neuen Link schicken'. api/auth/start, api/auth/verify; the mailed link comes back as ?signin= (whoAmI). */
   const EM = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   const maskMail = m => { const [u, d] = m.split('@'); return (u.length <= 2 ? u[0] + '…' : u.slice(0, 2) + '…') + '@' + d; };
-  let authStep = 'start', authTo = null, resendT = 0;
+  let authStep = 'start', authTo = null, resendT = 0, authBusy = false;
+  const authMsg = txt => { const m = $('#amsg'); if (!m) return; m.classList.add('bad'); m.innerHTML = I('circle-alert', 16, 2) + `<span>${esc(txt)}</span>`; };
+  const authErr = e => e.status === 429 ? uiT('tooMany') : e.status === 0 ? uiT('offline') : uiT('sendFail');
+  /* ask the server for a code; true when the mail is on its way */
+  async function sendCode(name, email, btn, msg) {
+    if (authBusy) return false; authBusy = true; if (btn) btn.disabled = true;
+    try { await Api.start(name, email, S.lang); return true; }
+    catch (e) { if (e.status === 400) msg(uiT('mailBad'), true, '#amail'); else msg(authErr(e), true); return false; }
+    finally { authBusy = false; if (btn) btn.disabled = false; }
+  }
+  /* after a sign-in: load what a reader may see and open it */
+  async function afterSignIn() { authStep = 'start'; stopReplay(); await loadData(); applyAccess(); }
   function authRender(dir) {
     const box = $('#auth'); if (!box) return; const k = S.known;
     let h = '';
@@ -1891,6 +1870,7 @@
       </form>`;
     else if (authStep === 'back' && k) h = `<form id="af3" class="af" novalidate>
         <p class="alead">Willkommen zurück, <b>${esc(k.name)}</b>. Deine Anmeldung ist abgelaufen. Wir schicken dir einen neuen Link an ${esc(maskMail(k.email))}.</p>
+        <div class="amsg" id="amsg" role="status"></div>
         <button class="btn dark full" type="submit">Neuen Link schicken</button>
         <div class="alinks"><button type="button" class="tlink" id="anot">Nicht ${esc(k.name)}?</button></div>
       </form>`;
@@ -1907,29 +1887,35 @@
     void old;
     const msg = (txt, bad = true, field) => { const m = $('#amsg'); $$('#auth input').forEach(i => { i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); }); if (txt && bad && field) { const f = $(field); f.setAttribute('aria-invalid', 'true'); f.setAttribute('aria-describedby', 'amsg'); } m.classList.toggle('bad', bad); m.innerHTML = txt ? (bad ? I('circle-alert', 16, 2) : I('check', 16, 2)) + `<span>${esc(txt)}</span>` : ''; };
     if (authStep === 'start') {
-      $('#af1').onsubmit = e => { e.preventDefault(); const n = plain($('#aname').value), m = $('#amail').value.trim();
+      $('#af1').onsubmit = async e => { e.preventDefault(); const n = plain($('#aname').value), m = $('#amail').value.trim();
         if (!n) { msg('Bitte gib deinen Vornamen ein.', true, '#aname'); $('#aname').focus(); return; }
-        if (!EM.test(m)) { msg('Diese E-Mail-Adresse sieht nicht vollständig aus.', true, '#amail'); $('#amail').focus(); return; }
+        if (!EM.test(m)) { msg(uiT('mailBad'), true, '#amail'); $('#amail').focus(); return; }
+        if (!await sendCode(n, m, $('#af1 button[type=submit]'), msg)) return;
         authTo = { name: n, email: m }; authStep = 'code'; authRender(1); setTimeout(() => $('#acode') && $('#acode').focus({ preventScroll: true }), 240); };
       $$('#af1 input').forEach(i => i.addEventListener('input', () => msg('')));
     } else if (authStep === 'code') {
-      const ok = () => { S.guest = { name: authTo.name, email: authTo.email, until: Date.now() + 31536000000 }; S.known = { name: authTo.name, email: authTo.email }; S.hint = true; save(); justSignedIn = true; authStep = 'start'; applyAccess(); };
+      const ok = async () => {
+        const v = $('#acode').value; if (authBusy || v.length !== 6) return; authBusy = true;
+        try { signedIn(await Api.verify(authTo.email, v)); }
+        catch (e) { authBusy = false; msg(e.status === 401 ? uiT('codeWrong') : authErr(e), true, '#acode'); $('#acode').select(); return; }
+        authBusy = false; afterSignIn();
+      };
       $('#acode').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); msg(''); if (e.target.value.length === 6) setTimeout(ok, 150); });
       $('#af2').onsubmit = e => { e.preventDefault(); const v = $('#acode').value; if (v.length !== 6) { msg('Der Code hat 6 Ziffern.', true, '#acode'); $('#acode').focus(); return; } ok(); };
       $('#aback').onclick = () => { authStep = 'start'; authRender(-1); };
-      const rs = $('#aresend'); rs.onclick = () => { msg('Neuer Code ist unterwegs.', false); rs.disabled = true; let n = 30; clearInterval(resendT); resendT = setInterval(() => { n--; rs.textContent = n > 0 ? `Nochmals schicken (${n} s)` : 'Code nochmals schicken'; if (n <= 0) { clearInterval(resendT); rs.disabled = false; } }, 1000); };
+      const rs = $('#aresend'); rs.onclick = async () => { if (!await sendCode(authTo.name, authTo.email, null, msg)) return; msg('Neuer Code ist unterwegs.', false); rs.disabled = true; let n = 30; clearInterval(resendT); resendT = setInterval(() => { n--; rs.textContent = n > 0 ? `Nochmals schicken (${n} s)` : 'Code nochmals schicken'; if (n <= 0) { clearInterval(resendT); rs.disabled = false; } }, 1000); };
     } else if (authStep === 'back') {
-      $('#af3').onsubmit = e => { e.preventDefault(); authTo = { ...S.known }; authStep = 'code'; authRender(1); };
+      $('#af3').onsubmit = async e => { e.preventDefault(); if (!await sendCode(S.known.name, S.known.email, $('#af3 button[type=submit]'), msg)) return; authTo = { ...S.known }; authStep = 'code'; authRender(1); };
       $('#anot').onclick = () => { S.known = null; save(); authTo = null; authStep = 'start'; authRender(-1); };
     }
   }
   function authInit() { authStep = S.known && !S.guest ? 'back' : 'start'; authTo = null; authRender(0); }
-  $('#mExpired').onclick = () => { S.known = S.known || { name: (S.guest && S.guest.name) || 'Grosi', email: (S.guest && S.guest.email) || 'grosi@beispiel.ch' }; S.guest = null; S.as = 'guest'; save(); location.href = location.pathname; };
   /* a quiet teaser: the country, one soft halo, no exact position */
   function teaser() {
-    const e = (LIVET.entries.slice(-1)[0]) || {}, ll = e.ll || [13.7, 100.5];
-    const coarse = [Math.round(ll[0] / 3) * 3, Math.round(ll[1] / 3) * 3];
-    clearOverlays();mapMode = 'trip';
+    const e = LIVET && LIVET.entries.filter(x => x.ll).slice(-1)[0];
+    clearOverlays(); mapMode = 'trip';
+    if (!e) { map.setVisited([], [], 'soft'); map.invalidateSize({ pan: false }); map.setView([25, 10], 1.5, { animate: false }); return; }
+    const ll = e.ll;
     /* q12: what strangers see coloured. a = all visited countries (r4), b = current trip country only, c = no fill plus a label, d = current tinted, others grey */
     const cur = tripCC(LIVET);
     map.setVisited(cur, cur, 'soft');
@@ -1941,14 +1927,13 @@
       const pts = LIVET.entries.filter(x => x.ll).slice(-4).map(x => x.ll);
       if (pts.length > 1) L.polyline(pts, { color: AC(), weight: 3, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(haloLayer);
       L.marker(ll, { interactive: false, icon: L.divIcon({ className: 'tmw', html: '<span class="tm-pulse"></span><span class="tm-dot big"></span>', iconSize: [10, 10], iconAnchor: [5, 5] }) }).addTo(haloLayer);
-    }L.marker(ll, { interactive: false, icon: L.divIcon({ className: 'tlabw', html: `<span class="tlab">${esc(LIVET.to < TODAY && PLAN && PLAN.length ? 'Zuletzt in ' + cName(cur[0] || 'TH') : t('nowIn', cName(cur[0] || 'TH')))}</span>`, iconSize: [0, 0], iconAnchor: [-16, -10] }) }).addTo(haloLayer);
+    }L.marker(ll, { interactive: false, icon: L.divIcon({ className: 'tlabw', html: `<span class="tlab">${esc(LIVET.to < TODAY ? 'Zuletzt in ' + cName(cur[0]) : t('nowIn', cName(cur[0])))}</span>`, iconSize: [0, 0], iconAnchor: [-16, -10] }) }).addTo(haloLayer);
   }
   function startView() {
-    const f = q.get('start'); if (window.SHOT || f === 'live') return LIVE;
-    const trips = INDEX.trips.filter(tr => tr.from && tr.from <= TODAY), run = trips.find(tr => tr.from <= TODAY && (tr.to || TODAY) >= TODAY);
-    if (f !== 'newest' && run) return run.id;
-    if (f !== 'newest' && PLAN && PLAN.length) return 'plan';
-    const nw = trips.slice().sort((a, b) => b.from.localeCompare(a.from))[0]; return nw ? nw.id : LIVE;
+    const run = INDEX.trips.find(tr => tr.from && tr.from <= TODAY && (tr.to || TODAY) >= TODAY);
+    if (run) return run.id;
+    if (PLAN) return 'plan';
+    return LIVE;
   }
   /* r7.1 (owner B): "our time right now where we are". A calm clock on the map: their local time, the place and how
      far ahead or behind the reader is. Offset from the weather service for the latest position (timezone=auto),
@@ -1988,7 +1973,7 @@
     if (!started) {
       started = true; if (haloLayer) { haloLayer.remove(); haloLayer = null; }
       setSnap('mid', { refocus: false });
-      renderHead(); renderTab(); window._buildTicks(); map.invalidateSize();
+      renderHead(); renderTab(); buildTicks(); map.invalidateSize();
       const play = justSignedIn; justSignedIn = false;
       /* r7 (owner G): open what matters now: a running trip, else the planned trip, else the newest one (?start=live|plan|newest for the mockup) */
       const sv = startView();
@@ -2001,129 +1986,187 @@
     ourTime();
   }
 
-  const CHANGED = () => {
-    const E = TRIP && TRIP.id === LIVE ? TRIP : null; const last = (E || { entries: [] }).entries.slice(-2);
-    const med3 = (E ? E.entries.slice(-3, -2).flatMap(e => e.media) : []).slice(0, 4).map(m => 'media/' + TRIP.id + '/' + m.src.split('/').pop().replace(/^(.{8}).*(\.\w+)$/, '$1…$2'));
-    return { entries: last.map(e => `entries/${e.id}.json`), media: med3 };
-  };
-  /* ==================== LOCAL PREVIEW + SYNC (opt-data): q68 bar, q69 sync button, q70 list, q71 progress, q72 finished ==================== */
+  /* ==================== LOCAL PREVIEW + SYNC: only in mini preview (api/preview answers there and nowhere else) ====================
+     The bar shows what a sync would send (api/preview/changes), "Ansehen als" switches the preview server between guest
+     and stranger (api/preview/as), the sheet starts the sync (api/preview/sync) and follows its progress. */
+  let PVC = null; /* the last answer of api/preview/changes: {plan: {upload, delete, counts, files, bytes}, text} or {error} */
+  const sizeTxt = b => { const mb = b / 1048576; return (b < 1048576 ? Math.max(b ? 1 : 0, Math.ceil(b / 1024)) + ' KB' : mb < 10 ? mb.toFixed(1) + ' MB' : Math.round(mb) + ' MB').replace('.', S.lang === 'en' ? '.' : ','); };
+  const filesTxt = n => S.lang === 'en' ? `${n} ${n === 1 ? 'file' : 'files'}` : `${n} ${n === 1 ? 'Datei' : 'Dateien'}`;
+  const pendingN = () => PVC && PVC.plan ? PVC.plan.files || 0 : 0;
+  async function loadChanges() {
+    if (!S.local) return;
+    try { PVC = await Api.changes(S.lang); }
+    catch (e) { PVC = { error: e.status === 409 ? 'Noch nicht angemeldet: zuerst mini login.' : 'Änderungen konnten nicht gelesen werden.' }; }
+    S.synced = !PVC.error && !pendingN(); ownerBar();
+  }
   function ownerBar() {
     const on = S.local;document.body.classList.toggle('local', on);$('#owner').hidden = !on;
-    $('#mLocal').textContent = on ? 'Lokale Vorschau aus' : 'Lokale Vorschau an';
     if (!on) return;
-    const sb = $('#syncBtn');
-    $('#ownerText').textContent = (S.synced ? 'Vorschau · alles synchronisiert' : 'Vorschau · 2 Tage, 33 Fotos neu');
+    const sb = $('#syncBtn'), n = pendingN();
+    $('#ownerText').textContent = PVC && PVC.error ? 'Vorschau · ' + PVC.error : S.synced || !PVC ? 'Vorschau · alles synchronisiert' : `Vorschau · ${(PVC.text && PVC.text[0]) || filesTxt(n)}`;
     $('#asSeg [data-as=guest]').textContent = 'Gast';$('#asSeg [data-as=stranger]').textContent = 'Fremd';{
       sb.style.opacity = ''; sb.hidden = false;
-      const lab = (S.synced ? I('check', 16, 2) + 'Synchron' : I('upload', 16, 2) + 'Hochladen (35)');
+      const lab = (S.synced ? I('check', 16, 2) + 'Synchron' : I('upload', 16, 2) + `Hochladen (${n})`);
       sb.innerHTML = lab; sb.setAttribute('aria-label', 'Synchronisieren'); sb.title = 'Synchronisieren';
     }
     $$('#asSeg button').forEach(b => b.classList.toggle('on', b.dataset.as === S.as));
   }
-  $$('#asSeg button').forEach(b => b.onclick = () => { S.as = b.dataset.as; save(); applyAccess(); });
-  /* q68 C: the controls of the preview bar in a sheet */
-  function openOwnerSheet() {
-    openSheet(`<div class="shead"><h2>Lokale Vorschau</h2><div class="muted">${S.synced ? 'Alles synchronisiert' : '2 neue Tage, 33 Fotos, Einstellungen geändert'}</div></div><label>Ansehen als</label>
-      <div class="seg" id="ocSeg"><button data-as="guest" class="${S.as === 'guest' ? 'on' : ''}">Gast</button><button data-as="stranger" class="${S.as === 'stranger' ? 'on' : ''}">Fremder</button></div>
-      <div class="acts2"><button class="btn dark" id="ocSync">${I('upload', 16, 2)}Synchronisieren</button><button class="btn line" id="ocX">Schliessen</button></div>`, null, 'ownersheet');
-    $$('#ocSeg button').forEach(b => b.onclick = () => { S.as = b.dataset.as; save(); $$('#ocSeg button').forEach(x => x.classList.toggle('on', x === b)); applyAccess(); });
-    $('#ocX').onclick = popLayer; $('#ocSync').onclick = () => { popLayer(); setTimeout(() => $('#syncBtn').click(), 300); };
+  /* "Ansehen als": the preview server decides what the page gets, so the data is loaded again */
+  async function viewAs(as) {
+    if (as === S.as) return; S.as = as; save(); ownerBar();
+    try { await Api.previewAs(as); } catch (e) { /* keep the local choice */ }
+    stopReplay(); await loadData(); started = false; applyAccess();
   }
-  const SYNC_N = 35, SYNC_MB = 28;let syncIv = 0, syncAto = 0;
-  const inShot = () => document.documentElement.classList.contains('shot');
+  $$('#asSeg button').forEach(b => b.onclick = () => viewAs(b.dataset.as));
+  let syncPoll = 0, syncAto = 0;
   function toast(txt) {
     let el = $('#toast'); if (!el) { el = document.createElement('div'); el.id = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
     el.innerHTML = `${I('check', 16, 2)}<span>${esc(txt)}</span>`; void el.offsetWidth; el.classList.add('open'); clearTimeout(el._t);
-    if (!inShot()) el._t = setTimeout(() => el.classList.remove('open'), 3000);
+    el._t = setTimeout(() => el.classList.remove('open'), 3000);
   }
-  /* the sync sheet in its three states: 'review', 'progress' (p = percent) and 'done'; also called by the screenshot links (shots.js) */
-  function syncSet(st, p = 0) {
+  /* the sync sheet in its three states: 'review', 'progress' (pr = the server's progress) and 'done' (res = its report) */
+  function syncSet(st, pr = {}, res = null) {
     const sh = $('#sheet'); if (!sh || !sh.classList.contains('sync')) return;
-    const sgo = $('#sgo'), sx = $('#sx'), pp = Math.min(100, p), n = Math.round(pp / 100 * SYNC_N), mb = Math.floor(pp / 100 * SYNC_MB), rows = () => $$('.sbody li:not(.det)', sh);
+    const sgo = $('#sgo');
     if (st === 'progress') {
-      sh.dataset.st = 'progress';
-      { const r = $('#sprow'); r.hidden = false; r.innerHTML = `<div class="pbar"><i style="width:${pp}%"></i></div><div class="ptxt">${n} von ${SYNC_N} · ${mb} von ${SYNC_MB} MB</div><button class="btn ghost" id="sbg">Im Hintergrund weiter</button>`; $('#sbg').onclick = popLayer; }
+      sh.dataset.st = 'progress'; sh.dataset.busy = '1';
+      const ft = pr.filesTotal || pendingN() || 1, fd2 = Math.min(pr.filesDone || 0, ft), bt = pr.bytesTotal || 0, bd = Math.min(pr.bytesDone || 0, bt);
+      const pp = bt ? Math.round(bd / bt * 100) : Math.round(fd2 / ft * 100);
+      { const r = $('#sprow'); r.hidden = false; r.innerHTML = `<div class="pbar"><i style="width:${pp}%"></i></div><div class="ptxt">${fd2} von ${ft}${bt ? ` · ${sizeTxt(bd)} von ${sizeTxt(bt)}` : ''}</div><button class="btn ghost" id="sbg">Im Hintergrund weiter</button>`; $('#sbg').onclick = popLayer; }
       return;
     }
     if (st === 'done') {
-      S.synced = true;save();ownerBar();$$('.new').forEach(x => x.remove());sh.dataset.st = 'done';delete sh.dataset.busy;
-      if ($('#sprow')) $('#sprow').hidden = true;
-      if (!sgo) {
-        const bar = $('.prog', sh), sd = $('#sdone', sh);if (bar) bar.hidden = true;if (sd) { sd.hidden = false; sd.innerHTML = '<b style="color:var(--ink)">Fertig.</b> 35 Dateien, 28 MB'; }
-      } else {
-        sh.innerHTML = `<div class="ok"><span class="okc">${I('check', 24, 2)}</span><h2>Alles hochgeladen</h2><p class="muted">2 Tage und 33 Fotos sind jetzt sichtbar</p><div class="acts2"><button class="btn dark" id="sfin">Fertig</button></div></div>`;
-        if (!reduced()) sh.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
-        $('#sfin').onclick = popLayer; clearTimeout(syncAto);
-        if (!inShot()) syncAto = setTimeout(() => { const s = $('#sheet'); if (s && s.classList.contains('open') && $('.ok', s)) popLayer(); }, 3000);
-      }
+      delete sh.dataset.busy; if ($('#sprow')) $('#sprow').hidden = true;
+      const ok = res && res.ok !== false && !res.interrupted;
+      if (ok) { S.synced = true; save(); $$('.new').forEach(x => x.remove()); }
+      sh.dataset.st = 'done';
+      const words = res && res.text && res.text.length ? res.text.join(' ') : '';
+      sh.innerHTML = ok
+        ? `<div class="ok"><span class="okc">${I('check', 24, 2)}</span><h2>Alles hochgeladen</h2><p class="muted">${esc(words)}</p><div class="acts2"><button class="btn dark" id="sfin">Fertig</button></div></div>`
+        : `<div class="ok"><h2>Synchronisieren hat nicht geklappt</h2><p class="muted">${esc((res && res.error) || words || 'Bitte im Terminal nachsehen.')}</p><div class="acts2"><button class="btn dark" id="sfin">Schliessen</button></div></div>`;
+      if (!reduced()) sh.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+      $('#sfin').onclick = popLayer; clearTimeout(syncAto);
+      if (ok) syncAto = setTimeout(() => { const s2 = $('#sheet'); if (s2 && s2.classList.contains('open') && $('.ok', s2)) popLayer(); }, 3000);
+      loadChanges();
+      void sgo;
     }
   }
-  window.__syncSet = syncSet;
-  $('#syncBtn').onclick = () => {
-    const c = CHANGED();clearInterval(syncIv);clearTimeout(syncAto);
-    const LT = TRIP && TRIP.id === LIVE ? TRIP : LIVET, news = LT.entries.slice(-2), mediaE = LT.entries.slice(-3, -2), mediaObj = mediaE.flatMap(e => e.media || []).slice(0, 4);
-    const filesLi = `${c.entries.map(f => `<li><span>${esc(f)}</span><span>neu</span></li>`).join('')}<li><span>config.json</span><span>geändert</span></li>
-      ${c.media.map(f => `<li><span>${esc(f)}</span><span>neu</span></li>`).join('')}<li><span>media/*.jpg</span><span>28 weitere</span></li>`;
-    let list = `<ul class="files">${filesLi}</ul>`;
-    list = `<ul class="sum"><li><b>2 neue Tage</b><div class="sl">${news.map(e => `<div>${title(e)}<span class="muted"> · ${esc(fd(e.date))}</span></div>`).join('')}</div></li>
-        <li><b>33 Fotos</b><div class="thumbs">${mediaObj.map(m => `<img src="${Mini.img(m.src, 160)}" alt="" width="48" height="48">`).join('')}<span class="more">+29</span></div></li>
-        <li><b>Einstellungen geändert</b></li>
-        <li class="contacts"><b>Kontakte</b><div class="sl"><div>3 neue Leser vom Server: Anna, Grosi, Andreas</div><div class="muted">Landen in private/contacts.json, nur bei euch. Für spätere Skills, z. B. eine Mail an Familie und Freunde.</div></div>
-          <label class="cup"><input type="checkbox" id="cUp"${S.cUp ? ' checked' : ''}><span>Unsere Kontakte auch hochladen (2 neu bei uns: Tante Eva, Lukas)</span></label></li>
-        ${`<li class="det"><button id="sdet" aria-expanded="false"><span>Details · 35 Dateien</span>${I('chevron-down', 16)}</button><div class="detp"><div class="deti"><ul class="files mono">${filesLi}</ul></div></div></li>`}</ul>`;
+  /* follow a running sync until it reports */
+  function followSync() {
+    clearTimeout(syncPoll);
+    const tick = async () => {
+      let j = null; try { j = await Api.syncState(); } catch (e) { /* try again */ }
+      if (j && !j.running && j.result) { syncSet('done', {}, j.result); ownerBar(); return; }
+      if (j && j.progress) syncSet('progress', j.progress);
+      syncPoll = setTimeout(tick, 400);
+    };
+    tick();
+  }
+  /* what the sheet lists: new and changed days with their titles, photos with a few thumbnails, settings, every file */
+  function syncList() {
+    const p = PVC.plan, c = p.counts || {}, up = p.upload || [], del = p.delete || [];
+    const ent = up.filter(f => /^trips\/[^/]+\/entries\/[^/]+\.json$/.test(f.path));
+    const pics = up.filter(f => /^trips\/[^/]+\/media\/.+\.(jpe?g|png|webp)$/i.test(f.path));
+    const dayRow = f => { const [, tr, id] = f.path.match(/^trips\/([^/]+)\/entries\/(.+)\.json$/); const e = TRIP && TRIP.id === tr && TRIP.entries.find(x => x.id === id); return `<div>${e ? title(e) : esc(id)}<span class="muted"> · ${e ? esc(fd(e.date)) : esc(tr)}${f.new ? '' : ' · geändert'}</span></div>`; };
+    const thumb = f => `media/${f.path.replace(/^trips\/([^/]+)\/media\//, '$1/')}?w=640`;
+    const filesLi = up.map(f => `<li><span>${esc(f.path)}</span><span>${f.new ? 'neu' : 'geändert'}</span></li>`).join('') + del.map(f => `<li><span>${esc(f.path || f)}</span><span>gelöscht</span></li>`).join('');
+    const nDays = (c.daysNew || 0) + (c.daysChanged || 0), nPics = (c.photos || 0) + (c.videos || 0);
+    return `<ul class="sum">${nDays ? `<li><b>${c.daysNew ? `${c.daysNew} ${c.daysNew === 1 ? 'neuer Tag' : 'neue Tage'}` : ''}${c.daysNew && c.daysChanged ? ', ' : ''}${c.daysChanged ? `${c.daysChanged} ${c.daysChanged === 1 ? 'Tag geändert' : 'Tage geändert'}` : ''}</b><div class="sl">${ent.slice(0, 6).map(dayRow).join('')}</div></li>` : ''}
+        ${nPics ? `<li><b>${nPics} ${nPics === 1 ? 'Foto' : 'Fotos'}</b><div class="thumbs">${pics.slice(0, 4).map(f => `<img src="${esc(thumb(f))}" alt="" width="48" height="48">`).join('')}${nPics > 4 ? `<span class="more">+${nPics - 4}</span>` : ''}</div></li>` : ''}
+        ${c.settings ? '<li><b>Einstellungen geändert</b></li>' : ''}${c.guests ? '<li><b>Gästeliste geändert</b></li>' : ''}${del.length ? `<li><b>${del.length} gelöscht</b></li>` : ''}
+        <li class="det"><button id="sdet" aria-expanded="false"><span>Details · ${esc(filesTxt(p.files || up.length))}</span>${I('chevron-down', 16)}</button><div class="detp"><div class="deti"><ul class="files mono">${filesLi}</ul></div></div></li></ul>`;
+  }
+  $('#syncBtn').onclick = async () => {
+    clearTimeout(syncPoll); clearTimeout(syncAto);
+    await loadChanges();
+    if (PV && PV.syncing) { PV.syncing = false; }
+    const p = PVC && PVC.plan, empty = !p || !pendingN();
+    const list = PVC && PVC.error ? `<p class="muted">${esc(PVC.error)}</p>` : empty ? '<p class="muted">Nichts zu senden, alles ist auf dem Server.</p>' : syncList();
     /* f03: one height in all three states: fixed header and footer, scrolling file list, a reserved 64 px status region */
-    openSheet(`<div class="shead"><h2>Synchronisieren</h2><div class="muted">35 Dateien, 28 MB</div></div>
+    openSheet(`<div class="shead"><h2>Synchronisieren</h2><div class="muted">${p ? `${esc(filesTxt(p.files || 0))}, ${esc(sizeTxt(p.bytes || 0))}` : ''}</div></div>
       <div class="sbody">${list}</div>
       <div class="sstat"><div class="prog" hidden><i></i></div><div id="sdone" class="muted" hidden></div></div>
-      <div class="acts2 sfoot"><button class="btn dark" id="sgo">${S.synced ? 'Nochmals hochladen' : 'Hochladen'}</button><button class="btn line" id="sx">Schliessen</button><div id="sprow" hidden></div></div>`, () => { clearInterval(syncIv); clearTimeout(syncAto); }, 'sync');
-    { const cu = $('#cUp'); if (cu) cu.onchange = () => { S.cUp = cu.checked; save(); }; }
+      <div class="acts2 sfoot"><button class="btn dark" id="sgo"${PVC && PVC.error ? ' disabled' : ''}>${empty ? 'Nochmals hochladen' : 'Hochladen'}</button><button class="btn line" id="sx">Schliessen</button><div id="sprow" hidden></div></div>`, () => { clearTimeout(syncPoll); clearTimeout(syncAto); }, 'sync');
     const det = $('#sdet');if (det) det.onclick = () => { const o = det.parentNode.classList.toggle('open'); det.setAttribute('aria-expanded', o); };
-    $('#sx').onclick = () => { if ($('#sheet').dataset.busy) { clearInterval(syncIv); const sh = $('#sheet'); delete sh.dataset.busy; const g = $('#sgo'); g.disabled = false; g.innerHTML = S.synced ? 'Nochmals hochladen' : 'Hochladen'; $('#sx').textContent = 'Schliessen'; } else popLayer(); };
-    $('#sgo').onclick = () => {
-      let p = 0; syncSet('progress', 0);
-      syncIv = setInterval(() => {
-        if (!$('#sdone') || !$('#sheet').classList.contains('sync')) { clearInterval(syncIv); return; }
-        p += 7 + Math.random() * 9;
-        if (p >= 100) { clearInterval(syncIv); syncSet('done'); } else syncSet('progress', p);
-      }, 140);
+    $('#sx').onclick = popLayer; /* a running sync goes on in the background; the bar shows when it is done */
+    $('#sgo').onclick = async () => {
+      const big = p && (p.delete || []).length > 10;
+      if (big && !confirm(`${p.delete.length} Dateien werden auf dem Server gelöscht. Trotzdem synchronisieren?`)) return;
+      $('#sgo').disabled = true; syncSet('progress', { filesDone: 0, filesTotal: pendingN() });
+      try { await Api.sync(S.lang, big); } catch (e) { if (e.status !== 409) { syncSet('done', {}, { ok: false, error: e.message }); return; } }
+      followSync();
     };
+    if (PV && PV.syncing) followSync();
   };
-
-  $('#mockBtn').onclick = () => { const m = $('#mockMenu'); m.hidden = !m.hidden; $('#mockBtn').setAttribute('aria-expanded', !m.hidden); };
-  document.addEventListener('click', e => { if (!e.target.closest('#mock')) { $('#mockMenu').hidden = true; } });
-  $('#mTheme').onclick = () => { setTheme(curTheme() === 'dark' ? 'light' : 'dark'); $('#mockMenu').hidden = true; };
-  $('#mLocal').onclick = () => { S.local = !S.local; save(); $('#mockMenu').hidden = true; applyAccess(); setTimeout(() => map.invalidateSize(), 50); };
-  /* back to the landing page; the local preview stays as it is, it just looks as a stranger */
-  $('#mStranger').onclick = () => { S.guest = null; S.as = 'stranger'; S.hint = false; save(); location.href = location.pathname + (S.local ? '?local=1' : ''); };
-  $('#mReset').onclick = () => { try { localStorage.removeItem(KEY); } catch (e) {} location.href = location.pathname; };
+  /* after a sync started elsewhere (mini sync in the terminal) the bar catches up when the page gets focus again */
+  addEventListener('focus', () => { if (S.local) loadChanges(); });
 
   function refreshAll() {
-    applyStatic(); mThemeLabel(); ownerBar(); if (started) { renderHead(); if (tab === 'days') renderDays(true); else renderTab(); }
+    applyStatic(); ownerBar(); if (started) { renderHead(); if (tab === 'days') renderDays(true); else renderTab(); }
     map.invalidateSize();
   }
   let rz = 0;addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { map.invalidateSize({ pan: !stranger() }); if (!stranger()) setSnap(snap, { refocus: false }); }, 100); });/* f05: no re-centring while the landing shows (keyboard, error line) */
 
   /* ---------- boot ---------- */
-  INDEX = await Mini.index();PLAN = await Mini.plan();ROUTES = await (await fetch('routes.json')).json();try { OPTS = await (await fetch('plan-options.json')).json(); } catch (e) { OPTS = []; }
-  TRIP = asLive(await Mini.trip(LIVE));LIVET = TRIP;curIdx = TRIP.entries.length - 1;tab = 'days';
-  applyStatic();ownerBar();setSnap('mid', { refocus: false });mThemeLabel();
+  /* who is looking: mini preview (api/preview, only on the laptop), a sign-in link (?signin=), or the session cookie */
+  let linkMsg = '';
+  async function whoAmI() {
+    const pv = await Api.previewState().catch(() => null);
+    if (pv && pv.local) { S.local = true; S.as = pv.as === 'stranger' ? 'stranger' : 'guest'; S.synced = !!(pv.lastSync && pv.lastSync.finished && !pv.syncing); PV = pv; }
+    const tok = q.get('signin');
+    if (tok) {
+      history.replaceState(null, '', location.pathname);
+      if (!S.local) {
+        try { signedIn(await Api.link(tok)); } catch (e) { linkMsg = e.status === 429 ? uiT('tooMany') : uiT('linkOld'); }
+      }
+    }
+    if (!S.guest) {
+      try {
+        const me = await Api.me();
+        if (me.signedIn) S.guest = { name: me.name, email: me.email, until: S.until || 0 };
+        else if (me.expired) S.known = { name: me.name, email: me.email };
+      } catch (e) { /* offline: show what the browser has */ }
+    }
+    save();
+  }
+  /* a successful verify / link answer: {token, name, email, expires} */
+  function signedIn(r) {
+    S.guest = { name: r.name, email: r.email, until: (r.expires || 0) * 1000 }; S.until = S.guest.until;
+    S.known = { name: r.name, email: r.email }; S.hint = true; justSignedIn = true; save();
+  }
+  /* the trip list, the plan and the trip that opens first; called again after sign-in (more trips become visible) */
+  async function loadData() {
+    Api.forget();
+    INDEX = await Api.index();
+    const plan = await Api.plan().catch(() => null);
+    PLAN = plan ? (Array.isArray(plan) ? plan : plan.stops || null) : null; if (PLAN && !PLAN.length) PLAN = null;
+    OPTS = (plan && plan.options) || [];
+    const rs = INDEX.trips.filter(tr => tr.route && tr.route.length > 1);
+    ROUTES = rs.length ? Object.fromEntries(rs.map(tr => [tr.id, tr.route])) : null;
+    LIVE = pickLive();
+    TRIP = LIVE ? asLive(await Mini.trip(LIVE)) : null; LIVET = TRIP;
+    curIdx = TRIP ? TRIP.entries.length - 1 : 0; tab = 'days';
+    const now = await Api.now().catch(() => null); if (now && now.delayHours) DELAY_H = now.delayHours;
+  }
+  /* the running trip, else the newest one that has started */
+  function pickLive() {
+    const trips = INDEX.trips.filter(tr => tr.from && tr.from <= TODAY);
+    const run = trips.find(tr => (tr.to || TODAY) >= TODAY);
+    if (run) return run.id;
+    const nw = trips.slice().sort((a, b) => b.from.localeCompare(a.from))[0];
+    return nw ? nw.id : (INDEX.trips[0] && INDEX.trips[0].id) || null;
+  }
+  await whoAmI();
+  await loadData();
+  loadChanges();
+  applyStatic(); ownerBar(); setSnap('mid', { refocus: false });
   /* f02: the preview bar has the height of its content; --bar and the Synchronisieren button follow it */
   { const ob = $('#owner'); const up = () => { if (ob.hidden) { document.body.style.removeProperty('--bar'); return; } document.body.style.setProperty('--bar', ob.offsetHeight + 'px'); map.invalidateSize({ pan: false }); };
     if (window.ResizeObserver) new ResizeObserver(up).observe(ob); }
   addEventListener('resize', placeTabInd);
-  if (!stranger()) { renderHead(); renderDays(); window._buildTicks(); }
-  else { window._buildTicks(); }
+  if (!stranger() && TRIP) { renderHead(); renderDays(); buildTicks(); }
+  else buildTicks();
   await applyAccess();
   dataInit();
-  window.__r3 = window.__r4 = { get thread() { return thread; }, get S() { return S; }, openTrip, setTab, map, focusDay, setSnap, get snap() { return snap; }, get mapMode() { return mapMode; }, get replaying() { return replaying; } };
-  /* ---- hooks for shots.js (screenshot links): put the app in a named state without touching the UI code paths ---- */
-  window.__r5 = {
-    get TRIP() { return TRIP; }, get S() { return S; }, get thread() { return thread; }, get openIdx() { return openIdx; }, get rowEls() { return rowEls; }, get tab() { return tab; }, map, LIVE,
-    openTrip, setTab, setSnap, focusDay, toggleRow, openPlan, lightbox, accSheet, askName, replayStatic, stopReplay, selectDay, renderPins, setLang: l => { S.lang = l; save(); refreshAll(); },
-    overviewFrame, homeLL, get ended() { return ended; }, finishReplay, snapRows, afterContent, userMoved: () => userMoved, fitVis,
-    mediaOf: i => mediaList(i),
-  };
-  if (q.has('login') && stranger()) { const k = S.known || { name: 'Grosi', email: 'grosi@beispiel.ch' }; S.guest = { ...k, until: Date.now() + 31536000000 }; S.known = k; S.hint = true; save(); justSignedIn = true; history.replaceState(null, '', location.pathname); applyAccess(); }
-  else if (q.has('code') && stranger() && (q.get('code') || '').toLowerCase() === Mini.DEMO_GUEST_CODE) { typedCode = q.get('code'); $('#lc').value = typedCode; askName(); }
-  else if (q.has('code') && stranger()) { $('#lc').value = q.get('code'); }
+  if (linkMsg) authMsg(linkMsg);
 })();

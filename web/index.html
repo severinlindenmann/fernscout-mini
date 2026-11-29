@@ -3,12 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Sevi + Viki unterwegs</title>
+<title>Reisetagebuch</title>
 <meta name="color-scheme" content="dark light">
+<script>
+/* before the first paint: the theme (the reader's choice, else the system's) and the text size */
+(function () {
+  var d = document.documentElement, s = {};
+  try { s = JSON.parse(localStorage.getItem('fernscout-mini') || '{}'); } catch (e) { /* private mode */ }
+  var th = s.theme && s.theme !== 'auto' ? s.theme : (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light');
+  d.dataset.theme = th === 'light' ? 'light' : 'dark';
+  if (s.fs) d.dataset.fs = s.fs;
+})();
+</script>
 <link rel="preconnect" href="https://server.arcgisonline.com" crossorigin>
 <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin>
 <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
-<link rel="preload" href="../data/index.json" as="fetch" crossorigin>
+<link rel="preload" href="api/index.json" as="fetch" crossorigin>
 <link rel="preload" href="lib/countries-50m.json" as="fetch" crossorigin>
 <link rel="stylesheet" href="lib/brand/brand.css">
 <link rel="icon" href="lib/brand/logo/mark.svg" type="image/svg+xml">
@@ -66,10 +76,9 @@
 
 <section id="landing" hidden>
   <div class="ln">
-    <h1>Sevi + Viki</h1>
+    <h1></h1>
     <p data-i="tagline"></p>
     <div id="auth"></div>
-    <form id="lf" hidden><input id="lc" type="text"><button type="submit"></button></form><div id="le" hidden></div>
     <div class="by"><img src="lib/brand/logo/mark.svg" width="16" height="16" alt=""><span data-i="by"></span></div>
   </div>
   <button id="lInfo" type="button"></button>
@@ -84,6 +93,7 @@
 <script src="lib/leaflet.js"></script>
 <script src="lib/topojson-client.min.js"></script>
 <script src="lib/icons.js"></script>
+<script src="api.js"></script>
 <script src="kit.js"></script>
 <script src="icons-more.js"></script>
 <script src="app.js"></script>
