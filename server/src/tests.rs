@@ -770,7 +770,7 @@ async fn plan_is_guest_only_unless_made_public() {
     assert_eq!(pj["stops"].as_array().unwrap().len(), 5);
     assert_eq!(pj["options"].as_array().unwrap().len(), 1);
     let body = String::from_utf8_lossy(&p.body);
-    assert!(!body.contains("Porto") && !body.contains("Sardinien") && !body.contains("visibility"), "{body}");
+    assert!(!body.contains("Rom\"") && !body.contains("Sardinien") && !body.contains("visibility"), "{body}");
     assert_eq!(t.get("/api/index.json", &[]).await.json()["plan"], true);
     assert_eq!(t.get("/api/plan.json", &[("cookie", &anna)]).await.json()["stops"].as_array().unwrap().len(), 6);
 
