@@ -100,8 +100,6 @@ html:root #tcover:not([hidden]){display:block}
 /* ---- lightbox and sheets ---- */
 html:root #sheet{transition:translate .22s var(--ease2)}
 
-/* ---- screenshot links: no animation (motion shots keep it and are paused by shots.js) ---- */
-html.noanim *,html.noanim *::before,html.noanim *::after{animation:none!important;transition:none!important}
 
 /* ---- r7 map controls (owner: smaller and softer, plus 'Jetzt') ---- */
 html:root #ctl{height:36px;gap:0;border-radius:999px;background:color-mix(in srgb,var(--surface) 78%,transparent);-webkit-backdrop-filter:blur(10px) saturate(1.2);backdrop-filter:blur(10px) saturate(1.2);box-shadow:0 0 0 1px color-mix(in srgb,var(--line2) 70%,transparent);transition:opacity .2s ease,transform .25s cubic-bezier(.2,.8,.2,1)}

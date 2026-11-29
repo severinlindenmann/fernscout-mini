@@ -1,4 +1,4 @@
-/* r5 UI options (q20..q43, q64..q67, q76, q77, q83..q85): extra Lucide icons (ISC), loaded before app.js. The option logic itself sits in the marked functions of app.js, the CSS in opt-ui.css. */
+/* extra Lucide icons (ISC licence) the reader uses beyond lib/icons.js; loaded before app.js */
 Object.assign(Icon.paths, {
   'chevron-up': '<path d="m18 15-6-6-6 6"/>',
   'chevron-down': '<path d="m6 9 6 6 6-6"/>',
