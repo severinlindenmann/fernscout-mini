@@ -297,7 +297,9 @@
     (function () {
       const put = svg => { const el = head.getElement(); const pa = el && el.querySelector('.party'); if (pa) pa.innerHTML = svg; };
       const load = u => fetch(u).then(r => r.ok ? r.text() : Promise.reject(r.status));
-      load('figures/' + trip.id + '.svg').catch(() => load('figures/party-default.svg')).then(put, () => {});
+      /* only when the server says the trip has figures ("figures": true or a path), so no request fails */
+      const fig = trip.figures === true ? 'figures/' + trip.id + '.svg' : typeof trip.figures === 'string' ? trip.figures.replace(/^\//, '') : null;
+      if (fig) load(fig).catch(() => load('figures/party-default.svg')).then(put, () => {});
     })();
     /* hollow start dot */
     const near0 = info.find(x => !x.far);

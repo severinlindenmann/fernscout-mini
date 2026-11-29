@@ -15,6 +15,9 @@ Lucide icons, Natural Earth countries, severin.io brand). Every path is relative
 Run it: `WEB_DIR=$PWD/web` for the server, or `mini preview --web web`. The sync bar shows only when
 `api/preview` answers (mini preview).
 
+The server signals the optional parts, so the page asks only for what exists: `"plan": true` in
+`api/index.json`, `"figures": true` (or a path) on a trip.
+
 Made from the round-7 mockup with the owner's choices frozen in (FERN-17). Not in `docs/api.md` yet, so the page
 hides them until the server has them: `api/plan.json` (the 2027 plan and its open places), `figures/<trip>.svg`,
 a `route` per trip in `api/index.json` (thin lines of earlier trips), photo hearts and the names behind hearts.

@@ -2137,7 +2137,7 @@
   async function loadData() {
     Api.forget();
     INDEX = await Api.index();
-    const plan = await Api.plan().catch(() => null);
+    const plan = INDEX.plan ? await Api.plan().catch(() => null) : null; /* the trip list says when there is a plan */
     PLAN = plan ? (Array.isArray(plan) ? plan : plan.stops || null) : null; if (PLAN && !PLAN.length) PLAN = null;
     OPTS = (plan && plan.options) || [];
     const rs = INDEX.trips.filter(tr => tr.route && tr.route.length > 1);

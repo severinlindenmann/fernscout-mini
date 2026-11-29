@@ -64,7 +64,9 @@
 
   /* ---------- mini preview only (cli/README.md): never answers on the hosted site ---------- */
   const PH = { 'X-Mini-Preview': '1' };
-  A.previewState = () => opt(req('api/preview'));
+  /* mini preview answers only on this computer; anywhere else there is nothing to ask */
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  A.previewState = () => local ? opt(req('api/preview')) : Promise.resolve(null);
   A.previewAs = as => req('api/preview/as', { method: 'POST', body: { as }, headers: PH });
   A.changes = lang => req('api/preview/changes?lang=' + encodeURIComponent(lang || 'de'));
   A.sync = (lang, yes) => req('api/preview/sync?lang=' + encodeURIComponent(lang || 'de') + (yes ? '&yes=1' : ''), { method: 'POST', body: {}, headers: PH });
