@@ -156,13 +156,21 @@ def check(content: Path, places: list[dict], faces: bool) -> list[dict]:
                 segs = mc.read_json(track).get("segments") or []
             except ValueError:
                 segs = []
-            hits = 0
+            hits = guest_hits = 0
             for s in segs:
-                if s.get("day") not in public_days.get(t.id, set()):
-                    continue  # the server only shows track pieces of public days
+                public_piece = s.get("day") in public_days.get(t.id, set())  # the server shows only these to visitors
                 for pt in s.get("points") or []:
-                    if near_home((pt[0], pt[1]), places):
+                    try:
+                        near = near_home((float(pt[0]), float(pt[1])), places)
+                    except (TypeError, ValueError, IndexError):
+                        continue
+                    if near and public_piece:
                         hits += 1
+                    elif near:
+                        guest_hits += 1
+            if guest_hits:
+                add("warn", "home", rel(track), f"{guest_hits} track points of guest days lie near a home place "
+                    "(signed-in readers see them; visitors would only if those days became public).")
             if hits:
                 add("error", "home", rel(track), f"{hits} public track points lie near a home place (the route starts or ends at home).",
                     "Cut the track to start at the station or airport, or make those days guest.")
@@ -187,6 +195,18 @@ def check(content: Path, places: list[dict], faces: bool) -> list[dict]:
                 "Export it again without location (Photos: Options, untick Location) and replace the file.")
         if public and ms[0].kind == "image" and path.is_file():
             face_candidates.append(path)
+    # media files that no published day uses (drafts, leftovers): readers can still fetch them by name
+    checked = set(uses)
+    for t in trips:
+        mdir = t.path / "media"
+        for path in sorted(mdir.rglob("*")) if mdir.is_dir() else []:
+            if not path.is_file() or path in checked or path.name.startswith("."):
+                continue
+            ext = path.suffix.lower()
+            g = mc.exif_gps(path) if ext in (".jpg", ".jpeg") else None
+            if g or mc.other_location_metadata(path):
+                add("warn", "exif", rel(path), "File used by no published day still holds a position; it is synced and "
+                    "signed-in readers can fetch it by name.", "Remove the file, or --strip-gps / export it without location.")
     if faces:
         reviewed = {}
         rp = content / ".mini" / "privacy-reviewed.json"
