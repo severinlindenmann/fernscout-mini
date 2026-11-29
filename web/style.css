@@ -1,5 +1,5 @@
-/* fernscout-mini r4: brand tokens (--sv-*) come from ../lib/brand/brand.css, dark by default via data-theme on <html>.
-   Every design decision sits behind a variable or a data-attribute set from window.OPT (see OPTIONS.md). */
+/* fernscout-mini reader, base: brand tokens (--sv-*) from lib/brand/brand.css, dark by default (data-theme on <html>),
+   layout of map, sheet, tabs, day list and sheets. map.css, ui.css and data.css follow and refine it. */
 :root{
   --bg:var(--sv-bg); --surface:var(--sv-surface); --surface2:var(--sv-surface-2); --line:var(--sv-line); --line2:var(--sv-line-strong);
   --ink:var(--sv-text); --mute:var(--sv-muted); --faint:var(--sv-faint); --red:var(--sv-accent); --redsoft:var(--sv-accent-soft);
@@ -15,7 +15,6 @@
   --tile-filter:invert(1) hue-rotate(180deg) grayscale(.9) brightness(.62) contrast(.78);
 }
 body.local{--bar:88px}
-:root[data-density=compact]{--row-py:8px;--row-min:52px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--sea);color:var(--ink);
   font:400 16px/1.5 var(--f);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
@@ -68,13 +67,7 @@ img.fi.ld{opacity:1}
 #owner #syncBtn:hover{color:var(--red);background:var(--surface)}
 #owner .seg{margin-left:-6px}
 
-/* ---- mockup chip ---- */
-#mock{position:fixed;z-index:800;top:calc(var(--bar) + 10px);left:10px}
-#mockBtn{min-height:34px;padding:0 12px;border-radius:999px;background:var(--surface);box-shadow:0 0 0 1px var(--line2);font-size:13px;color:var(--mute)}
-#mockMenu{margin-top:6px;background:var(--surface);border-radius:10px;box-shadow:0 0 0 1px var(--line2);padding:4px;min-width:210px;display:flex;flex-direction:column;animation:menuin .18s var(--ease)}
 @keyframes menuin{from{opacity:0;transform:translateY(-4px)}}
-#mockMenu a,#mockMenu button{min-height:44px;display:flex;align-items:center;padding:0 12px;border-radius:6px;color:var(--ink);text-decoration:none;font-size:15px}
-#mockMenu a:hover,#mockMenu button:hover{background:var(--surface2);color:var(--red)}
 
 /* ---- map controls ---- */
 #ctl{position:fixed;z-index:500;left:12px;bottom:12px;display:flex;gap:8px;align-items:center;transform:translateY(var(--ctlY,0px));transition:transform var(--dur) var(--ease),opacity .2s;will-change:transform}
@@ -90,7 +83,6 @@ body.drag #panel,body.drag #ctl,body.drag .rctl,body.drag .rctl2{transition:none
 #grab i{width:36px;height:4px;border-radius:2px;background:var(--line2)}
 .trow{display:flex;align-items:center;justify-content:space-between;gap:10px;touch-action:none}
 h1{font-size:22px;line-height:1.2;font-weight:700;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
-[data-head=b] #title{font-size:28px;letter-spacing:-.02em;line-height:1.15}
 #acc{min-height:36px;padding:0 10px;font-size:14px;gap:6px;max-width:132px;flex:none}#acc span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sub{display:flex;justify-content:space-between;gap:12px;font-size:14px;color:var(--mute);margin-top:2px;white-space:nowrap;min-height:21px}.sub #range{overflow:hidden;text-overflow:ellipsis;min-width:0}.sub #dayno{flex:none}
 #now{margin-top:8px;font-size:15px;line-height:22px;min-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -103,10 +95,6 @@ h1{font-size:22px;line-height:1.2;font-weight:700;letter-spacing:-.02em;white-sp
 #tabs button.on{color:var(--ink)}
 #tabs button::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--red);transform:scaleX(0);transition:transform var(--dur) var(--ease2)}
 #tabs button.on::after{transform:scaleX(1)}
-[data-tabs=pill] #tabs{gap:6px;padding:6px 0}
-[data-tabs=pill] #tabs button{min-height:36px;padding:0 14px;border-radius:999px}
-[data-tabs=pill] #tabs button.on{background:var(--surface2)}
-[data-tabs=pill] #tabs button::after{display:none}
 #pbody{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:0 16px 40px;scrollbar-width:thin;position:relative;touch-action:pan-y;view-transition-name:pbody}
 #pbody.in-l{animation:tin-l var(--dur) var(--ease2)}
 #pbody.in-r{animation:tin-r var(--dur) var(--ease2)}
@@ -135,7 +123,6 @@ body[data-rs=b] .row.cur .rt,body[data-rs=c] .row.cur .rt,body[data-rs=d] .row.c
 .rn{display:grid;grid-template-columns:minmax(0,1fr) 50px 20px 84px 40px;gap:8px;align-items:center;font-size:14px;color:var(--mute);min-height:22px}
 .rn>span{display:flex;align-items:center;gap:4px;white-space:nowrap}
 .rn .ch{justify-content:flex-end}.rn .ph{justify-content:flex-end}
-[data-density=compact] .rn{font-size:13px}
 /* the open day: grid rows 0fr to 1fr, no height measuring */
 .rowbody{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows var(--dur) var(--ease2),visibility 0s linear var(--dur)}
 .row.open>.rowbody{grid-template-rows:1fr;visibility:visible;transition:grid-template-rows var(--dur) var(--ease2),visibility 0s}
@@ -294,7 +281,6 @@ body.stranger #map{pointer-events:none}
 @keyframes pinin{from{opacity:0}}
 .pin{position:relative;display:block;width:var(--ps,46px);height:var(--ps,46px);border-radius:50%;background:var(--surface2);box-shadow:0 0 0 2px var(--bg);cursor:pointer}
 .pin.sm{--ps:30px}
-[data-pin=rounded] .pin,[data-pin=rounded] .pin img{border-radius:8px}
 .pin img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
 .pin.cur{box-shadow:0 0 0 2.5px var(--red)}
 .pin b{position:absolute;right:-5px;top:-5px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--surface2);color:var(--ink);font-size:12px;font-weight:700;line-height:20px;text-align:center;box-shadow:0 0 0 2px var(--bg)}

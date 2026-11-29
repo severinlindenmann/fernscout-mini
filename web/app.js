@@ -106,7 +106,7 @@
       mode: { flight: 'Repülő', plane: 'Repülő', car: 'Autó', taxi: 'Taxi', bus: 'Busz', train: 'Vonat', boat: 'Hajó', ferry: 'Komp', walk: 'gyalog', on_foot: 'gyalog', bike: 'Kerékpár', motorbike: 'Motor' },
     },
   };
-  /* ==================== UI COPY (r5): texts of the UI options (by-line, name step, /live line, and more); de and en, other languages fall back to de ==================== */
+  /* ==================== UI COPY: landing, sign-in, live line, comments and more; de and en, other languages fall back to de ==================== */
   const T2 = {
     de: {
       by_lc: 'ein Projekt von severin.io', info: 'Über dieses Projekt', hintHelp: 'Den Code haben wir euch geschickt. Mit unserem Link braucht ihr ihn nicht.', codePh: 'Code aus unserer Nachricht', askUs: 'Keinen Code? Schreib uns',
@@ -175,7 +175,7 @@
   const CITIES = [['Bangkok', 13.75, 100.5], ['Phuket', 7.9, 98.4], ['Zürich', 47.37, 8.54], ['Budapest', 47.5, 19.04], ['Hanoi', 21.03, 105.85], ['Ho-Chi-Minh-Stadt', 10.78, 106.7], ['Tokyo', 35.68, 139.69], ['Lima', -12.05, -77.04]];
   const town = e => { const c = e.ll && CITIES.map(([n, la, lo]) => [n, Mini.dist(e.ll, [la, lo])]).sort((a, b) => a[1] - b[1])[0]; return c && c[1] < 80 ? c[0] : plain((e.place || '').split(',')[0]); };
   const daysTo = d => Math.round((new Date(d + 'T12:00:00') - new Date("2026-11-28T12:00:00")) / 864e5);
-  /* local clock of a place (UTC offset from longitude is good enough for the mockup) */
+  /* local clock of a place (UTC offset from the longitude; the weather service gives the real one where it is needed) */
   const placeNow = (lon, shiftH = 0) => {
     const d = new Date(Date.now() + (Math.round(lon / 15) - shiftH) * 36e5);
     return { hm: d.toISOString().slice(11, 16), day: d.toLocaleDateString(loc(), { timeZone: 'UTC', day: 'numeric', month: 'short' }) };
@@ -218,7 +218,7 @@
   const layers = [];
   /* r7.1 a11y: every layer (sheet, lightbox) is a modal dialog: the rest of the page is inert while it is open,
      focus goes to its heading or first control and back to the opener when it closes */
-  const BG = ['#panel', '#map', '#ctl', '#mock', '#owner', '#ourtime', '#landing', '#scrub', '#rdock', '#rstep'];
+  const BG = ['#panel', '#map', '#ctl', '#owner', '#ourtime', '#landing', '#scrub', '#rdock', '#rstep'];
   const modalOf = () => { const lb = document.getElementById('lb'), sh = document.getElementById('sheet'); return lb && !lb.hidden ? lb : sh && !sh.hidden ? sh : null; };
   function modalOn(rec) {
     const m = modalOf(); if (!m) return; rec.m = m; rec.opener = document.activeElement;
@@ -247,7 +247,7 @@
   function asLive(tr) {
     if (tr.id !== LIVE) return tr;
     const e = tr.entries.slice();
-    while (e.length > 1 && e[e.length - 1].cc === 'CH') e.pop();
+    if (e.some(x => x.cc && x.cc !== 'CH')) while (e.length > 1 && e[e.length - 1].cc === 'CH') e.pop();
     return { ...tr, entries: e, track: null, to: e[e.length - 1].date };
   }
   let OPTS = [], pastLayer = null, TRIP = null, LIVET = null, thread = null, dots = null, planLayer = null, pinLayer = null, haloLayer = null;
@@ -498,7 +498,7 @@
   }
 
   /* ==================== PHOTO PINS (r5): overview pins, pin and head, pin shape ==================== */
-  const isVid = m => m.vid != null ? m.vid : hash(m.src) % 13 === 0;/* mockup: the data has no videos, so a few photos play the video role */
+  const isVid = m => m.type === 'video' || /\.(mp4|mov|m4v|webm)$/i.test(m.src || '');
   const flatMedia = us => us.flatMap(u => (u.e.media || []).map(m => ({ src: m.src, caption: us.length > 1 ? `${fd(u.e.date)}, ${m.caption || ''}` : m.caption, vid: isVid(m) })));
   /* pins: none at country zoom, small ones in between, full size when the street map shows.
      Rebuilt only when the clusters change (not on every zoom step). */
@@ -538,7 +538,7 @@
         let merged = false;
         if (ci === mergeIdx) { merged = true; pt = hp; }
         else if (c.lead) leader(c.true, pt);
-        const media = flatMedia(us2), best = us2.reduce((m, u) => likeCount(u.e) > likeCount(m.e) ? u : m, us2[0]), m0 = best.e.media[0];
+        const media = flatMedia(us2), best = us2.reduce((m, u) => likeCount(u.e) > likeCount(m.e) ? u : m, us2[0]), m0 = best.e.media.find(x => !isVid(x)) || best.e.media[0];
         const psz = merged ? 48 : sz, cnt = media.length, cur = us2.some(u => u.i === curIdx);
         const badge = look.badge && cnt > 1 ? `<b>${cnt}</b>` : '';
         const html = look.shape === 'chip' ? `<span class="pin chip${cur ? ' cur' : ''}" data-d="${us2.map(u => u.i).join(',')}">${I('camera', 14, 1.9)}<em>${cnt}</em></span>`
@@ -669,7 +669,7 @@
   function rCard(x) {
     const el = document.getElementById('rcard'); if (!el || el.hidden) return;
     const n = TRIP.entries.length, i = clamp(Math.round(x), 0, n - 1); if (i === rcLast) return;
-    const dir = i > rcLast ? 1 : -1; rcLast = i; const e = TRIP.entries[i], m = (e.media || [])[0];
+    const dir = i > rcLast ? 1 : -1; rcLast = i; const e = TRIP.entries[i], m = (e.media || []).find(x => !isVid(x));
     const html = `<div class="rc">${m ? `<img alt="" decoding="async" src="${Mini.img(m.src, 160)}">` : `<span class="rc-ph">${I('map-pin', 20)}</span>`}<div class="rc-t"><small>Tag ${i + 1} von ${n} · ${esc(fd(e.date))}</small><b>${title(e)}</b><span>${esc(placeShort(e) || town(e) || '')}</span></div></div>`;
     const old = el.firstElementChild, nw = document.createElement('div'); nw.innerHTML = html; const card = nw.firstElementChild; el.appendChild(card);
     if (old && !reduced()) {
@@ -716,15 +716,7 @@
   }
   function endMsg() {
     const el = $('#rmsg'); el.textContent = t('replayEnd'); el.hidden = false; void el.offsetWidth; el.classList.add('show');
-    if (document.documentElement.classList.contains('shot')) return;
     clearTimeout(el._t); el._t = setTimeout(() => { el.classList.remove('show'); el._t = setTimeout(() => { el.hidden = true; }, 220); }, 3000);
-  }
-  /* mid-replay still (screenshot links): show the replay state at day x without running the animation */
-  function replayStatic(x) {
-    closeOpenRow(); ended = false; replaying = true; rUI.x = x; renderReplayBtn(); rSession(true);
-    if (pinLayer) { pinLayer.remove(); pinLayer = null; }
-    const fr = overviewFrame(); fitB(fr.b, { pads: fr.pads, maxZoom: fr.maxZoom });
-    thread.setDay(x); updateDayUI(x, true); followList(x, true); renderNow();
   }
   $('#replay').onclick = () => { if (ended && !replaying) { replay(0); return; } replay(rUI.x > 0 && rUI.x < TRIP.entries.length - 1 && rUI.session ? rUI.x : 0); };
   $('#again').onclick = () => replay(0);
@@ -783,11 +775,11 @@
     if (scrollList) { ignoreUntil = performance.now() + 800; setTab('days'); const r = rowEls[i]; if (r) $('#pbody').scrollTo({ top: r.offsetTop, behavior: reduced() ? 'auto' : 'smooth' }); }
   }
   function dismissHint() { if (S.hint) { S.hint = false; save(); } $('#hint').hidden = true; $$('.hbub').forEach(x => x.remove()); }
-  /* no text, the newest row's date pulses once (600 ms) after the replay; in screenshot links the pulse is held at its peak */
+  /* no text, the newest row's date pulses once (600 ms) after the replay; */
   function pulseNewest() {
     return;const b = $('.rd b', rowEls[rowEls.length - 1]);if (!b) return;
     b.classList.remove('pulse1');void b.offsetWidth;b.classList.add('pulse1');
-    if (!document.documentElement.classList.contains('shot')) setTimeout(() => b.classList.remove('pulse1'), 700);
+    setTimeout(() => b.classList.remove('pulse1'), 700);
   }
   /* swipe the open day sideways to go to the previous or next day */
   (function () {
@@ -929,7 +921,7 @@
   }
 
   /* ==================== MOTION (r5): tab switch, trip open (day switch: CSS + toggleRow, welcome, lightbox and sheets below) ====================
-     The variants run on the Web Animations API or CSS transitions, so the screenshot links can pause them half way (shots.js). */
+     The variants run on the Web Animations API or CSS transitions. */
   const EASE = 'cubic-bezier(.16,1,.3,1)';
   const fade = (el, kf, ms) => el.animate(kf, { duration: reduced() ? 1 : ms, easing: EASE });
   const TABS = ['days', 'weather', 'budget', 'trips'], scrollMem = {};
@@ -1015,28 +1007,30 @@
     if (high) preQ.unshift(...fresh); else preQ.push(...fresh); /* high: in the given order, ahead of the rest */
     pump();
   }
+  /* run fn when the browser is idle (at the latest after ms) */
+  const idle = (fn, ms = 2000) => window.requestIdleCallback ? requestIdleCallback(() => fn(), { timeout: ms }) : setTimeout(fn, 0);
   function pump() {
     while (preRun < 2 && preQ.length) {
       const u = preQ.shift(); preRun++;
       const im = new Image(); im.decoding = 'async';
-      const done = () => { preRun--; (window.requestIdleCallback || setTimeout)(pump); };
+      const done = () => { preRun--; idle(pump); };
       im.onload = () => { (im.decode ? im.decode() : Promise.resolve()).catch(() => {}).then(done); }; im.onerror = done; im.src = u;
     }
   }
-  const firstPics = (from, to, w) => TRIP.entries.slice(Math.max(0, from), Math.max(0, to)).map(e => (e.media || [])[0]).filter(Boolean).map(m => Mini.img(m.src, w));
+  const firstPics = (from, to, w) => TRIP.entries.slice(Math.max(0, from), Math.max(0, to)).map(e => (e.media || []).find(m => !isVid(m))).filter(Boolean).map(m => Mini.img(m.src, w));
   function preDay(i) {
     if (!TRIP || i < 0) return; const E = TRIP.entries, e = E[i]; if (!e) return; const w = slowNet() ? 160 : 480;
     /* order: this day's first photo, the neighbours' first photos (for prev/next and swipe), then the rest of this day */
-    const mine = (e.media || []).slice(0, 9).map(m => Mini.img(m.src, w));
+    const mine = (e.media || []).filter(m => !isVid(m)).slice(0, 9).map(m => Mini.img(m.src, w));
     pre(mine.slice(0, 1).concat(firstPics(i + 1, i + 2, w), firstPics(i - 1, i, w), mine.slice(1)), true);
   }
   function preTrip() {
     if (!TRIP) return; pre(firstPics(0, TRIP.entries.length, 160));
     if (navigator.serviceWorker && navigator.serviceWorker.controller && !slowNet())
-      (window.requestIdleCallback || setTimeout)(() => navigator.serviceWorker.controller.postMessage({ warm: firstPics(0, TRIP.entries.length, 480) }), 2000);
+      idle(() => navigator.serviceWorker.controller && navigator.serviceWorker.controller.postMessage({ warm: firstPics(0, TRIP.entries.length, 480) }), 2000);
   }
   function renderDays(keepScroll) {
-    setTimeout(() => (window.requestIdleCallback || setTimeout)(preTrip, { timeout: 4000 }), 2500);
+    setTimeout(() => idle(preTrip, 4000), 2500);
     const pb = $('#pbody'), st = pb.scrollTop, E = TRIP.entries;
     pb.innerHTML = E.map((e, i) => rowHTML(e, i)).join('');
     rowEls = $$('.row', pb);placeHup();
@@ -1046,7 +1040,7 @@
     ignoreUntil = performance.now() + 300;
     if (keepScroll) pb.scrollTop = st; else pb.scrollTop = scrollMem.days != null ? scrollMem.days : 0;
     pb.classList.toggle('snapy', openIdx < 0);snapRows();
-    /* a small bubble on the newest row; gone after the first tap or 6 s (kept in screenshot links) */
+    /* a small bubble on the newest row; gone after the first tap or 6 s */
     clearTimeout(bubT);$$('.hbub', pb).forEach(x => x.remove());
   }
   let bubT = 0;
@@ -1118,8 +1112,7 @@
     setTimeout(() => { if (!r.classList.contains('open')) $('.pad', r).innerHTML = ''; }, 300);
   }
   /* the media of a day for the lightbox: caption, meta line (date, time, place; the time is a stand-in, the data has none) and the entry's position */
-  const hm = src => `${String(7 + hash(src) % 12).padStart(2, '0')}:${String(hash(src + 'm') % 60).padStart(2, '0')}`;
-  const mediaList = i => { const e = TRIP.entries[i]; return (e.media || []).map(m => ({ src: m.src, caption: m.caption, vid: isVid(m), meta: `${fd(e.date)}, ${hm(m.src)} · ${placeShort(e)}`, ll: e.ll })); };
+  const mediaList = i => { const e = TRIP.entries[i]; return (e.media || []).map(m => ({ src: m.src, caption: m.caption, vid: isVid(m), meta: `${fd(e.date)}${e.time ? ', ' + e.time : ''} · ${placeShort(e)}`, ll: e.ll })); };
   function fillRow(i, instant) {
     preDay(i);
     const e = TRIP.entries[i], r = rowEls[i]; if (!r) return; const bd = $('.pad', r);
@@ -1127,7 +1120,7 @@
     const media = mediaList(i);
     let h = '', after = '';
     /* hero photo + 3-column grid below the text */
-    const pb1 = (m, k, w, hh, sz) => `<button data-k="${k}" aria-label="${m.vid ? t('video') : t('photo')} ${k + 1} ${t('openIt')}"><img${FI} width="${w}" height="${hh}" ${k === 0 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" srcset="${Mini.srcset(m.src)}" sizes="${sz}" src="${Mini.img(m.src, 480)}" alt="">${m.vid ? `<i class="vp">${I('play', 14, 2.4)}</i>` : ''}${''}</button>`;
+    const pb1 = (m, k, w, hh, sz) => `<button data-k="${k}" aria-label="${m.vid ? t('video') : t('photo')} ${k + 1} ${t('openIt')}">${m.vid ? `<video class="fi ld" width="${w}" height="${hh}" preload="metadata" muted playsinline src="${esc(Api.video(m.src))}#t=0.1"></video>` : `<img${FI} width="${w}" height="${hh}" ${k === 0 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" srcset="${Mini.srcset(m.src)}" sizes="${sz}" src="${Mini.img(m.src, 480)}" alt="">`}${m.vid ? `<i class="vp">${I('play', 14, 2.4)}</i>` : ''}${''}</button>`;
     if (media.length) {
       h += `<div class="hero">${pb1(media[0], 0, 400, 300, '100vw')}</div>`;if (media.length > 1) after = `<div class="pgrid">${media.slice(1).map((m, k) => pb1(m, k + 1, 160, 160, '33vw')).join('')}</div>`;
     }
@@ -1158,7 +1151,7 @@
       const pb = $('#pbody'), st = pb.scrollTop, was = RX[e.id] || { heart: 0, mine: false };
       const show = () => {
         lk.classList.toggle('on', liked(e)); lk.setAttribute('aria-pressed', liked(e)); $('span', lk).textContent = likeCount(e);
-        const lt = $('.likers', bd); if (lt) lt.textContent = likers(e); /* q43 B */
+        const lt = $('.likers', bd); if (lt) lt.textContent = likers(e);
       };
       RX[e.id] = { heart: Math.max(0, was.heart + (was.mine ? -1 : 1)), mine: !was.mine }; show(); /* at once, the server confirms */
       lk.classList.remove('pop'); void lk.offsetWidth; if (liked(e)) lk.classList.add('pop');
@@ -1226,7 +1219,7 @@
   };
   function social(e) {
     const cs = comments(e), mine = c => c.mine;
-    /* q42: a = name and text in one line (r4), b = heading + initials, c = quiet list, d = bubbles */
+    /* heading + initials */
     const item = c => {
       const ag = agoBtn(relAgo(c.at), exactAt(c.at));
       return `<div class="c cb"><span class="av" aria-hidden="true">${esc([...plain(c.who)][0] || '?')}</span><div class="cx"><div class="ch1"><b>${esc(c.who)}${mine(c) ? ' · ' + esc(uiT('you')) : ''}</b><small>${ag}</small></div><div class="ct">${clean(c.text)}</div></div></div>`;
@@ -1275,7 +1268,7 @@
     } catch (e) { WX[k] = null; }
     return WX[k];
   }
-  /* ==================== DATA OPTIONS : weather -==================== */
+  /* ==================== WEATHER ==================== */
   Object.assign(Icon.paths, {
     upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>',
     'chevron-down': '<path d="m6 9 6 6 6-6"/>', check: '<path d="M20 6 9 17l-5-5"/>', list: '<path d="M3 5h.01M3 12h.01M3 19h.01M8 5h13M8 12h13M8 19h13"/>',
@@ -1596,13 +1589,13 @@
     stopReplay(); userMoved = false;
     const tr = asLive(await Mini.trip(id));
     TRIP = tr; curIdx = tr.entries.length - 1; openIdx = -1; tab = 'days'; Object.keys(scrollMem).forEach(k => { scrollMem[k] = undefined; });
-    /* the list crossfades while the map flies from the old trip to the new one (q80 decides how) */
+    /* the list crossfades while the map flies from the old trip to the new one (decides how) */
     swap(() => { renderHead(); renderDays(); buildTicks(); }, 1, 'trip', src);
     await showTrip({ fly: started }); renderHead();
     if (!desktop()) collapse();
   }
 
-  /* ==================== DATA OPTIONS : header, map per tab, desktop ==================== */
+  /* ==================== HEADER, MAP PER TAB, DESKTOP ==================== */
   let tripsLayer = null, tripLines = {}, wxPill = null, mapKey = '', dataLeave = null, selTrip = null, hovT = 0;
   const worldTrips = () => INDEX.trips.filter(tr => ROUTES[tr.id] && ROUTES[tr.id].length > 1);
   function routeLine(id, style) {
@@ -1723,7 +1716,7 @@
     const navB = (id, side, ic, lab) => `<button class="lbn" id="${id}"${side ? ` style="${side}"` : ''} aria-label="${lab}">${I(ic, 24)}</button>`;
     lb.innerHTML = `<button id="lbClose" aria-label="${t('close')}">${I('x', 24, 1.8)}</button>${'<div id="lbCount"></div>'}
       ${navB('lbPrev', 'left:16px', 'chevron-left', t('lbPrev')) + navB('lbNext', 'right:16px', 'chevron-right', t('lbNext'))}
-      <div id="lbTrack">${media.map((m, i) => `<div class="slide"><div class="ph"><img${FI} ${i === k ? 'fetchpriority="high"' : Math.abs(i - k) < 2 ? '' : 'loading="lazy"'} decoding="async" src="${Mini.img(m.src)}" alt="" draggable="false">${m.vid ? `<span class="vbig">${I('play', 30, 2)}</span>` : ''}${ovHTML(m)}</div>${dotsHTML(i)}${capHTML(m)}</div>`).join('')}</div>
+      <div id="lbTrack">${media.map((m, i) => `<div class="slide"><div class="ph">${m.vid ? `<video class="fi ld" controls playsinline preload="metadata" src="${esc(Api.video(m.src))}"></video>` : `<img${FI} ${i === k ? 'fetchpriority="high"' : Math.abs(i - k) < 2 ? '' : 'loading="lazy"'} decoding="async" src="${Mini.img(m.src)}" alt="" draggable="false">`}${ovHTML(m)}</div>${dotsHTML(i)}${capHTML(m)}</div>`).join('')}</div>
       ${''}${''}`;
     showEl(lb);
     const tr = $('#lbTrack'), ph = () => $$('.slide .ph', tr)[cur], step = () => $('.slide', tr).offsetWidth + 8;
@@ -1815,6 +1808,7 @@
     const lo = $('#lo');if (lo) lo.onclick = async () => {
       lo.disabled = true; try { await Api.signout(); } catch (e) { lo.disabled = false; return; }
       if (S.guest && S.guest.email) S.known = { name: S.guest.name, email: S.guest.email }; S.guest = null; S.until = 0; save(); popLayer();
+      if (window.caches) caches.keys().then(ks => ks.forEach(k => caches.delete(k))).catch(() => {}); /* no guest-only photos or days left behind */
       await loadData(); applyAccess(); /* the landing comes back; guest-only data is dropped */
     };
     if ($('#lx')) $('#lx').onclick = popLayer;if ($('#sx2')) $('#sx2').onclick = popLayer;
@@ -1838,7 +1832,7 @@
   $('#grab').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSnap(snap === 'mid' ? 'full' : 'mid'); } });
 
   /* ---------- landing for strangers ---------- */
-  /* q22 D: the project line and the mark sit behind an info button on the landing */
+  /* the project line and the mark sit behind an info button on the landing */
   $('#lInfo').onclick = () => openSheet(`<h2>${esc(uiT('info'))}</h2><p class="muted">${esc(t('by'))}</p><div class="by big"><img src="lib/brand/logo/mark.svg" width="24" height="24" alt=""><span>severin.io</span></div><div class="acts2"><button class="btn line" id="lix">${t('close')}</button></div>`);
   /* ==================== r7 SIGN-IN (owner F): personal, by e-mail ====================
      1. first name + e-mail -> 'Code schicken'. 2. the mail holds a 6-digit code and a link; either signs in.
@@ -1916,7 +1910,7 @@
     clearOverlays(); mapMode = 'trip';
     if (!e) { map.setVisited([], [], 'soft'); map.invalidateSize({ pan: false }); map.setView([25, 10], 1.5, { animate: false }); return; }
     const ll = e.ll;
-    /* q12: what strangers see coloured. a = all visited countries (r4), b = current trip country only, c = no fill plus a label, d = current tinted, others grey */
+    /* what strangers see coloured: current trip country only; no fill plus a label */
     const cur = tripCC(LIVET);
     map.setVisited(cur, cur, 'soft');
     /* what marks the travellers: the last 3 days of the real route ending in a dot */
@@ -1975,7 +1969,7 @@
       setSnap('mid', { refocus: false });
       renderHead(); renderTab(); buildTicks(); map.invalidateSize();
       const play = justSignedIn; justSignedIn = false;
-      /* r7 (owner G): open what matters now: a running trip, else the planned trip, else the newest one (?start=live|plan|newest for the mockup) */
+      /* r7 (owner G): open what matters now: a running trip, else the planned trip, else the newest one */
       const sv = startView();
       if (sv === 'plan') { openPlan(); }
       else if (sv !== LIVE) { openTrip(sv); }
@@ -2146,7 +2140,7 @@
     LIVE = pickLive();
     TRIP = LIVE ? asLive(await Mini.trip(LIVE)) : null; LIVET = TRIP;
     curIdx = TRIP ? TRIP.entries.length - 1 : 0; tab = 'days';
-    const now = await Api.now().catch(() => null); if (now && now.delayHours) DELAY_H = now.delayHours;
+    const now = S.guest || S.local ? await Api.now().catch(() => null) : null; if (now && now.delayHours) DELAY_H = now.delayHours;
   }
   /* the running trip, else the newest one that has started */
   function pickLive() {

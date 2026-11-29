@@ -1,5 +1,5 @@
-/* r5 option CSS: map, route, visited, zoom, pins, plan, motion (questions ..see OPTIONS.md).
-   Option A of every question is the default and has no rule here. Variants hang on <html class="qNN-x">, set from ?opt=qNN:x. */
+/* map, route, visited countries, zoom, photo pins, plan, motion. 'html:root' in front of a rule keeps the weight
+   the rule had in the mockup, so the cascade is the same as in round 7. */
 
 /* ---- new map overlay elements (always styled, only shown by their option) ---- */
 .mpill{position:fixed;z-index:520;left:50%;top:calc(var(--bar) + 12px);transform:translateX(-50%);min-height:36px;padding:0 14px;display:flex;align-items:center;border-radius:999px;

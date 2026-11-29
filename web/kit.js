@@ -122,8 +122,7 @@
   M.world = () => fixed || (fixed = fetch(M.rel('lib/countries-50m.json')).then(r => r.json())
     .then(t => fixGeo(topojson.feature(t, t.objects.countries))));
 
-  /* ==================== MAP (r5): tiles, country layer, visited modes ====================
-     Options read here:; the teaser/trip callers pass a visited mode. */
+  /* ==================== MAP (r5): tiles, country layer, visited modes ==================== */
   const ESRI = k => `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${k}/MapServer/tile/{z}/{y}/{x}`;
   const rgba = (h, a) => { const c = rgb(h); return `rgba(${c[0]},${c[1]},${c[2]},${a})`; };
   const isDark = () => document.documentElement.dataset.theme !== 'light';
@@ -199,7 +198,6 @@
   };
 
   /* ==================== ROUTE / THREAD (r5) ====================
-     Options read here: .
      Fixes: f23 (head icon from the data's leg mode). */
   const R = Math.PI / 180;
   /* great-circle points between two [lat,lng] */

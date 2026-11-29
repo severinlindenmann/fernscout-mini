@@ -1,10 +1,11 @@
-/* r7.2 service worker: images, map tiles and data come from a local cache after the first visit.
-   - photos (img, img-160, img-480), figures, map tiles: cache first, then network (they never change: the real
-     server sends them with immutable caching, the file name carries the hash)
-   - data JSON, app code: network first with a 2.5 s limit, cache as fallback (fresh when online, fast offline)
-   - weather (open-meteo): network only, never cached here
-   The real app (FERN-17) keeps the same split; caches are versioned so an update replaces them cleanly. */
-const V = 'mini-r7-2';
+/* service worker: photos, map tiles and trip data come from a local cache after the first visit.
+   - photos with a version (media/...?w=..&v=..), figures, map tiles: cache first, then network (they never change:
+     the server sends them as immutable, v changes with the file)
+   - the trip list, trips and the app's own files: network first with a 2.5 s limit, cache as fallback
+   - sign-in, comments, hearts, position, preview and weather: network only, never cached here
+   The page clears every cache when the reader signs out (guest-only photos and days must not stay behind).
+   Caches are versioned so an update replaces them cleanly. */
+const V = 'mini-1';
 const IMG = V + '-img', TILE = V + '-tile', DATA = V + '-data';
 const MAX = { [IMG]: 900, [TILE]: 1500 };
 
@@ -13,7 +14,9 @@ self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => !k.startsWith(V)).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-const isImg = u => /\/(img|img-160|img-480)\/|\/figures\/.+\.svg$/.test(u.pathname);
+const isImg = u => (/\/media\//.test(u.pathname) && u.searchParams.has('v') && u.searchParams.has('w')) || /\/figures\/.+\.svg$/.test(u.pathname);
+const isData = u => /\/api\/(index\.json|trips\/|plan\.json)/.test(u.pathname);
+const isApi = u => /\/api\//.test(u.pathname);
 const isTile = u => /tile\.openstreetmap\.org|arcgisonline\.com/.test(u.hostname);
 const isWeather = u => /open-meteo\.com/.test(u.hostname);
 
@@ -43,7 +46,8 @@ self.addEventListener('fetch', e => {
   if (isWeather(u)) return;
   if (isImg(u)) { e.respondWith(cacheFirst(req, IMG)); return; }
   if (isTile(u)) { e.respondWith(cacheFirst(req, TILE)); return; }
-  if (u.origin === location.origin) e.respondWith(networkFirst(req));
+  if (u.origin !== location.origin) return;
+  if (isData(u) || !isApi(u)) e.respondWith(networkFirst(req));
 });
 
 /* the page can ask to warm the cache: postMessage({ warm: [urls] }) */
