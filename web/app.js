@@ -251,7 +251,7 @@
     return { ...tr, entries: e, track: null, to: e[e.length - 1].date };
   }
   let OPTS = [], pastLayer = null, TRIP = null, LIVET = null, thread = null, dots = null, planLayer = null, pinLayer = null, haloLayer = null;
-  let PV = null, buildTicks = () => {};
+  let PV = null, NOWPOS = null, buildTicks = () => {};
   let replaying = false, replayRaf = 0, started = false, justSignedIn = false, ended = false;
   let mapMode = 'trip'; // trip | plan
   let curIdx = 0, tab = 'days', openIdx = -1, rowEls = [];
@@ -723,7 +723,12 @@
   document.addEventListener('pointerdown', e => { if (replaying && !e.target.closest('#replay,.rctl')) stopReplay(); }, true);
   /* r7: 'Jetzt' goes to where the travellers are now (the latest known position, the same place the live line and the weather use) */
   $('#here').onclick = () => {
-    stopReplay(); const go = () => { const e = LIVET && LIVET.entries.filter(x => x.ll).slice(-1)[0]; if (!e) return; if (openIdx >= 0) closeOpenRow(); setSnap('peek'); setTimeout(() => focusLL(e.ll, 12, { duration: 1.1 }), 60); };
+    stopReplay(); const go = () => {
+      const e = LIVET && LIVET.entries.filter(x => x.ll).slice(-1)[0];
+      /* on a running trip the phone's position (api/now) is newer than the last day */
+      const ll = NOWPOS && LIVET && LIVET.to >= TODAY ? NOWPOS : e && e.ll; if (!ll) return;
+      if (openIdx >= 0) closeOpenRow(); setSnap('peek'); setTimeout(() => focusLL(ll, 12, { duration: 1.1 }), 60);
+    };
     if (TRIP.id !== LIVE || mapMode !== 'trip') { openTrip(LIVE); setTimeout(go, 1300); } else go();
   };
   /* fit button: the whole route */
@@ -1986,7 +1991,7 @@
   let PVC = null; /* the last answer of api/preview/changes: {plan: {upload, delete, counts, files, bytes}, text} or {error} */
   const sizeTxt = b => { const mb = b / 1048576; return (b < 1048576 ? Math.max(b ? 1 : 0, Math.ceil(b / 1024)) + ' KB' : mb < 10 ? mb.toFixed(1) + ' MB' : Math.round(mb) + ' MB').replace('.', S.lang === 'en' ? '.' : ','); };
   const filesTxt = n => S.lang === 'en' ? `${n} ${n === 1 ? 'file' : 'files'}` : `${n} ${n === 1 ? 'Datei' : 'Dateien'}`;
-  const pendingN = () => PVC && PVC.plan ? PVC.plan.files || 0 : 0;
+  const pendingN = () => PVC && PVC.plan ? (PVC.plan.files || 0) + (PVC.plan.delete || []).length : 0;
   async function loadChanges() {
     if (!S.local) return;
     try { PVC = await Api.changes(S.lang); }
@@ -2141,6 +2146,7 @@
     TRIP = LIVE ? asLive(await Mini.trip(LIVE)) : null; LIVET = TRIP;
     curIdx = TRIP ? TRIP.entries.length - 1 : 0; tab = 'days';
     const now = S.guest || S.local ? await Api.now().catch(() => null) : null; if (now && now.delayHours) DELAY_H = now.delayHours;
+    NOWPOS = now && now.enabled && now.lat != null ? [now.lat, now.lon] : null; /* delayed and coarse (api/now) */
   }
   /* the running trip, else the newest one that has started */
   function pickLive() {
