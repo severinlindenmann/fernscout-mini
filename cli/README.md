@@ -41,7 +41,9 @@ One run (plan, "What one sync does"; API in `docs/api.md`, "Sync"):
    laptop during the sync is left for the next one. Logs only the server has (the phone
    sent them) are downloaded. A sync never deletes a log.
 6. Comments and reactions: `GET api/sync/inbox` into `.mini/inbox.json` (read-only copy, shown by the preview).
-7. The manifest is checked again; then one summary line, as on the sync sheet:
+7. The manifest is checked again.
+8. Contacts (see below): the readers come down into `private/contacts.json`; changes made in the file go up with
+   `--contacts-up`. Then one summary line, as on the sync sheet:
 
 ```
 2 new days, 33 photos, config changed · 35 files · 28 MB · 41 s
@@ -56,6 +58,42 @@ still fails the run stops, says `Interrupted: …`, and keeps `.mini/sync-state.
 that the last one broke off and sends only what the server does not have yet (the server writes every upload to a
 temp file and renames it, so a broken upload leaves nothing half). Exit code 2 when interrupted or a file was
 refused, 1 for errors before anything was sent.
+
+### Contacts: `private/contacts.json`
+
+The site's readers as a private list on the laptop, for later skills (an e-mail to friends and family). Every
+`mini sync` writes it from `GET api/sync/contacts` (docs/api.md, "Contacts"): one file, sorted by e-mail, the same
+bytes for the same list.
+
+```json
+{"about": "Private: …", "contacts": [
+  {"email": "anna@example.ch", "name": "Anna", "status": "active", "source": "server", "invitedBy": "owner",
+   "firstSignIn": 1795939000, "lastSignIn": 1795939600, "lastSeen": 1795939600, "group": "family"}
+]}
+```
+
+- `status`: `active` (may sign in), `pending` (asked for access, not invited), `removed` (blocked).
+- `source`: `server` (as on the server), `guests.json` (on the invite list, never signed in), `local` (added in
+  the file, not sent yet), `edited` (changed in the file, not sent yet).
+- `invitedBy`: `owner` (you added or approved them, or they are in `guests.json`) or `self` (they asked).
+- Times are Unix seconds. Fields you add yourself (`"group"`, `"note"` …) are kept on every sync.
+
+**Changing it.** Add a person (`email` and `name` are enough: they are then invited and may sign in), change a
+name, set `"status": "removed"` to block someone or `"active"` to let them in (also a `pending` request), or take
+a person out of the list (that blocks them too). A plain `mini sync` sends none of it and says how many changes
+wait; `mini sync --contacts-up` sends them. With `"contacts": {"syncUp": true}` in `config.json` additions and
+edits go up on every sync, but blocks and removals still only with `--contacts-up`.
+
+**Conflicts.** For one person the newer change wins: the server's last change (a sign-in under another name, an
+access request, an approval) against the time the file was saved. The losing side is replaced and the summary
+names the person. A block from you always holds. What the server had at the last sync is kept in
+`.mini/contacts-state.json`, so a change in the file can be told from a change on the server.
+
+**Private.** `private/` is never scanned or uploaded (the server refuses the path anyway), never served by the
+site or the preview, and mini writes `private/.gitignore` (`*`) so it stays out of any git repository; the folder
+is `0700`, the file `0600`. When the address of a contact is in a file about to be uploaded (a day's text, a
+caption), the sync says `Careful: … from your contacts is in …` (`guests.json` does not count: readers never get
+it). A broken `contacts.json` is left alone and the sync goes on with a warning.
 
 `--json` prints the whole result (also used by the preview). `--rehash` reads every file again instead of trusting
 size and modification time (after copying files with their old dates). Redirects are never followed, so the token
@@ -92,6 +130,7 @@ preview carries `X-Mini-Preview: 1`, so the page can tell it runs locally.
 ```sh
 cargo test -p mini          # unit tests + cli/tests/sync_e2e.rs (real server on a local port, example/content)
 sh cli/e2e-example.sh       # the built binaries: login (Keychain, own service), sync twice, phone GPS, preview, logout
+sh cli/e2e-contacts.sh      # the built binaries: readers come down, a local addition goes up with --contacts-up
 ```
 
 ## Not done here

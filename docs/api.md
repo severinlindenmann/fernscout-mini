@@ -24,7 +24,7 @@ so clients join them to their base URL and never assume `/` is the root. Everyth
 |---|---|---|
 | Visitor | nothing | public trips, days and photos only; no costs or budget |
 | Reader (signed in by e-mail) | cookie `mini_session`, or `Authorization: Reader <token>` (`Bearer` works too), or `?g=<token>` as a fallback where cookies are not available | everything a visitor gets, plus guest-only trips, days and photos, costs, comments, reactions, live position |
-| Laptop (`mini sync`) | `Authorization: Bearer <MINI_SYNC_TOKEN>` (or `?t=`) | `api/sync/*`, `api/readers*`, deleting any comment |
+| Laptop (`mini sync`) | `Authorization: Bearer <MINI_SYNC_TOKEN>` (or `?t=`) | `api/sync/*` (contacts too), `api/readers*`, deleting any comment |
 | Phone | `Authorization: Bearer <MINI_GPS_TOKEN>` (or `?t=`) | `POST api/gps` only |
 
 The sync token cannot post GPS points and the GPS token cannot sync.
@@ -188,7 +188,8 @@ Ends this session and clears the cookie. → `{"signedIn": false}`
   {"email": "eve@example.com", "name": "Eve", "status": "pending", "created": 1795939100, "lastSeen": null, "sessions": 0}
 ]}
 ```
-`status`: `active` | `pending` (asked, not invited) | `removed`.
+`status`: `active` | `pending` (asked, not invited) | `removed`. Also `invitedBy` (`owner` | `self`),
+`firstSignIn`, `lastSignIn` (Unix seconds or `null`) and `updated` (time of the last change, see "Contacts").
 
 ### `POST api/readers/approve`
 `{"email": "eve@example.com", "name": "Eve"}` (`name` optional) → `{"email": "…", "status": "active"}`.
@@ -196,6 +197,48 @@ The reader then asks for a code again.
 
 ### `DELETE api/readers/<email>`
 → `{"email": "…", "status": "removed", "sessionsEnded": 1}`. Open codes for the address are dropped too.
+
+## Contacts (sync token, for `mini sync`)
+
+The readers for the owner's private list on the laptop (`private/contacts.json`, see cli/README.md). Kept in
+SQLite with the readers; e-mail addresses never reach other readers.
+
+### `GET api/sync/contacts`
+```json
+{"allow": "invited", "now": 1795940000, "contacts": [
+  {"email": "anna@example.ch", "name": "Anna", "status": "active", "invitedBy": "owner", "firstSignIn": 1795939000,
+   "lastSignIn": 1795939600, "lastSeen": 1795939600, "created": 1795938000, "updated": 1795939000},
+  {"email": "bela@example.ch", "name": "Béla", "status": "active", "invitedBy": "owner", "firstSignIn": null,
+   "lastSignIn": null, "lastSeen": null, "created": null, "updated": 0, "from": "guests.json"}
+]}
+```
+Sorted by e-mail. `status`: `active` (may sign in) | `pending` (asked for access) | `removed` (blocked).
+`invitedBy`: `owner` (added or approved by the owner, or in `guests.json`) | `self` (asked on their own, or
+signed in under `guest.allow: "anyone"`). `firstSignIn` stays; `lastSignIn` moves with every sign-in.
+Addresses only in `guests.json` come with `"from": "guests.json"` and `updated: 0`.
+
+`updated` is the time of the last change to the person: added, approved, blocked, renamed, an access request,
+or a sign-in that changed the name or the status. A sign-in under the same name is no change.
+
+### `PUT api/sync/contacts`
+```json
+{"changes": [
+  {"email": "carla@example.ch", "name": "Carla", "updated": 1795941000},
+  {"email": "anna@example.ch", "name": "Anna M.", "updated": 1795941000},
+  {"email": "eve@example.ch", "status": "removed", "updated": 1795941000}
+]}
+```
+At most 1000 changes (`413`). Each: `email`, optional `name`, optional `status` (`active` lets the person in,
+also a pending request; `removed` blocks; `pending` is ignored, only the reader can ask), and `updated`, the
+time the change was made on the laptop (a time in the future counts as now).
+- A new address is added as invited by the owner (`active`, so it may sign in now) or straight away `removed`.
+- **Newest wins**: a change older than or as old as the person's `updated` is not applied
+  (`"reason": "changed on the server since"`). A block (`status: "removed"`) always applies; an older name sent
+  with it is dropped.
+- A block ends the person's sessions and open codes, as `DELETE api/readers/<email>`.
+
+→ `{"results": [{"email": "carla@example.ch", "applied": true}, {"email": "…", "applied": false, "reason": "…"},
+{"email": "bad", "applied": false, "error": "not a valid e-mail address"}], "contacts": [<as GET>], "now": …}`
 
 ## Comments and reactions (reader)
 
@@ -247,7 +290,7 @@ It skips the fetch when the point is not newer than `now.json` or the last fetch
 ## Sync (sync token, for `mini sync`)
 
 Paths are relative to the content folder. Allowed: `trips/**`, `gps/**`, `weather/**`, `figures/**`,
-`config.json`, `guests.json`. No empty parts, no part starting with `.` (so no `..`), no `\`, `:` or NUL:
+`config.json`, `guests.json`. Never `private/**` (the owner's contacts) or `.mini/**`. No empty parts, no part starting with `.` (so no `..`), no `\`, `:` or NUL:
 `400`. Anything else: `403`.
 
 ### `GET api/sync/manifest`

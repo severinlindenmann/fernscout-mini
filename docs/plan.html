@@ -107,14 +107,24 @@ offline web app, the lifetime "world map" view, an import-fernscout skill. Email
   6. DELETE /api/sync/file/&lt;path&gt;       files you removed (asks first if more than 10)
   7. pull: new/changed gps/*.jsonl, weather/*  → merged into your folder
           comments + reactions              → .mini/inbox (read-only copy)
-  8. print: "2 new days, 33 photos, config changed · 35 files · 28 MB · 41 s"</pre>
+  8. contacts: GET /api/sync/contacts       → private/contacts.json (readers: name, e-mail, sign-ins)
+          with --contacts-up: PUT /api/sync/contacts  ← people you added, renamed or blocked in the file
+  9. print: "2 new days, 33 photos, config changed · 35 files · 28 MB · 41 s"</pre>
 <p class="muted">fernscout already has the same pattern (<code>/api/v2/&lt;user&gt;/sync/manifest</code> and <code>/sync/file</code>). mini reuses the idea, single-user and much smaller.</p>
 <h3>Safety</h3>
 <ul>
 <li>Upload goes to a temp name, then is renamed, so a reader never sees half a file. The manifest is checked again at the end.</li>
 <li>A dry run (<code>mini sync --dry-run</code>) shows the list without sending. The preview's Sync button shows the same list before it starts.</li>
-<li>The server refuses paths outside <code>trips/</code>, <code>gps/</code>, <code>weather/</code>, <code>figures/</code> and <code>config.json</code>, and files over 25 MB (videos up to 500 MB).</li>
+<li>The server refuses paths outside <code>trips/</code>, <code>gps/</code>, <code>weather/</code>, <code>figures/</code>, <code>config.json</code> and <code>guests.json</code> (so never <code>private/</code>), and files over 25 MB (videos up to 500 MB).</li>
 <li>Log files (<code>gps/</code>, <code>weather/</code>) are merged line by line by timestamp, and the sync never deletes them.</li>
+</ul>
+<h3 id="contacts">Contacts: your readers as a private e-mail list</h3>
+<ul>
+<li>The server keeps every reader in SQLite: first name, e-mail, first and last sign-in, and whether you invited them or they asked. <code>mini sync</code> brings the list down into <code>private/contacts.json</code> in your content folder: one file, sorted by e-mail, with a <code>source</code> per person (<code>server</code>, <code>guests.json</code>, <code>local</code>, <code>edited</code>). Later skills (an e-mail to friends and family) read it from there.</li>
+<li>In the file you can add a person (they are then invited and may sign in), change a name, block someone (<code>"status": "removed"</code>, or take them out) or let a request in (<code>"active"</code>). That goes up only with <code>mini sync --contacts-up</code>, or on every sync with <code>"contacts": {"syncUp": true}</code> in <code>config.json</code>; blocks and removals always need <code>--contacts-up</code>.</li>
+<li>For one person the newer change wins (a sign-in under another name against your rename); a block from you always holds.</li>
+<li>It is also the invite list for sign-in: a person you add there may sign in, like an address in <code>guests.json</code>.</li>
+<li><b>Private:</b> <code>private/</code> is never uploaded (the server refuses the path), never served by the site or shown in the preview, and gets its own <code>.gitignore</code> so it stays out of git. The sync warns when a contact's address shows up in a day or caption it is about to upload; the privacy-check skill flags any e-mail address in public text.</li>
 </ul>
 
 <h2 id="signin">Sign-in by e-mail (round 7)</h2>
