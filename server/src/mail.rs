@@ -1,19 +1,45 @@
-//! Sign-in mail. MINI_SMTP_URL set: sent over SMTP (lettre, rustls). Unset or "log": the code and link are
-//! written to the server log instead (development). Tests use the in-memory mailer.
+//! Outgoing mail: the sign-in code and the weekly teaser (teaser.rs). MINI_SMTP_URL set: sent over SMTP
+//! (lettre, rustls). Unset or "log": nothing leaves the server; sign-in mails go to the server log and teaser
+//! mails are written as .eml files to `$DATA_DIR/outbox/` (development). Tests use the in-memory mailer.
 use crate::Settings;
 use std::sync::Mutex;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Mail {
     pub to: String,
     pub subject: String,
+    /// the plain-text part (every mail has one)
     pub body: String,
+    /// the HTML part, when there is one (multipart/alternative)
+    pub html: Option<String>,
+    /// extra headers, e.g. List-Unsubscribe
+    pub headers: Vec<(String, String)>,
 }
 
 pub enum Mailer {
     Log,
     Smtp { transport: lettre::SmtpTransport, from: lettre::message::Mailbox },
     Memory(Mutex<Vec<Mail>>),
+}
+
+/// The sender written into .eml files in log mode when MINI_MAIL_FROM is not set.
+pub const LOG_FROM: &str = "fernscout-mini <mini@localhost>";
+
+/// The whole message (headers + parts) as lettre builds it.
+pub fn message(from: &lettre::message::Mailbox, m: &Mail) -> Result<lettre::Message, String> {
+    use lettre::message::header::{ContentType, HeaderName, HeaderValue};
+    use lettre::message::{MultiPart, SinglePart};
+    let mut b = lettre::Message::builder().from(from.clone()).to(m.to.parse().map_err(|e| format!("bad address: {e}"))?).subject(m.subject.clone());
+    for (k, v) in &m.headers {
+        let name = HeaderName::new_from_ascii(k.clone()).map_err(|_| format!("bad header name {k}"))?;
+        b = b.raw_header(HeaderValue::new(name, v.clone()));
+    }
+    match &m.html {
+        None => b.header(ContentType::TEXT_PLAIN).body(m.body.clone()).map_err(|e| e.to_string()),
+        Some(h) => b
+            .multipart(MultiPart::alternative().singlepart(SinglePart::plain(m.body.clone())).singlepart(SinglePart::html(h.clone())))
+            .map_err(|e| e.to_string()),
+    }
 }
 
 impl Mailer {
@@ -51,13 +77,7 @@ impl Mailer {
             }
             Mailer::Smtp { transport, from } => {
                 use lettre::Transport;
-                let msg = lettre::Message::builder()
-                    .from(from.clone())
-                    .to(m.to.parse().map_err(|e| format!("bad address: {e}"))?)
-                    .subject(m.subject)
-                    .header(lettre::message::header::ContentType::TEXT_PLAIN)
-                    .body(m.body)
-                    .map_err(|e| e.to_string())?;
+                let msg = message(from, &m)?;
                 transport.send(&msg).map(|_| ()).map_err(|e| e.to_string())
             }
         }

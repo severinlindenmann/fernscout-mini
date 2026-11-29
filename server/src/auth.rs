@@ -107,7 +107,8 @@ pub fn migrate(db: &rusqlite::Connection) -> Result<(), String> {
             e.to_string()
         })?;
     }
-    Ok(())
+    // the weekly teaser: language, on/off, send log
+    crate::teaser::migrate(db)
 }
 
 pub const CODE_SECS: i64 = 15 * 60;
@@ -208,7 +209,7 @@ pub fn norm_email(v: &Value) -> Option<String> {
 }
 
 #[derive(PartialEq, Debug)]
-enum Allow {
+pub(crate) enum Allow {
     Yes,
     No,
     Removed,
@@ -237,7 +238,7 @@ pub fn allow_mode(app: &App) -> String {
 
 /// removed: never. anyone: yes. invited: in guests.json now, or approved by the owner (having signed in
 /// before is not enough, so dropping an address from guests.json stops new sign-ins).
-fn allowed(app: &App, db: &rusqlite::Connection, email: &str) -> Allow {
+pub(crate) fn allowed(app: &App, db: &rusqlite::Connection, email: &str) -> Allow {
     let row: Option<(String, i64)> = match db.query_row("SELECT status, approved FROM readers WHERE email = ?1", [email], |r| Ok((r.get(0)?, r.get(1)?))) {
         Ok(r) => Some(r),
         Err(rusqlite::Error::QueryReturnedNoRows) => None,
@@ -267,7 +268,7 @@ fn six_digits() -> String {
 }
 
 /// MINI_PUBLIC_URL; the Host header only in log mode (no mail leaves the server; startup refuses SMTP without it).
-fn link_base(app: &App, h: &HeaderMap) -> String {
+pub(crate) fn link_base(app: &App, h: &HeaderMap) -> String {
     let base = app.public_url.clone().unwrap_or_else(|| format!("http://{}/", h.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("localhost")));
     if base.ends_with('/') { base } else { format!("{base}/") }
 }
@@ -295,6 +296,8 @@ pub async fn start(State(app): S, headers: HeaderMap, ext: Extensions, Json(b): 
         return Err(err(400, "first name required"));
     }
     let lang = b["lang"].as_str().filter(|l| ["de", "en", "hu"].contains(l)).unwrap_or("de").to_string();
+    // the language the reader uses on the site (any two-letter code), kept for the weekly teaser
+    let site_lang = crate::teaser::clean_lang(&b["lang"]);
     let now = now_secs();
     let code = six_digits();
     let link_tok = hex::encode(random_bytes(24));
@@ -311,8 +314,8 @@ pub async fn start(State(app): S, headers: HeaderMap, ext: Extensions, Json(b): 
         }
         let allow = allowed(&app, &db, &email);
         db.execute(
-            "INSERT INTO signin_codes(email, name, code_hash, link_hash, created, expires, mailed) VALUES (?1,?2,?3,?4,?5,?6,?7)",
-            rusqlite::params![email, name, code_hash(&app.secret, &email, &code), sha_hex(link_tok.as_bytes()), now, now + CODE_SECS, (allow == Allow::Yes) as i64],
+            "INSERT INTO signin_codes(email, name, code_hash, link_hash, created, expires, mailed, lang) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+            rusqlite::params![email, name, code_hash(&app.secret, &email, &code), sha_hex(link_tok.as_bytes()), now, now + CODE_SECS, (allow == Allow::Yes) as i64, site_lang],
         ).map_err(|e| err(500, &e.to_string()))?;
         if allow == Allow::No {
             // an access request the owner can approve (GET api/readers)
@@ -330,7 +333,7 @@ pub async fn start(State(app): S, headers: HeaderMap, ext: Extensions, Json(b): 
         let a = app.clone();
         // in the background: the answer takes the same time whether or not a mail goes out
         tokio::task::spawn_blocking(move || {
-            if let Err(e) = a.mailer.send(Mail { to: email, subject, body }) {
+            if let Err(e) = a.mailer.send(Mail { to: email, subject, body, ..Default::default() }) {
                 eprintln!("sign-in mail failed: {e}");
             }
         });
@@ -340,8 +343,10 @@ pub async fn start(State(app): S, headers: HeaderMap, ext: Extensions, Json(b): 
 
 /// Code or link accepted: mark used, make the reader active, open a session.
 /// `sid` is made before the db lock is taken (no file access while holding it).
-fn finish(app: &App, db: &rusqlite::Connection, email: &str, name: &str, sid: String) -> Res {
+pub(crate) fn finish(app: &App, db: &rusqlite::Connection, email: &str, name: &str, sid: String) -> Res {
     let now = now_secs();
+    // the language of the newest sign-in request (the site's language at that moment)
+    let lang: Option<String> = db.query_row("SELECT lang FROM signin_codes WHERE email = ?1 AND lang IS NOT NULL ORDER BY id DESC LIMIT 1", [email], |r| r.get(0)).ok();
     db.execute("UPDATE signin_codes SET used = 1 WHERE email = ?1", [email]).map_err(|e| err(500, &e.to_string()))?;
     let by = if invited(app, email) { "owner" } else { "self" };
     // the name the reader typed is a change like the owner's rename: the newer one wins (contacts sync)
@@ -352,6 +357,10 @@ fn finish(app: &App, db: &rusqlite::Connection, email: &str, name: &str, sid: St
         rusqlite::params![email, name, now, by],
     ).map_err(|e| err(500, &e.to_string()))?;
     let id: i64 = db.query_row("SELECT id FROM readers WHERE email = ?1", [email], |r| r.get(0)).map_err(|e| err(500, &e.to_string()))?;
+    if let Some(l) = lang {
+        // a new language is a change like a rename (contacts sync: the newer one wins)
+        db.execute("UPDATE readers SET lang = ?1, updated = ?2 WHERE id = ?3 AND (lang IS NULL OR lang <> ?1)", rusqlite::params![l, now, id]).map_err(|e| err(500, &e.to_string()))?;
+    }
     let days = session_days(app);
     let exp = now + days * 86400;
     db.execute("INSERT INTO sessions(id, reader_id, created, expires) VALUES (?1,?2,?3,?4)", rusqlite::params![sid, id, now, exp]).map_err(|e| err(500, &e.to_string()))?;

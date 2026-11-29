@@ -18,6 +18,11 @@ pub fn ct_eq(a: &str, b: &str) -> bool {
     d == 0
 }
 
+/// Percent-encode a query value.
+pub fn url_encode(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
 pub fn now_secs() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
