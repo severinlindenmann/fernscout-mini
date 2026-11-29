@@ -34,7 +34,7 @@ struct AboutView: View {
         .confirmationDialog("Forget this server?", isPresented: $confirmForget, titleVisibility: .visible) {
             Button("Forget and stop recording", role: .destructive) { tracker.forget() }
         } message: {
-            Text("Recording stops until you scan a setup code again. Points not sent yet stay on the phone.")
+            Text("Recording stops until you scan a setup code again. Points not sent yet are deleted.")
         }
     }
 

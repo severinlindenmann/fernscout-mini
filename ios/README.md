@@ -21,7 +21,7 @@ Either a link or JSON, both with the blog's base URL and the server's
     minigps://setup?server=https://publish.severin.io/a/travel&token=<key>
     {"server": "https://publish.severin.io/a/travel", "token": "<key>"}
 
-The link also opens the app when tapped on the phone. Plain `http` is only
+The link also opens the app when tapped on the phone, after asking "Send your location to <host>?". Forgetting the server, or switching to another one, deletes the points still waiting. Plain `http` is only
 accepted for local addresses (localhost, 127.0.0.1, 192.168.x, 10.x, .local).
 
 ## How it records (battery)

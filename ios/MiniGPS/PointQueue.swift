@@ -88,6 +88,13 @@ final class PointQueue {
         writeLocked(pts)
     }
 
+    /// Drop everything waiting. Used when the server changes or is forgotten,
+    /// so points recorded for one blog are never sent to another.
+    func clear() {
+        lock.lock(); defer { lock.unlock() }
+        writeLocked([])
+    }
+
     private func readLocked() -> [Point] {
         guard let data = try? Data(contentsOf: url), !data.isEmpty else { return [] }
         let dec = JSONDecoder()

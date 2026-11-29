@@ -47,6 +47,13 @@ final class QueueTests: XCTestCase {
         XCTAssertEqual(q.count, 1)
     }
 
+    func testClearEmptiesQueue() {
+        let q = tmpQueue()
+        q.append(Point(t: Int(Date().timeIntervalSince1970), lat: 1, lon: 1, acc: 5, mode: nil))
+        q.clear()
+        XCTAssertEqual(q.count, 0)
+    }
+
     func testWireShapeMatchesServer() throws {
         let req = Tracker.request([Point(t: 1_764_000_000, lat: 46.5, lon: 7.25, acc: 12, mode: "on_foot"),
                                    Point(t: 1_764_000_060, lat: 46.6, lon: 7.3, acc: 12, mode: nil)],

@@ -101,6 +101,8 @@ final class Tracker: NSObject, ObservableObject {
     // MARK: setup
 
     func apply(_ s: Setup) {
+        // Points waiting for another server stay with that server: drop them.
+        if let old = setup, old.server != s.server { dropQueue() }
         SetupStore.save(s)
         setup = s
         setError(nil)
@@ -109,10 +111,11 @@ final class Tracker: NSObject, ObservableObject {
         maybeUpload(force: true)
     }
 
-    /// Forget the server and key and stop recording. Queued points are kept
-    /// in case the same server is set up again.
+    /// Forget the server and key, stop recording, and delete what was waiting
+    /// to be sent, so it can never go to a server set up later.
     func forget() {
         SetupStore.clear()
+        dropQueue()
         setup = nil
         applyRunning()
     }
@@ -260,6 +263,17 @@ final class Tracker: NSObject, ObservableObject {
         } catch {
             return .failure(UploadError(message: "Not sent: \(error.localizedDescription)"))
         }
+    }
+
+    private func dropQueue() {
+        queue.clear()
+        queued = 0
+        lastAttempt = nil
+        lastUpload = nil
+        lastUploadCount = 0
+        defaults.removeObject(forKey: "lastUpload")
+        defaults.removeObject(forKey: "lastUploadCount")
+        setError(nil)
     }
 
     private func setError(_ e: String?) {

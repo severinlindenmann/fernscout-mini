@@ -10,9 +10,6 @@ struct MiniGPSApp: App {
             RootView()
                 .environmentObject(Tracker.shared)
                 .tint(Color("Brick"))
-                .onOpenURL { url in
-                    if let s = Setup.parse(url.absoluteString) { Tracker.shared.apply(s) }
-                }
         }
         .onChange(of: phase) { p in
             if p == .active { Tracker.shared.foreground() }
@@ -32,8 +29,28 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
 struct RootView: View {
     @EnvironmentObject private var tracker: Tracker
+    /// A setup link that arrived from outside (a tapped link, another app).
+    /// Never applied silently: anyone can make such a link, so the person
+    /// confirms the server it would send their location to.
+    @State private var linked: Setup?
 
     var body: some View {
+        screens
+            .onOpenURL { url in linked = Setup.parse(url.absoluteString) }
+            .alert("Send your location to \(linked?.server.host ?? "")?",
+                   isPresented: Binding(get: { linked != nil }, set: { if !$0 { linked = nil } }),
+                   presenting: linked) { s in
+                Button("Use this server") { tracker.apply(s) }
+                Button("Cancel", role: .cancel) {}
+            } message: { s in
+                Text(tracker.setup.map { $0.server != s.server
+                    ? "This replaces \($0.server.host ?? "your server"). Points not sent yet are deleted."
+                    : "Only do this if the link came from your own travel blog." }
+                    ?? "Only do this if the link came from your own travel blog.")
+            }
+    }
+
+    @ViewBuilder private var screens: some View {
         if tracker.setup == nil {
             NavigationStack { SetupView() }
         } else {
