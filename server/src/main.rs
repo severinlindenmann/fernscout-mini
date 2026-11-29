@@ -25,7 +25,8 @@ pub type Q = Query<HashMap<String, String>>;
 pub struct E(pub StatusCode, pub String);
 impl IntoResponse for E {
     fn into_response(self) -> Response {
-        (self.0, [(header::CONTENT_TYPE, "application/json")], format!("{{\"error\":{}}}", serde_json::json!(self.1))).into_response()
+        // no-store: an error (a 404 for a stranger on a guest-only URL) must never be kept by a shared cache
+        (self.0, [(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-store")], format!("{{\"error\":{}}}", serde_json::json!(self.1))).into_response()
     }
 }
 pub type Res = Result<Response, E>;
@@ -260,7 +261,11 @@ impl App {
 
 pub type S = State<Arc<App>>;
 
+/// The answer depends on who asks (session cookie, Authorization header), so caches must key on both.
+pub const VARY_READER: &str = "Cookie, Authorization";
+
 /// JSON body with ETag + 304 support. `no-cache` = always revalidate (cheap), so edits show at once.
+/// `private` (a reader's view) keeps shared caches (CDN, proxy) from storing it at all.
 pub fn json_resp(headers: &HeaderMap, body: String, private: bool) -> Response {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -268,10 +273,10 @@ pub fn json_resp(headers: &HeaderMap, body: String, private: bool) -> Response {
     let etag = format!("\"{:016x}-{}\"", h.finish(), body.len());
     let cc = if private { "private, no-cache" } else { "no-cache" };
     if headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()) == Some(etag.as_str()) {
-        return (StatusCode::NOT_MODIFIED, [(header::ETAG, etag), (header::CACHE_CONTROL, cc.to_string())]).into_response();
+        return (StatusCode::NOT_MODIFIED, [(header::ETAG, etag), (header::CACHE_CONTROL, cc.to_string()), (header::VARY, VARY_READER.to_string())]).into_response();
     }
     (
-        [(header::CONTENT_TYPE, "application/json".to_string()), (header::ETAG, etag), (header::CACHE_CONTROL, cc.to_string())],
+        [(header::CONTENT_TYPE, "application/json".to_string()), (header::ETAG, etag), (header::CACHE_CONTROL, cc.to_string()), (header::VARY, VARY_READER.to_string())],
         body,
     ).into_response()
 }
