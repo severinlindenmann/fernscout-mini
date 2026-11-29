@@ -39,8 +39,9 @@ The sync token cannot post GPS points and the GPS token cannot sync.
 | `MINI_SECRET` | signs reader sessions and code hashes | unset: random key kept in `$DATA_DIR/secret.key` |
 | `MINI_SMTP_URL` | mail account for sign-in codes: `smtps://user:pass@host:465` or `smtp://user:pass@host:587?tls=required` | unset or `log`: the code and link are written to the server log instead of mailed (development) |
 | `MINI_MAIL_FROM` | sender, e.g. `Sevi + Viki <travel@example.org>` | required when `MINI_SMTP_URL` is set |
-| `MINI_PUBLIC_URL` | base URL used in the mailed link, e.g. `https://publish.severin.io/a/travel/` | `http://<Host header>/` |
+| `MINI_PUBLIC_URL` | base URL used in the mailed link and the cookie path, e.g. `https://publish.severin.io/a/travel/` | required with `MINI_SMTP_URL` (the server will not start without it); log mode only: `http://<Host header>/` |
 | `MINI_MAIL_PER_HOUR` | sign-in mails per hour for the whole server | `100` |
+| `MINI_IP_PER_HOUR` | sign-in attempts per client address per hour (every `start`, every failed `verify` / `link`); the address is the right-most `X-Forwarded-For` entry, else the TCP peer | `30` |
 | `MINI_MAX_FILE_MB`, `MINI_MAX_VIDEO_MB` | upload limits (video = `.mp4 .mov .m4v .webm`) | `25`, `500` |
 | `MINI_WEATHER_URL` | weather URL template with `{lat}` `{lon}` (open-meteo `current` format) | open-meteo forecast |
 | `MINI_WEATHER_MIN_SECS` | minimum seconds between weather fetches | `600` |
@@ -126,8 +127,9 @@ Use `src` and `v` from the trip JSON: `<src>?w=1280&v=<v>`.
 A reader gives a first name and an e-mail address. The server mails a 6-digit code and a link; both work once
 and for 15 minutes, and either one signs in. The session lasts `guest.sessionDays` (365).
 
-Limits: 5 codes per address per hour (`429`), 5 wrong tries per code (then the code is dead), at most
-`MINI_MAIL_PER_HOUR` mails for the whole server (`429`). Known and unknown addresses get the same answer.
+Limits: 5 codes per address per hour (`429`), 5 wrong tries per code (then the code is dead),
+`MINI_IP_PER_HOUR` attempts per client address (`429`), at most `MINI_MAIL_PER_HOUR` mails for the whole
+server (`429`). Known and unknown addresses get the same answer.
 
 Who may sign in (`config.json` `guest.allow`):
 - `invited` (default): addresses in `guests.json`, or approved with `POST api/readers/approve`. Other addresses

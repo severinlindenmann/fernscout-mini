@@ -9,7 +9,7 @@ use crate::mail::{signin_text, Mail};
 use crate::util::{ct_eq, now_secs, random_bytes, sha_hex};
 use crate::{err, App, Res, Q, S};
 use axum::extract::{Path, Query, State};
-use axum::http::{header, HeaderMap};
+use axum::http::{header, Extensions, HeaderMap};
 use axum::response::Response;
 use axum::Json;
 use hmac::{Hmac, Mac};
@@ -25,6 +25,33 @@ CREATE TABLE IF NOT EXISTS comments(id INTEGER PRIMARY KEY, trip TEXT NOT NULL, 
 CREATE INDEX IF NOT EXISTS comments_td ON comments(trip, day);
 CREATE TABLE IF NOT EXISTS reactions(trip TEXT NOT NULL, day TEXT NOT NULL, reader_id INTEGER NOT NULL, kind TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(trip, day, reader_id, kind));
 ";
+
+/// Client address: the right-most X-Forwarded-For entry (added by the proxy in front), else the TCP peer.
+fn client_ip(h: &HeaderMap, ext: &Extensions) -> String {
+    if let Some(x) = h.get("x-forwarded-for").and_then(|v| v.to_str().ok()).and_then(|v| v.rsplit(',').next()).map(|v| v.trim()).filter(|v| !v.is_empty()) {
+        return x.chars().take(64).collect();
+    }
+    ext.get::<axum::extract::ConnectInfo<std::net::SocketAddr>>().map(|c| c.0.ip().to_string()).unwrap_or_else(|| "local".into())
+}
+
+/// 429 when this IP made MINI_IP_PER_HOUR sign-in attempts (starts plus failed verifies/links) in the last hour.
+fn ip_check(app: &App, ip: &str) -> Result<(), crate::E> {
+    let now = now_secs();
+    let mut m = app.ip_hits.lock().unwrap();
+    if m.len() > 10_000 {
+        m.retain(|_, v| v.iter().any(|t| *t > now - 3600));
+    }
+    let v = m.entry(ip.to_string()).or_default();
+    v.retain(|t| *t > now - 3600);
+    if v.len() as i64 >= app.ip_per_hour {
+        return Err(err(429, "too many sign-in attempts from this network; try again later"));
+    }
+    Ok(())
+}
+
+fn ip_hit(app: &App, ip: &str) {
+    app.ip_hits.lock().unwrap().entry(ip.to_string()).or_default().push(now_secs());
+}
 
 pub const CODE_SECS: i64 = 15 * 60;
 pub const CODES_PER_HOUR: i64 = 5;
@@ -160,6 +187,7 @@ fn six_digits() -> String {
     format!("{:06}", n % 1_000_000)
 }
 
+/// MINI_PUBLIC_URL; the Host header only in log mode (no mail leaves the server; startup refuses SMTP without it).
 fn link_base(app: &App, h: &HeaderMap) -> String {
     let base = app.public_url.clone().unwrap_or_else(|| format!("http://{}/", h.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("localhost")));
     if base.ends_with('/') { base } else { format!("{base}/") }
@@ -178,7 +206,10 @@ fn cookie(app: &App, tok: &str, max_age: i64) -> String {
 }
 
 /// POST api/auth/start {name, email, lang?} -> always {"sent":true} for a valid request (also for addresses that may not sign in).
-pub async fn start(State(app): S, headers: HeaderMap, Json(b): Json<Value>) -> Res {
+pub async fn start(State(app): S, headers: HeaderMap, ext: Extensions, Json(b): Json<Value>) -> Res {
+    let ip = client_ip(&headers, &ext);
+    ip_check(&app, &ip)?;
+    ip_hit(&app, &ip);
     let name = clean_name(&b["name"]);
     let email = norm_email(&b["email"]).ok_or_else(|| err(400, "a valid e-mail address is required"))?;
     if name.is_empty() {
@@ -245,7 +276,17 @@ fn finish(app: &App, db: &rusqlite::Connection, email: &str, name: &str) -> Res 
 }
 
 /// POST api/auth/verify {email, code}
-pub async fn verify(State(app): S, Json(b): Json<Value>) -> Res {
+pub async fn verify(State(app): S, headers: HeaderMap, ext: Extensions, Json(b): Json<Value>) -> Res {
+    let ip = client_ip(&headers, &ext);
+    ip_check(&app, &ip)?;
+    let r = verify_inner(&app, &b);
+    if r.is_err() {
+        ip_hit(&app, &ip);
+    }
+    r
+}
+
+fn verify_inner(app: &App, b: &Value) -> Res {
     let email = norm_email(&b["email"]).ok_or_else(|| err(400, "a valid e-mail address is required"))?;
     let code: String = b["code"].as_str().map(|s| s.chars().filter(|c| !c.is_whitespace()).collect()).or_else(|| b["code"].as_u64().map(|n| format!("{n:06}"))).unwrap_or_default();
     let wrong = || err(401, "wrong or expired code");
@@ -271,7 +312,17 @@ pub async fn verify(State(app): S, Json(b): Json<Value>) -> Res {
 
 /// POST api/auth/link {token}: the token from the mailed link (…/?signin=<token>). The page posts it, so mail
 /// scanners that open links do not use it up.
-pub async fn link(State(app): S, Json(b): Json<Value>) -> Res {
+pub async fn link(State(app): S, headers: HeaderMap, ext: Extensions, Json(b): Json<Value>) -> Res {
+    let ip = client_ip(&headers, &ext);
+    ip_check(&app, &ip)?;
+    let r = link_inner(&app, &b);
+    if r.is_err() {
+        ip_hit(&app, &ip);
+    }
+    r
+}
+
+fn link_inner(app: &App, b: &Value) -> Res {
     let tok = b["token"].as_str().unwrap_or("").trim().to_string();
     let bad = || err(401, "link expired or already used");
     if tok.is_empty() || tok.len() > 200 {

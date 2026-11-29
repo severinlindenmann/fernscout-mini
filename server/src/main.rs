@@ -47,6 +47,7 @@ pub struct App {
     pub weather_min_secs: i64,
     pub public_url: Option<String>,
     pub mail_per_hour: i64,
+    pub ip_per_hour: i64,
     pub mailer: mail::Mailer,
     pub db: Mutex<rusqlite::Connection>,
     pub trips: RwLock<HashMap<String, Arc<content::TripData>>>,
@@ -55,6 +56,8 @@ pub struct App {
     pub sha: Mutex<HashMap<String, (u64, u64, String)>>,
     pub write_lock: tokio::sync::Mutex<()>,
     pub inflight: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// sign-in attempts per client IP (timestamps within the last hour)
+    pub ip_hits: Mutex<HashMap<String, Vec<i64>>>,
     pub resize_sem: tokio::sync::Semaphore,
 }
 
@@ -75,6 +78,7 @@ pub struct Settings {
     pub mail_from: Option<String>,
     pub public_url: Option<String>,
     pub mail_per_hour: i64,
+    pub ip_per_hour: i64,
 }
 
 impl Default for Settings {
@@ -91,6 +95,7 @@ impl Default for Settings {
             mail_from: None,
             public_url: None,
             mail_per_hour: 100,
+            ip_per_hour: 30,
         }
     }
 }
@@ -111,6 +116,7 @@ impl Settings {
             mail_from: env("MINI_MAIL_FROM"),
             public_url: env("MINI_PUBLIC_URL"),
             mail_per_hour: num("MINI_MAIL_PER_HOUR", 100),
+            ip_per_hour: num("MINI_IP_PER_HOUR", 30),
         }
     }
 }
@@ -156,6 +162,8 @@ impl App {
             weather_min_secs: s.weather_min_secs,
             public_url: s.public_url,
             mail_per_hour: s.mail_per_hour,
+            ip_per_hour: s.ip_per_hour,
+            ip_hits: Mutex::new(HashMap::new()),
             mailer,
             db: Mutex::new(db),
             trips: RwLock::new(HashMap::new()),
@@ -340,7 +348,7 @@ fn main() {
         let l = l.tap_io(|t| {
             let _ = t.set_nodelay(true);
         });
-        axum::serve(l, router(app)).with_graceful_shutdown(shutdown).await.unwrap();
+        axum::serve(l, router(app).into_make_service_with_connect_info::<std::net::SocketAddr>()).with_graceful_shutdown(shutdown).await.unwrap();
     });
 }
 

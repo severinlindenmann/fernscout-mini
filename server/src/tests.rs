@@ -659,3 +659,27 @@ async fn comments_and_reactions() {
 fn self_check_passes() {
     crate::api::self_check().unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn per_ip_limit_on_sign_in_attempts() {
+    let t = setup_with(|s| s.ip_per_hour = 3).await;
+    let a = [("x-forwarded-for", "10.0.0.9, 203.0.113.7")];
+    for _ in 0..3 {
+        assert_eq!(t.post("/api/auth/verify", &a, json!({"email": "anna@example.com", "code": "000000"})).await.status, 401);
+    }
+    assert_eq!(t.post("/api/auth/verify", &a, json!({"email": "x@example.com", "code": "000000"})).await.status, 429, "blocked across addresses");
+    assert_eq!(t.post("/api/auth/start", &a, json!({"name": "A", "email": "x@example.com"})).await.status, 429);
+    assert_eq!(t.post("/api/auth/link", &a, json!({"token": "x"})).await.status, 429);
+    // the right-most entry counts (set by the proxy), so a forged left part does not escape the limit
+    assert_eq!(t.post("/api/auth/verify", &[("x-forwarded-for", "1.1.1.1, 203.0.113.7")], json!({"email": "x@example.com", "code": "000000"})).await.status, 429);
+    // another network is not affected
+    assert_eq!(t.post("/api/auth/start", &[("x-forwarded-for", "198.51.100.2")], json!({"name": "A", "email": "x@example.com"})).await.status, 200);
+}
+
+#[test]
+fn smtp_needs_public_url() {
+    let s = Settings { smtp_url: Some("smtp://localhost:2525".into()), mail_from: Some("a@example.com".into()), ..Settings::default() };
+    assert!(Mailer::from_settings(&s).err().unwrap().contains("MINI_PUBLIC_URL"));
+    let s = Settings { public_url: Some("https://mini.test/a/travel/".into()), ..s };
+    assert!(Mailer::from_settings(&s).is_ok());
+}

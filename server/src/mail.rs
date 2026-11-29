@@ -21,6 +21,10 @@ impl Mailer {
         match s.smtp_url.as_deref() {
             None | Some("log") => Ok(Mailer::Log),
             Some(url) => {
+                // the mailed link must never be built from the request's Host header (link poisoning)
+                if s.public_url.as_deref().map(|u| !(u.starts_with("https://") || u.starts_with("http://"))).unwrap_or(true) {
+                    return Err("MINI_PUBLIC_URL (http:// or https://) is required when MINI_SMTP_URL is set".into());
+                }
                 // smtps://user:pass@host:465  or  smtp://user:pass@host:587?tls=required
                 let transport = lettre::SmtpTransport::from_url(url).map_err(|e| format!("MINI_SMTP_URL: {e}"))?.timeout(Some(std::time::Duration::from_secs(20))).build();
                 let from = s.mail_from.as_deref().ok_or("MINI_MAIL_FROM is required when MINI_SMTP_URL is set")?;
