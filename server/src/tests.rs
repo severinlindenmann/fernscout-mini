@@ -862,6 +862,15 @@ async fn contacts_put_adds_renames_and_blocks_newest_wins() {
     t.put_json("/api/sync/contacts", json!({"changes": [{"email": "carla@example.ch", "status": "active"}]})).await;
     t.post("/api/auth/start", &[], json!({"name": "Carla", "email": "carla@example.ch"})).await;
     assert!(t.mail(n).await.is_some(), "active again");
+    // a block holds even when the reader changed something after it was made (a sign-in under a new name)
+    let n = t.mails().len();
+    t.post("/api/auth/start", &[], json!({"name": "Carla Z.", "email": "carla@example.ch"})).await;
+    let m = t.mail(n).await.unwrap();
+    assert_eq!(t.post("/api/auth/verify", &[], json!({"email": "carla@example.ch", "code": code_of(&m)})).await.status, 200);
+    let r = t.put_json("/api/sync/contacts", json!({"changes": [{"email": "carla@example.ch", "name": "Old name", "status": "removed", "updated": now - 1000}]})).await.json();
+    assert_eq!(r["results"][0]["applied"], true);
+    let c = t.contact("carla@example.ch").await;
+    assert_eq!((c["status"].as_str(), c["name"].as_str()), (Some("removed"), Some("Carla Z.")), "blocked; the older rename is dropped");
     // too many changes in one call
     let many: Vec<Value> = (0..1001).map(|i| json!({"email": format!("p{i}@example.ch")})).collect();
     assert_eq!(t.put_json("/api/sync/contacts", json!({"changes": many})).await.status, 413);

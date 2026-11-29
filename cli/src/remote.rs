@@ -165,6 +165,19 @@ impl Client {
         }
     }
 
+    /// GET api/sync/contacts: every reader and invited address (docs/api.md, "Contacts").
+    pub fn contacts(&self) -> Result<Vec<Value>, NetError> {
+        let r = self.agent.get(&self.url("api/sync/contacts")).set("Authorization", &self.auth()).call().map_err(map_err).and_then(no_redirect)?;
+        let v: Value = r.into_json().map_err(|e| NetError::Retry(format!("bad contacts: {e}")))?;
+        v["contacts"].as_array().cloned().ok_or_else(|| NetError::Refused(200, "the answer has no contacts list".into()))
+    }
+
+    /// PUT api/sync/contacts: {"changes": [...]} -> {"results", "contacts", "now"}
+    pub fn contacts_put(&self, changes: &[Value]) -> Result<Value, NetError> {
+        let r = self.agent.put(&self.url("api/sync/contacts")).set("Authorization", &self.auth()).send_json(serde_json::json!({"changes": changes})).map_err(map_err).and_then(no_redirect)?;
+        r.into_json().map_err(|e| NetError::Retry(format!("bad answer: {e}")))
+    }
+
     pub fn inbox(&self) -> Result<Value, NetError> {
         let r = self.agent.get(&self.url("api/sync/inbox")).set("Authorization", &self.auth()).call().map_err(map_err).and_then(no_redirect)?;
         r.into_json().map_err(|e| NetError::Retry(format!("bad inbox: {e}")))

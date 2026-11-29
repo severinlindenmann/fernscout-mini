@@ -288,6 +288,10 @@ mod tests {
         std::fs::write(d.join("trips/secret/trip.json"), r#"{"visibility":"private"}"#).unwrap();
         std::fs::create_dir_all(d.join("postcards")).unwrap();
         std::fs::write(d.join("postcards/p.json"), "{}").unwrap();
+        // the owner's contacts are never part of a sync
+        std::fs::create_dir_all(d.join("private")).unwrap();
+        std::fs::write(d.join("private/contacts.json"), r#"{"contacts": []}"#).unwrap();
+        assert!(!safe_rel("private/contacts.json"), "the server's rules refuse it too");
         let mut c = HashCache::load(&d);
         let s = scan(&d, &mut c).unwrap();
         let paths: Vec<&str> = s.files.keys().map(|k| k.as_str()).collect();

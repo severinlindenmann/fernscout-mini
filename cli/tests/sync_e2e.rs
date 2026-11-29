@@ -436,3 +436,220 @@ fn lines_the_merge_drops_are_kept_in_a_backup() {
     assert!(!std::fs::read_to_string(&f).unwrap().contains("typed by hand"), "the server's copy");
     assert!(std::fs::read_to_string(dir.join(".mini/backup/gps/2026-10.jsonl")).unwrap().contains("typed by hand"));
 }
+
+// ---------- contacts ----------
+
+fn contacts_file(dir: &Path) -> Value {
+    serde_json::from_slice(&std::fs::read(dir.join("private/contacts.json")).unwrap()).unwrap()
+}
+
+fn people(dir: &Path) -> Vec<Value> {
+    contacts_file(dir)["contacts"].as_array().unwrap().clone()
+}
+
+fn find(dir: &Path, email: &str) -> Value {
+    people(dir).into_iter().find(|p| p["email"] == email).unwrap_or(Value::Null)
+}
+
+fn save_people(dir: &Path, list: Vec<Value>) {
+    let mut v = contacts_file(dir);
+    v["contacts"] = json!(list);
+    std::fs::write(dir.join("private/contacts.json"), serde_json::to_string_pretty(&v).unwrap()).unwrap();
+}
+
+fn srv_contacts(srv: &Srv) -> Vec<Value> {
+    Client::new(&srv.url, SYNC).contacts().unwrap()
+}
+
+fn srv_find(srv: &Srv, email: &str) -> Value {
+    srv_contacts(srv).into_iter().find(|p| p["email"] == email).unwrap_or(Value::Null)
+}
+
+/// The server's changes so far count as older than anything the laptop does next (both clocks tick in seconds).
+fn age_server(srv: &Srv) {
+    srv.app.db.lock().unwrap().execute("UPDATE readers SET updated = updated - 100", []).unwrap();
+}
+
+fn approve(srv: &Srv, email: &str, name: &str) {
+    ureq::post(&format!("{}api/readers/approve", srv.url)).set("Authorization", &format!("Bearer {SYNC}")).send_json(json!({"email": email, "name": name})).unwrap();
+}
+
+fn run_with(c: &Client, dir: &Path, up: bool) -> sync::Report {
+    let mut o = opts(dir);
+    o.contacts_up = up;
+    let r = sync::run(c, &o, &Shared::default(), &|_| false).unwrap();
+    assert!(r.interrupted.is_none() && r.failed.is_empty(), "{:?}", r.lines(false));
+    r
+}
+
+#[test]
+fn contacts_come_down_and_go_up_with_contacts_up() {
+    let srv = start_server();
+    let dir = scratch("laptop");
+    copy_dir(&example(), &dir);
+    let c = Client::new(&srv.url, SYNC);
+    // no readers yet: no file
+    let r = run(&c, &dir);
+    assert_eq!(r.contacts.as_ref().unwrap().total, 0);
+    assert!(!dir.join("private/contacts.json").exists());
+
+    // readers on the server: an approved one, an access request, and one on the invite list
+    approve(&srv, "bela@example.ch", "Béla");
+    ureq::post(&format!("{}api/auth/start", srv.url)).send_json(json!({"name": "Eve", "email": "eve@example.ch"})).unwrap();
+    std::fs::write(dir.join("guests.json"), json!([{"email": "anna@example.ch", "name": "Anna"}]).to_string()).unwrap();
+    let r = run(&c, &dir);
+    let cr = r.contacts.as_ref().unwrap();
+    assert_eq!((cr.total, cr.new_from_server, cr.written), (3, 3, true), "{:?}", r.lines(false));
+    let list = people(&dir);
+    let rows: Vec<(&str, &str, &str)> = list.iter().map(|p| (p["email"].as_str().unwrap(), p["status"].as_str().unwrap(), p["source"].as_str().unwrap())).collect();
+    assert_eq!(rows, [("anna@example.ch", "active", "guests.json"), ("bela@example.ch", "active", "server"), ("eve@example.ch", "pending", "server")]);
+    assert_eq!(list[1]["invitedBy"], "owner");
+    assert_eq!(list[2]["invitedBy"], "self");
+    assert!(r.lines(false).iter().any(|l| l == "Contacts: 3 in private/contacts.json (3 new from the server)"), "{:?}", r.lines(false));
+    // stable: a second sync with nothing new writes nothing
+    let before = std::fs::read(dir.join("private/contacts.json")).unwrap();
+    let r = run(&c, &dir);
+    assert!(!r.contacts.as_ref().unwrap().written);
+    assert_eq!(std::fs::read(dir.join("private/contacts.json")).unwrap(), before);
+    // kept out of git and never on the server
+    assert_eq!(std::fs::read_to_string(dir.join("private/.gitignore")).unwrap().lines().last(), Some("*"));
+    assert!(c.manifest().unwrap().keys().all(|p| !p.starts_with("private")));
+
+    // local changes: a new person, a rename with an own field, a block, an approval
+    age_server(&srv);
+    let mut list = people(&dir);
+    list.push(json!({"email": "Carla@Example.ch", "name": "Carla", "group": "family"}));
+    list[1]["name"] = json!("Béla K.");
+    list[1]["group"] = json!("friends");
+    list[2]["status"] = json!("active"); // let Eve in
+    list[0]["status"] = json!("removed"); // block Anna
+    save_people(&dir, list);
+
+    // plain sync: nothing goes up, the changes stay in the file
+    let r = run(&c, &dir);
+    let cr = r.contacts.as_ref().unwrap();
+    assert_eq!((cr.unsent, cr.unsent_removals, cr.added_up.len()), (3, 1, 0), "{:?}", r.lines(false));
+    assert!(srv_find(&srv, "carla@example.ch").is_null());
+    assert_eq!(srv_find(&srv, "bela@example.ch")["name"], "Béla");
+    assert_eq!((find(&dir, "carla@example.ch")["source"].as_str(), find(&dir, "carla@example.ch")["group"].as_str()), (Some("local"), Some("family")));
+    assert_eq!((find(&dir, "bela@example.ch")["source"].as_str(), find(&dir, "bela@example.ch")["name"].as_str()), (Some("edited"), Some("Béla K.")));
+    assert_eq!(find(&dir, "anna@example.ch")["status"], "removed");
+    assert!(r.lines(false).iter().any(|l| l.contains("--contacts-up` sends them")));
+
+    // --contacts-up: all of it goes up
+    let r = run_with(&c, &dir, true);
+    let cr = r.contacts.as_ref().unwrap();
+    assert_eq!((cr.added_up.clone(), cr.changed_up.len(), cr.blocked_up.clone(), cr.unsent + cr.unsent_removals), (vec!["carla@example.ch".to_string()], 2, vec!["anna@example.ch".to_string()], 0), "{:?}", r.lines(false));
+    let carla = srv_find(&srv, "carla@example.ch");
+    assert_eq!((carla["status"].as_str(), carla["invitedBy"].as_str(), carla["name"].as_str()), (Some("active"), Some("owner"), Some("Carla")));
+    assert_eq!(srv_find(&srv, "bela@example.ch")["name"], "Béla K.");
+    assert_eq!(srv_find(&srv, "eve@example.ch")["status"], "active");
+    assert_eq!(srv_find(&srv, "anna@example.ch")["status"], "removed");
+    // the file now matches the server, own fields kept
+    let rows: Vec<(String, String)> = people(&dir).iter().map(|p| (p["email"].as_str().unwrap().into(), p["source"].as_str().unwrap().into())).collect();
+    assert!(rows.iter().all(|(_, s)| s == "server"), "{rows:?}");
+    assert_eq!(find(&dir, "bela@example.ch")["group"], "friends");
+    // an added person may sign in now
+    ureq::post(&format!("{}api/auth/start", srv.url)).send_json(json!({"name": "Carla", "email": "carla@example.ch"})).unwrap();
+    assert!(srv.app.db.lock().unwrap().query_row("SELECT mailed FROM signin_codes WHERE email = 'carla@example.ch'", [], |r| r.get::<_, i64>(0)).unwrap() == 1);
+}
+
+#[test]
+fn contacts_sync_up_setting_newest_wins_and_removals_need_the_flag() {
+    let srv = start_server();
+    let dir = scratch("laptop");
+    copy_dir(&example(), &dir);
+    let mut cfg: Value = serde_json::from_slice(&std::fs::read(dir.join("config.json")).unwrap()).unwrap();
+    cfg["contacts"] = json!({"syncUp": true});
+    std::fs::write(dir.join("config.json"), cfg.to_string()).unwrap();
+    let c = Client::new(&srv.url, SYNC);
+    approve(&srv, "dora@example.ch", "Dora");
+    approve(&srv, "emil@example.ch", "Emil");
+    approve(&srv, "fritz@example.ch", "Fritz");
+    run(&c, &dir);
+    age_server(&srv);
+
+    // syncUp sends a new person without the flag; taking someone out of the file does not go up
+    let mut list = people(&dir);
+    list.retain(|p| p["email"] != "emil@example.ch");
+    list.push(json!({"email": "gina@example.ch", "name": "Gina"}));
+    // renamed here, but renamed on the server later: the server's is newer and wins
+    let i = list.iter().position(|p| p["email"] == "fritz@example.ch").unwrap();
+    list[i]["name"] = json!("Fritz (here)");
+    save_people(&dir, list);
+    let old = std::time::SystemTime::now() - Duration::from_secs(50);
+    std::fs::File::options().write(true).open(dir.join("private/contacts.json")).unwrap().set_modified(old).unwrap();
+    srv.app.db.lock().unwrap().execute("UPDATE readers SET name = 'Fritz (server)', updated = strftime('%s','now') - 10 WHERE email = 'fritz@example.ch'", []).unwrap();
+
+    let r = run(&c, &dir);
+    let cr = r.contacts.as_ref().unwrap();
+    assert_eq!(cr.added_up, ["gina@example.ch"], "{:?}", r.lines(false));
+    assert_eq!(cr.server_won, ["fritz@example.ch"]);
+    assert_eq!(cr.unsent_removals, 1);
+    assert_eq!(srv_find(&srv, "gina@example.ch")["status"], "active");
+    assert_eq!(srv_find(&srv, "emil@example.ch")["status"], "active", "removal waits for --contacts-up");
+    assert!(find(&dir, "emil@example.ch").is_null(), "stays out of the file");
+    assert_eq!(find(&dir, "fritz@example.ch")["name"], "Fritz (server)");
+    assert!(r.lines(false).iter().any(|l| l.contains("blocks them on the server")));
+    // the removal is still pending next time, then goes up with the flag
+    assert_eq!(run(&c, &dir).contacts.unwrap().unsent_removals, 1);
+    let r = run_with(&c, &dir, true);
+    assert_eq!(r.contacts.as_ref().unwrap().blocked_up, ["emil@example.ch"]);
+    assert_eq!(srv_find(&srv, "emil@example.ch")["status"], "removed");
+    assert_eq!(find(&dir, "emil@example.ch")["status"], "removed", "back in the file as blocked");
+
+    // dry run: says what would go up, sends and writes nothing
+    let mut list = people(&dir);
+    list.push(json!({"email": "hans@example.ch", "name": "Hans"}));
+    save_people(&dir, list);
+    let before = std::fs::read(dir.join("private/contacts.json")).unwrap();
+    let mut o = opts(&dir);
+    o.dry_run = true;
+    let r = sync::run(&c, &o, &Shared::default(), &|_| false).unwrap();
+    assert_eq!(r.contacts.as_ref().unwrap().added_up, ["hans@example.ch"]);
+    assert!(srv_find(&srv, "hans@example.ch").is_null());
+    assert_eq!(std::fs::read(dir.join("private/contacts.json")).unwrap(), before);
+
+    // a broken file is left alone and the sync still runs
+    std::fs::write(dir.join("private/contacts.json"), "{ not json").unwrap();
+    let r = run(&c, &dir);
+    assert!(r.contacts.is_none());
+    assert!(r.warnings.iter().any(|w| w.contains("not valid JSON")), "{:?}", r.warnings);
+    assert_eq!(std::fs::read_to_string(dir.join("private/contacts.json")).unwrap(), "{ not json");
+}
+
+#[test]
+fn private_folder_is_not_uploaded_or_previewed_and_leaks_are_flagged() {
+    let srv = start_server();
+    let dir = scratch("laptop");
+    copy_dir(&example(), &dir);
+    approve(&srv, "ida@example.ch", "Ida");
+    let c = Client::new(&srv.url, SYNC);
+    run(&c, &dir);
+    assert!(dir.join("private/contacts.json").is_file());
+    // the address of a contact typed into a day: the sync says so before it goes up
+    let day = std::fs::read_dir(dir.join(format!("trips/{TRIP}/entries"))).unwrap().flatten().next().unwrap().path();
+    let mut v: Value = serde_json::from_slice(&std::fs::read(&day).unwrap()).unwrap();
+    v["text"] = json!("Write to ida@example.ch");
+    std::fs::write(&day, v.to_string()).unwrap();
+    let r = run(&c, &dir);
+    assert_eq!(r.contact_leaks.len(), 1, "{:?}", r.lines(false));
+    assert!(r.lines(false).iter().any(|l| l.starts_with("Careful: ida@example.ch from your contacts is in trips/")));
+    // nothing under private/ ever reaches the server
+    let remote = c.manifest().unwrap();
+    assert!(remote.keys().all(|p| !p.starts_with("private")), "{:?}", remote.keys());
+    assert!(!srv.data.join("content/private").exists());
+    // the preview does not show it
+    let (_p, port) = start_preview(&dir, None);
+    for path in ["private/contacts.json", "private/.gitignore", "api/sync/file/private/contacts.json", "media/private/x/contacts.json", "api/preview/changes"] {
+        let (code, body) = match ureq::get(&format!("http://127.0.0.1:{port}/{path}")).call() {
+            Ok(r) => (r.status(), r.into_string().unwrap_or_default()),
+            Err(ureq::Error::Status(c, r)) => (c, r.into_string().unwrap_or_default()),
+            Err(e) => panic!("{e}"),
+        };
+        assert!(!body.contains("ida@example.ch") && !body.contains("contacts.json"), "{path} ({code}) shows it");
+        if path.starts_with("private") || path.starts_with("media") {
+            assert_ne!(code, 200, "{path}");
+        }
+    }
+}

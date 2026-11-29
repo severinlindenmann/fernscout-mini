@@ -1,0 +1,459 @@
+//! The readers of the site as a private contact list on the laptop: `<content>/private/contacts.json`.
+//!
+//! Every `mini sync` brings the server's list down (docs/api.md, "Contacts"). Changes made in the file (a new
+//! person, a new name, `"status": "removed"` to block, `"active"` to let in again, or a person taken out) go up
+//! only with `mini sync --contacts-up`, or with `"contacts": {"syncUp": true}` in config.json; blocking and
+//! taking out always need `--contacts-up`. For one person the newer change wins: the server's last change to
+//! them (a sign-in under another name, an access request) against the time the file was saved; a block always
+//! holds.
+//!
+//! The file is one JSON object, sorted by e-mail, the same bytes for the same list. Fields you add to a person
+//! (`"group": "family"`) are kept. `private/` is never uploaded, never served and never shown in the preview;
+//! mini writes `private/.gitignore` so it stays out of git too.
+//!
+//! What the last sync saw on the server is kept in `.mini/contacts-state.json`, so a change in the file can be
+//! told from a change on the server.
+use crate::local;
+use crate::remote::{Client, NetError};
+use serde_json::{json, Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+pub const FILE: &str = "private/contacts.json";
+const ABOUT: &str = "Private: the readers of your site, kept up to date by mini sync. Never uploaded or shown. Edit a name, set status to removed (block) or active, or add a person; `mini sync --contacts-up` sends it.";
+/// Fields mini writes from the server; every other field of a person is the owner's own and is kept.
+const SERVER_FIELDS: [&str; 7] = ["status", "invitedBy", "firstSignIn", "lastSignIn", "lastSeen", "created", "source"];
+
+pub fn file(content: &Path) -> PathBuf {
+    content.join(FILE)
+}
+
+fn state_file(content: &Path) -> PathBuf {
+    local::mini_dir(content).join("contacts-state.json")
+}
+
+#[derive(Default, Debug, Clone)]
+pub struct Options {
+    /// `--contacts-up`: send every change, removals too
+    pub up: bool,
+    /// config.json `contacts.syncUp`: send additions and edits on every sync (removals still need `up`)
+    pub sync_up: bool,
+    pub dry_run: bool,
+}
+
+/// config.json `"contacts": {"syncUp": true}`
+pub fn sync_up_setting(content: &Path) -> bool {
+    std::fs::read(content.join("config.json")).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).map(|v| v["contacts"]["syncUp"] == json!(true)).unwrap_or(false)
+}
+
+#[derive(Default, Debug)]
+pub struct Report {
+    /// people in the file after the sync
+    pub total: usize,
+    /// people the server has that the last sync did not
+    pub new_from_server: usize,
+    pub added_up: Vec<String>,
+    pub changed_up: Vec<String>,
+    pub blocked_up: Vec<String>,
+    /// changes in the file that were not sent (no --contacts-up / syncUp)
+    pub unsent: usize,
+    /// removals and blocks in the file that need --contacts-up
+    pub unsent_removals: usize,
+    /// changed here and on the server; the server's was newer, so the file now has the server's
+    pub server_won: Vec<String>,
+    pub written: bool,
+    pub warnings: Vec<String>,
+}
+
+impl Report {
+    pub fn lines(&self, de: bool) -> Vec<String> {
+        let mut out = vec![];
+        let mut l = if de { format!("Kontakte: {} in {FILE}", self.total) } else { format!("Contacts: {} in {FILE}", self.total) };
+        if self.new_from_server > 0 {
+            l += &if de { format!(" ({} neu vom Server)", self.new_from_server) } else { format!(" ({} new from the server)", self.new_from_server) };
+        }
+        if self.total > 0 || self.written {
+            out.push(l); // no readers and no file: nothing to say
+        }
+        let mut up = vec![];
+        for (v, de_w, en_w) in [(&self.added_up, "hinzugefügt", "added"), (&self.changed_up, "geändert", "changed"), (&self.blocked_up, "gesperrt", "blocked")] {
+            if !v.is_empty() {
+                up.push(format!("{} {}", v.len(), if de { de_w } else { en_w }));
+            }
+        }
+        if !up.is_empty() {
+            out.push(format!("{} {}", if de { "Kontakte gesendet:" } else { "Contacts sent:" }, up.join(", ")));
+        }
+        if self.unsent > 0 {
+            out.push(if de { format!("{} Kontakt-Änderungen nicht gesendet: `mini sync --contacts-up` sendet sie.", self.unsent) } else { format!("{} contact change(s) not sent: `mini sync --contacts-up` sends them.", self.unsent) });
+        }
+        if self.unsent_removals > 0 {
+            out.push(if de { format!("{} Kontakte nur hier entfernt oder gesperrt: `mini sync --contacts-up` sperrt sie auf dem Server.", self.unsent_removals) } else { format!("{} contact(s) removed or blocked here only: `mini sync --contacts-up` blocks them on the server.", self.unsent_removals) });
+        }
+        if !self.server_won.is_empty() {
+            out.push(if de { format!("Auf dem Server neuer, die Änderung hier wurde ersetzt: {}", self.server_won.join(", ")) } else { format!("Newer on the server, the change here was replaced: {}", self.server_won.join(", ")) });
+        }
+        out.extend(self.warnings.iter().cloned());
+        out
+    }
+
+    pub fn to_json(&self) -> Value {
+        json!({
+            "total": self.total, "newFromServer": self.new_from_server,
+            "added": self.added_up, "changed": self.changed_up, "blocked": self.blocked_up,
+            "unsent": self.unsent, "unsentRemovals": self.unsent_removals, "serverWon": self.server_won,
+            "written": self.written, "warnings": self.warnings,
+        })
+    }
+}
+
+/// What the owner can change about a person: (name, status).
+#[derive(Clone, Debug, PartialEq)]
+struct Editable {
+    name: String,
+    status: String,
+}
+
+fn editable(v: &Value) -> Editable {
+    Editable { name: v["name"].as_str().unwrap_or("").trim().to_string(), status: v["status"].as_str().unwrap_or("active").to_string() }
+}
+
+#[derive(Clone, Debug)]
+struct Change {
+    email: String,
+    /// None: the person was taken out of the file
+    to: Option<Editable>,
+    ts: i64,
+    /// the server does not know them yet
+    new: bool,
+}
+
+impl Change {
+    fn blocks(&self) -> bool {
+        self.to.as_ref().map(|e| e.status == "removed").unwrap_or(true)
+    }
+}
+
+fn norm(e: &str) -> Option<String> {
+    server::auth::norm_email(&json!(e))
+}
+
+/// The file as read.
+#[derive(Default)]
+struct Local {
+    /// e-mail -> person
+    people: BTreeMap<String, Value>,
+    /// when the file was saved: the time of every change found in it
+    mtime: i64,
+    /// entries without a usable e-mail address: kept in the file as they are, never sent
+    bad: Vec<Value>,
+}
+
+/// None when there is no file. Err when it is there but cannot be used (it is never overwritten then).
+fn read_file(content: &Path) -> Result<Option<Local>, String> {
+    let f = file(content);
+    let b = match std::fs::read(&f) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("cannot read {FILE}: {e}")),
+    };
+    let v: Value = serde_json::from_slice(&b).map_err(|e| format!("{FILE} is not valid JSON ({e}); fix it, mini leaves it alone until then"))?;
+    let list = v.get("contacts").and_then(|c| c.as_array()).or_else(|| v.as_array()).ok_or(format!("{FILE} has no \"contacts\" list; mini leaves it alone"))?;
+    let mtime = std::fs::metadata(&f).ok().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64).unwrap_or_else(server::util::now_secs);
+    let mut l = Local { mtime, ..Default::default() };
+    for p in list {
+        match p["email"].as_str().and_then(norm) {
+            Some(e) => {
+                l.people.insert(e, p.clone());
+            }
+            None => l.bad.push(p.clone()),
+        }
+    }
+    Ok(Some(l))
+}
+
+struct State {
+    /// what the server had after the last sync
+    base: BTreeMap<String, Editable>,
+    /// changes in the file not sent yet: e-mail -> (what it was changed to, when)
+    pending: BTreeMap<String, (Option<Editable>, i64)>,
+}
+
+fn read_state(content: &Path, url: &str) -> State {
+    let v: Value = std::fs::read(state_file(content)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
+    let mut s = State { base: BTreeMap::new(), pending: BTreeMap::new() };
+    if v["url"].as_str() != Some(url) {
+        return s; // another server: nothing in common
+    }
+    for (k, e) in v["base"].as_object().into_iter().flatten() {
+        s.base.insert(k.clone(), editable(e));
+    }
+    for (k, p) in v["pending"].as_object().into_iter().flatten() {
+        let to = if p["removed"] == json!(true) { None } else { Some(editable(p)) };
+        s.pending.insert(k.clone(), (to, p["ts"].as_i64().unwrap_or(0)));
+    }
+    s
+}
+
+fn write_state(content: &Path, url: &str, s: &State) -> Result<(), String> {
+    let base: Map<String, Value> = s.base.iter().map(|(k, e)| (k.clone(), json!({"name": e.name, "status": e.status}))).collect();
+    let pending: Map<String, Value> = s
+        .pending
+        .iter()
+        .map(|(k, (to, ts))| (k.clone(), match to { Some(e) => json!({"name": e.name, "status": e.status, "ts": ts}), None => json!({"removed": true, "ts": ts}) }))
+        .collect();
+    let v = json!({"url": url, "base": base, "pending": pending});
+    server::util::atomic_write(&state_file(content), serde_json::to_string_pretty(&v).unwrap().as_bytes()).map_err(|e| format!("cannot write .mini/contacts-state.json: {e}"))
+}
+
+/// The person as the file shows them: the owner's own fields, then the server's.
+fn person(server: Option<&Value>, mine: Option<&Value>, show: Option<&Editable>, source: &str) -> Value {
+    let mut o = Map::new();
+    if let Some(Value::Object(m)) = mine {
+        for (k, v) in m {
+            if !SERVER_FIELDS.contains(&k.as_str()) {
+                o.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    if let Some(s) = server {
+        o.insert("email".into(), s["email"].clone());
+        for k in ["invitedBy", "firstSignIn", "lastSignIn", "lastSeen"] {
+            o.insert(k.into(), s[k].clone());
+        }
+        o.insert("name".into(), s["name"].clone());
+        o.insert("status".into(), s["status"].clone());
+    } else {
+        o.insert("invitedBy".into(), json!("owner"));
+    }
+    if let Some(e) = show {
+        o.insert("name".into(), json!(e.name));
+        o.insert("status".into(), json!(e.status));
+    }
+    o.insert("source".into(), json!(source));
+    Value::Object(o)
+}
+
+fn render(people: &BTreeMap<String, Value>, bad: &[Value]) -> Vec<u8> {
+    let mut list: Vec<Value> = people.values().cloned().collect();
+    list.extend(bad.iter().cloned());
+    let v = json!({"about": ABOUT, "contacts": list});
+    let mut s = serde_json::to_string_pretty(&v).unwrap();
+    s.push('\n');
+    s.into_bytes()
+}
+
+/// Makes sure `private/` stays out of any git repository the content folder is in.
+pub fn guard_folder(content: &Path) -> Result<(), String> {
+    let dir = content.join("private");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create private/: {e}"))?;
+    let real = dir.canonicalize().map_err(|e| e.to_string())?;
+    if !real.starts_with(content.canonicalize().map_err(|e| e.to_string())?) || std::fs::symlink_metadata(&dir).map(|m| m.file_type().is_symlink()).unwrap_or(false) {
+        return Err("private/ is a link to somewhere else; mini does not write contacts there".into());
+    }
+    let gi = dir.join(".gitignore");
+    if !gi.exists() {
+        std::fs::write(&gi, "# contacts and other private files: never in git, never synced\n*\n").map_err(|e| format!("cannot write private/.gitignore: {e}"))?;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+    }
+    Ok(())
+}
+
+/// One contacts round: GET the server's list, send what may go up, write the file.
+pub fn sync(client: &Client, content: &Path, o: &Options) -> Result<Report, String> {
+    let mut rep = Report::default();
+    let netmsg = |e: NetError| match e {
+        NetError::Refused(404, _) => "contacts not synced: this server is older and has no contacts yet".to_string(),
+        e => format!("contacts not synced: {e}"),
+    };
+    let server_list = client.contacts().map_err(netmsg)?;
+    let srv: BTreeMap<String, Value> = server_list.into_iter().filter_map(|c| Some((norm(c["email"].as_str()?)?, c))).collect();
+    let mut st = read_state(content, &client.base);
+    let local = read_file(content)?;
+    let had_file = local.is_some();
+    let Local { people: mine, mtime, bad: bad_people } = local.unwrap_or_default();
+    for b in &bad_people {
+        rep.warnings.push(format!("{FILE}: \"{}\" is not an e-mail address; left as it is, not sent", b["email"].as_str().unwrap_or("?")));
+    }
+
+    // 1. what changed in the file since the last sync
+    let when = |email: &str, to: &Option<Editable>| match st.pending.get(email) {
+        Some((p, ts)) if p == to => *ts,
+        _ => mtime,
+    };
+    let mut changes: Vec<Change> = vec![];
+    if had_file {
+        for (email, p) in &mine {
+            let e = editable(p);
+            let before = st.base.get(email).cloned().or_else(|| srv.get(email).map(editable));
+            if before.as_ref() != Some(&e) {
+                // a server status the owner cannot set (pending) is no change on its own
+                if e.status == "pending" && before.as_ref().map(|b| b.name == e.name).unwrap_or(false) {
+                    continue;
+                }
+                let to = Some(e);
+                changes.push(Change { email: email.clone(), ts: when(email, &to), to, new: !srv.contains_key(email) });
+            }
+        }
+        for email in st.base.keys() {
+            if !mine.contains_key(email) && srv.get(email).map(|s| s["status"] != "removed").unwrap_or(false) {
+                changes.push(Change { email: email.clone(), to: None, ts: when(email, &None), new: false });
+            }
+        }
+    }
+
+    // 2. newest wins: a change the server has overtaken is dropped here already
+    let srv_updated = |email: &str| srv.get(email).and_then(|s| s["updated"].as_i64()).unwrap_or(0);
+    // (a block always holds, like on the server)
+    let (live, lost): (Vec<Change>, Vec<Change>) = changes.into_iter().partition(|c| c.new || c.blocks() || srv_updated(&c.email) < c.ts);
+    rep.server_won = lost.iter().map(|c| c.email.clone()).collect();
+
+    // 3. send what may go up
+    let may_send = |c: &Change| if c.blocks() { o.up } else { o.up || o.sync_up };
+    let (send, keep): (Vec<Change>, Vec<Change>) = live.into_iter().partition(|c| may_send(c));
+    let mut srv = srv;
+    let mut kept: Vec<Change> = keep;
+    if !send.is_empty() && !o.dry_run {
+        let body: Vec<Value> = send
+            .iter()
+            .map(|c| match &c.to {
+                Some(e) => json!({"email": c.email, "name": e.name, "status": if e.status == "removed" { "removed" } else { "active" }, "updated": c.ts}),
+                None => json!({"email": c.email, "status": "removed", "updated": c.ts}),
+            })
+            .collect();
+        let ans = client.contacts_put(&body).map_err(netmsg)?;
+        let results: BTreeMap<String, Value> = ans["results"].as_array().into_iter().flatten().filter_map(|r| Some((r["email"].as_str()?.to_string(), r.clone()))).collect();
+        for c in &send {
+            match results.get(&c.email) {
+                Some(r) if r["applied"] == json!(true) => {
+                    if c.blocks() {
+                        rep.blocked_up.push(c.email.clone())
+                    } else if c.new {
+                        rep.added_up.push(c.email.clone())
+                    } else {
+                        rep.changed_up.push(c.email.clone())
+                    }
+                }
+                Some(r) if r["reason"].is_string() => rep.server_won.push(c.email.clone()),
+                Some(r) => {
+                    rep.warnings.push(format!("contact {} not sent: {}", c.email, r["error"].as_str().unwrap_or("refused")));
+                    kept.push(c.clone());
+                }
+                None => kept.push(c.clone()),
+            }
+        }
+        srv = ans["contacts"].as_array().into_iter().flatten().filter_map(|c| Some((norm(c["email"].as_str()?)?, c.clone()))).collect();
+    } else if o.dry_run {
+        for c in &send {
+            if c.blocks() { rep.blocked_up.push(c.email.clone()) } else if c.new { rep.added_up.push(c.email.clone()) } else { rep.changed_up.push(c.email.clone()) }
+        }
+    }
+    rep.server_won.sort();
+    rep.unsent = kept.iter().filter(|c| !c.blocks()).count();
+    rep.unsent_removals = kept.iter().filter(|c| c.blocks()).count();
+    rep.new_from_server = srv.keys().filter(|e| !st.base.contains_key(*e) && !mine.contains_key(*e)).count();
+
+    // 4. the new file: the server's list with the changes that stay here on top
+    let kept_by: BTreeMap<&str, &Change> = kept.iter().map(|c| (c.email.as_str(), c)).collect();
+    let mut people: BTreeMap<String, Value> = BTreeMap::new();
+    for (email, s) in &srv {
+        let source = if s["from"] == "guests.json" { "guests.json" } else { "server" };
+        match kept_by.get(email.as_str()) {
+            Some(c) if c.to.is_none() => {} // taken out here; stays out until it is sent
+            Some(c) => {
+                people.insert(email.clone(), person(Some(s), mine.get(email), c.to.as_ref(), "edited"));
+            }
+            None => {
+                people.insert(email.clone(), person(Some(s), mine.get(email), None, source));
+            }
+        }
+    }
+    for c in &kept {
+        if c.new {
+            if let Some(e) = &c.to {
+                let mut p = person(None, mine.get(&c.email), Some(e), "local");
+                p["email"] = json!(c.email);
+                people.insert(c.email.clone(), p);
+            }
+        }
+    }
+    rep.total = people.len();
+    if o.dry_run {
+        return Ok(rep);
+    }
+    let bytes = render(&people, &bad_people);
+    let f = file(content);
+    if std::fs::read(&f).ok().as_deref() != Some(bytes.as_slice()) && (had_file || !people.is_empty()) {
+        guard_folder(content)?;
+        server::util::atomic_write(&f, &bytes).map_err(|e| format!("cannot write {FILE}: {e}"))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o600));
+        }
+        rep.written = true;
+    }
+
+    // 5. remember what the server has and what is still to send
+    st.base = srv.iter().map(|(k, v)| (k.clone(), editable(v))).collect();
+    st.pending = kept.iter().map(|c| (c.email.clone(), (c.to.clone(), c.ts))).collect();
+    write_state(content, &client.base, &st)?;
+    Ok(rep)
+}
+
+/// Contact e-mail addresses that appear in files about to be uploaded: (address, path). guests.json is the
+/// invite list and never reaches readers, so it does not count.
+pub fn leaks(content: &Path, paths: &[String]) -> Vec<(String, String)> {
+    let Ok(Some(mine)) = read_file(content) else { return vec![] };
+    let emails: BTreeSet<&String> = mine.people.keys().collect();
+    if emails.is_empty() {
+        return vec![];
+    }
+    let text = |p: &str| [".json", ".jsonl", ".md", ".txt", ".html", ".csv", ".yaml", ".yml", ".geojson", ".gpx", ".svg"].iter().any(|x| p.to_lowercase().ends_with(x));
+    let mut out = vec![];
+    for p in paths.iter().filter(|p| p.as_str() != "guests.json" && text(p)) {
+        let full = content.join(p);
+        if std::fs::metadata(&full).map(|m| m.len() > 8 << 20).unwrap_or(true) {
+            continue;
+        }
+        let Ok(b) = std::fs::read(&full) else { continue };
+        let s = String::from_utf8_lossy(&b).to_lowercase();
+        for e in &emails {
+            if s.contains(e.as_str()) {
+                out.push(((*e).clone(), p.clone()));
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn person_keeps_own_fields_and_takes_server_ones() {
+        let s = json!({"email": "anna@example.ch", "name": "Anna", "status": "active", "invitedBy": "owner", "firstSignIn": 1, "lastSignIn": 2, "lastSeen": 3, "updated": 2});
+        let mine = json!({"email": "anna@example.ch", "name": "Anna", "group": "family", "status": "active", "lastSeen": 0});
+        let p = person(Some(&s), Some(&mine), None, "server");
+        assert_eq!(p["group"], "family");
+        assert_eq!(p["lastSeen"], 3);
+        assert_eq!(p["source"], "server");
+        assert!(p.get("updated").is_none());
+    }
+
+    #[test]
+    fn render_is_stable_and_sorted() {
+        let mut m = BTreeMap::new();
+        m.insert("b@example.ch".to_string(), json!({"email": "b@example.ch", "name": "B"}));
+        m.insert("a@example.ch".to_string(), json!({"name": "A", "email": "a@example.ch"}));
+        let a = render(&m, &[]);
+        assert_eq!(a, render(&m.clone(), &[]));
+        let s = String::from_utf8(a).unwrap();
+        assert!(s.find("a@example.ch").unwrap() < s.find("b@example.ch").unwrap());
+    }
+}

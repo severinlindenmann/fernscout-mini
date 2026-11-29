@@ -3,7 +3,8 @@
 //!
 //! `GET api/sync/contacts` reads the list; `PUT api/sync/contacts` sends changes made on the laptop: add an
 //! invited person, rename, block (`status: "removed"`) or let in again (`status: "active"`). Every change carries
-//! the time it was made; the newer of it and the server's last change to that person wins.
+//! the time it was made; the newer of it and the server's last change to that person wins, except that a block
+//! from the owner always holds.
 use crate::api::{json, need};
 use crate::auth::{allow_mode, clean_name, guests, norm_email};
 use crate::util::now_secs;
@@ -78,8 +79,11 @@ fn apply(db: &rusqlite::Connection, c: &Value, now: i64) -> Result<(String, Opti
     };
     let e = |x: rusqlite::Error| x.to_string();
     match row {
-        Some((_, upd)) if upd >= when => return Ok((email, Some("changed on the server since"))),
-        Some((id, _)) => {
+        // a block from the owner always holds: a reader signing in again (which counts as a change) must
+        // never undo it by being newer
+        Some((_, upd)) if upd >= when && status != Some("removed") => return Ok((email, Some("changed on the server since"))),
+        Some((id, upd)) => {
+            let name = if upd >= when { None } else { name }; // an older rename next to a block is dropped
             if let Some(n) = name.as_ref().filter(|n| !n.is_empty()) {
                 db.execute("UPDATE readers SET name = ?1 WHERE id = ?2", rusqlite::params![n, id]).map_err(e)?;
             }
@@ -94,7 +98,7 @@ fn apply(db: &rusqlite::Connection, c: &Value, now: i64) -> Result<(String, Opti
                 }
                 _ => {}
             }
-            db.execute("UPDATE readers SET updated = ?1 WHERE id = ?2", rusqlite::params![when, id]).map_err(e)?;
+            db.execute("UPDATE readers SET updated = MAX(updated, ?1) WHERE id = ?2", rusqlite::params![when, id]).map_err(e)?;
         }
         None => {
             // a new person from the owner: invited (may sign in), or blocked straight away

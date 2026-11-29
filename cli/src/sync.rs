@@ -4,6 +4,7 @@
 //! 4. PUT new and changed files, 4 at a time, each with its sha256      5. DELETE what was removed here
 //! 6. GPS and weather logs: the server merges them by timestamp; pull its copy so both sides are equal
 //! 7. comments and reactions -> .mini/inbox.json (read-only copy)       8. check the manifest again, summary
+//! 9. contacts -> private/contacts.json; local changes go up with --contacts-up (see contacts.rs)
 //!
 //! A sync that breaks off (network gone, laptop closed) is picked up by the next one: every file the server
 //! already has with the right hash is skipped, so only the rest goes. Single files are retried with a pause
@@ -31,11 +32,13 @@ pub struct Options {
     pub retry: Vec<Duration>,
     /// read every file again instead of trusting the size + mtime cache
     pub rehash: bool,
+    /// `--contacts-up`: send the changes in private/contacts.json, removals too
+    pub contacts_up: bool,
 }
 
 impl Options {
     pub fn new(content: &Path) -> Options {
-        Options { content: content.to_path_buf(), dry_run: false, yes: false, rehash: false, jobs: 4, retry: [1, 2, 4, 8, 15, 30, 30, 30].iter().map(|s| Duration::from_secs(*s)).collect() }
+        Options { content: content.to_path_buf(), dry_run: false, yes: false, rehash: false, contacts_up: false, jobs: 4, retry: [1, 2, 4, 8, 15, 30, 30, 30].iter().map(|s| Duration::from_secs(*s)).collect() }
     }
 }
 
@@ -155,6 +158,10 @@ pub struct Report {
     pub secs: f64,
     /// stopped before the end; the next `mini sync` sends the rest
     pub interrupted: Option<String>,
+    /// the contacts round (None when it did not run: the sync stopped before it)
+    pub contacts: Option<crate::contacts::Report>,
+    /// (contact e-mail, file about to be uploaded that contains it)
+    pub contact_leaks: Vec<(String, String)>,
 }
 
 impl Report {
@@ -194,6 +201,7 @@ impl Report {
                 l = format!("{}{}{}", l, if l.is_empty() { "" } else { " · " }, if de { format!("GPS und Wetter abgleichen ({})", summary::files(back, de)) } else { format!("GPS and weather to match ({})", summary::files(back, de)) });
             }
             out.push(if l.is_empty() { if de { "Alles synchronisiert, nichts zu senden.".into() } else { "Everything in sync, nothing to send.".into() } } else { format!("{}{l}", if de { "Würde senden: " } else { "Would send: " }) });
+            self.contact_lines(de, &mut out);
             return out;
         }
         let c = self.counts();
@@ -233,14 +241,26 @@ impl Report {
         if !self.bad_names.is_empty() {
             out.push(if de { format!("Dateinamen mit \\ oder : ausgelassen: {}", self.bad_names.join(", ")) } else { format!("Left out (\\ or : in the name): {}", self.bad_names.join(", ")) });
         }
+        self.contact_lines(de, &mut out);
         if let Some(e) = &self.interrupted {
             out.push(if de { format!("Unterbrochen: {e}. `mini sync` nochmals ausführen, es macht dort weiter.") } else { format!("Interrupted: {e}. Run `mini sync` again; it carries on from there.") });
         }
         out
     }
 
+    fn contact_lines(&self, de: bool, out: &mut Vec<String>) {
+        for (e, p) in &self.contact_leaks {
+            out.push(if de { format!("Achtung: {e} aus deinen Kontakten steht in {p}, das auf die Seite geht.") } else { format!("Careful: {e} from your contacts is in {p}, which goes to the site.") });
+        }
+        if let Some(c) = &self.contacts {
+            out.extend(c.lines(de));
+        }
+    }
+
     pub fn to_json(&self, de: bool) -> Value {
         json!({
+            "contacts": self.contacts.as_ref().map(|c| c.to_json()),
+            "contactLeaks": self.contact_leaks.iter().map(|(e, p)| json!({"email": e, "path": p})).collect::<Vec<_>>(),
             "dryRun": self.dry_run,
             "ok": self.interrupted.is_none() && self.failed.is_empty(),
             "interrupted": self.interrupted,
@@ -336,7 +356,10 @@ pub fn run(client: &Client, opts: &Options, progress: &Shared, confirm: &dyn Fn(
     progress.lock().unwrap().phase = "manifest".into();
     let remote = retry(&opts.retry, &stop, || client.manifest()).map_err(|e| e.to_string())?;
     let plan = make_plan(&scan.files, &remote);
+    // contact addresses in what goes to the site (private/contacts.json itself never does)
+    rep.contact_leaks = crate::contacts::leaks(content, &plan.upload.iter().map(|i| i.path.clone()).collect::<Vec<_>>());
     if opts.dry_run {
+        contacts_round(client, opts, &mut rep);
         rep.plan = plan;
         rep.secs = t0.elapsed().as_secs_f64();
         return Ok(rep);
@@ -569,8 +592,20 @@ pub fn run(client: &Client, opts: &Options, progress: &Shared, confirm: &dyn Fn(
             Err(e) => rep.warnings.push(format!("final check skipped: {e}")),
         }
     }
+    // 10. contacts
+    progress.lock().unwrap().phase = "contacts".into();
+    contacts_round(client, opts, &mut rep);
     rep.plan = plan;
     Ok(finish(rep, content, client, planned, sent_count, t0))
+}
+
+/// The contacts step never stops a sync: a problem becomes a warning line.
+fn contacts_round(client: &Client, opts: &Options, rep: &mut Report) {
+    let co = crate::contacts::Options { up: opts.contacts_up, sync_up: crate::contacts::sync_up_setting(&opts.content), dry_run: opts.dry_run };
+    match crate::contacts::sync(client, &opts.content, &co) {
+        Ok(c) => rep.contacts = Some(c),
+        Err(e) => rep.warnings.push(e),
+    }
 }
 
 fn finish(mut rep: Report, content: &Path, client: &Client, planned: usize, sent: u64, t0: Instant) -> Report {

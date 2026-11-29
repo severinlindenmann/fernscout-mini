@@ -14,6 +14,8 @@ const HELP: &str = "mini: fernscout-mini on the laptop
   mini preview         show this content folder with the site's own server and pages on 127.0.0.1
   mini sync            send new and changed files, delete removed ones, bring GPS, weather and comments back
   mini sync --dry-run  only show what would be sent
+  mini sync --contacts-up
+                       also send the changes in private/contacts.json (new people, names, blocks)
 
 Options
   --dir <folder>       the content folder (default: this folder)
@@ -22,6 +24,8 @@ Options
   --yes                sync: delete more than 10 files without asking
   --json               sync: print the result as JSON
   --rehash             sync: read every file again (after copying files with their old dates)
+  --contacts-up        sync: send contact changes; without it they go up only with
+                       \"contacts\": {\"syncUp\": true} in config.json, and blocks never do
   --port <n>           preview: port (default 8780, the next free one above it)
   --web <folder>       preview: the web pages (default: server/web of this repo)
   --open               preview: open it in the browser
@@ -51,7 +55,7 @@ fn parse() -> Result<Args, String> {
                     None => it.next().ok_or(format!("--{k} needs a value"))?,
                 };
                 a.flags.insert(k, v);
-            } else if ["dry-run", "yes", "json", "open", "help", "version", "rehash"].contains(&k.as_str()) {
+            } else if ["dry-run", "yes", "json", "open", "help", "version", "rehash", "contacts-up"].contains(&k.as_str()) {
                 a.flags.insert(k, "1".into());
             } else {
                 return Err(format!("unknown option --{k} (mini help)"));
@@ -186,6 +190,7 @@ fn run_sync(a: &Args) -> i32 {
     o.dry_run = a.flags.contains_key("dry-run");
     o.yes = a.flags.contains_key("yes");
     o.rehash = a.flags.contains_key("rehash");
+    o.contacts_up = a.flags.contains_key("contacts-up");
     if let Some(s) = std::env::var("MINI_RETRY_SECS").ok().and_then(|v| v.parse::<u64>().ok()) {
         o.retry = vec![Duration::from_secs(s); 3]; // tests
     }
