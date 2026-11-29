@@ -37,7 +37,7 @@ struct RootView: View {
     var body: some View {
         screens
             .onOpenURL { url in linked = Setup.parse(url.absoluteString) }
-            .alert("Send your location to this server?",
+            .alert("Send your location to \(linked?.server.host ?? "")?",
                    isPresented: Binding(get: { linked != nil }, set: { if !$0 { linked = nil } }),
                    presenting: linked) { s in
                 Button("Use this server") { tracker.apply(s) }

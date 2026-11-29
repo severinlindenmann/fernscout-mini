@@ -34,6 +34,9 @@ struct Setup: Codable, Equatable {
         else { return nil }
         // A user name or password in the address only serves to disguise the host.
         if url.user != nil || url.password != nil { return nil }
+        // A blog address has no query or fragment; either could pad what the
+        // confirmation shows.
+        if url.query != nil || url.fragment != nil { return nil }
         if scheme == "http" {
             guard isLocal(host) else { return nil }
         } else if scheme != "https" {
