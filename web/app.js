@@ -1,4 +1,4 @@
-/* fernscout-mini r6 (r5 with the owner's 85 choices as defaults, see CHANGES.md) r5 (r4 + 26 fixes + challenge options q01..q82 via Q('qNN'), see OPTIONS.md). r4: brand look (dark by default), coloured visited countries, calmer zoom, animated tabs/days/trips, options via window.OPT (see OPTIONS.md). */
+/* fernscout-mini r6 (r5 with the owner's 85 choices as defaults, see CHANGES.md) r5 (r4 + 26 fixes + ..via Q('qNN'), see OPTIONS.md). r4: brand look (dark by default), coloured visited countries, calmer zoom, animated tabs/days/trips, options via window.OPT (see OPTIONS.md). */
 (async function () {
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -99,7 +99,7 @@
       mode: { flight: 'Repülő', plane: 'Repülő', car: 'Autó', taxi: 'Taxi', bus: 'Busz', train: 'Vonat', boat: 'Hajó', ferry: 'Komp', walk: 'gyalog', on_foot: 'gyalog', bike: 'Kerékpár', motorbike: 'Motor' },
     },
   };
-  /* ==================== UI COPY (r5): texts of the UI options (q22 by-line, q23 name step, q24/q25 live line, q83 to q85 and more); de and en, other languages fall back to de ==================== */
+  /* ==================== UI COPY (r5): texts of the UI options (by-line, name step, /live line, and more); de and en, other languages fall back to de ==================== */
   const T2 = {
     de: {
       by_lc: 'ein Projekt von severin.io', info: 'Über dieses Projekt', hintHelp: 'Den Code haben wir euch geschickt. Mit unserem Link braucht ihr ihn nicht.', codePh: 'Code aus unserer Nachricht', askUs: 'Keinen Code? Schreib uns',
@@ -134,7 +134,7 @@
     document.documentElement.lang = S.lang === 'de' ? 'de-CH' : S.lang;
     $$('[data-i]').forEach(el => { if (!el.classList.contains('bad')) el.textContent = t(el.dataset.i); });
     $$('[data-ip]').forEach(el => { el.placeholder = t(el.dataset.ip); el.setAttribute('aria-label', t(el.dataset.ip)); });
-    /* q21 D: one line */
+    /* one line */
     if (!$('#le').classList.contains('bad')) setMsg(false);
     { const li = $('#lInfo'); if (li) { li.innerHTML = I('info', 22); li.setAttribute('aria-label', uiT('info')); } }
   };
@@ -233,7 +233,7 @@
   /* ---------- map ---------- */
   const mapEl = $('#map'), panel = $('#panel');
   const map = await Mini.map(mapEl, {});
-  map.createPane('pins').style.zIndex = 590;/* q17 B: the head marker (marker pane 600) stays on top of the pins */
+  map.createPane('pins').style.zIndex = 590;/* the head marker (marker pane 600) stays on top of the pins */
   /* the live trip as the family sees it: trailing days at home are dropped */
   function asLive(tr) {
     if (tr.id !== LIVE) return tr;
@@ -258,7 +258,7 @@
     const full = Math.max(base, Math.round(H - Math.max(need, H * 0.5)));
     return { base, full, mid: Math.max(Math.round(H * 0.46), full), peek: H - peekH() };
   };
-  /* q27: how much of the sheet shows at peek. a = 120 (r4), b = 120 + safe area, c = 196 + safe area, d = 72 + safe area */
+  /* how much of the sheet shows at peek: 120 + safe area */
   const safeB = () => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;visibility:hidden;padding-bottom:env(safe-area-inset-bottom)'; document.body.appendChild(d); const v = parseFloat(getComputedStyle(d).paddingBottom) || 0; d.remove(); return v; };
   const peekH = () => { const x = "b"; return ({ b: 120, c: 196, d: 72 }[x] || 120) + safeB(); };
   const sheetH = () => Math.max(0, Math.round(mapEl.getBoundingClientRect().bottom - (sheetTop || panel.getBoundingClientRect().top)));
@@ -269,12 +269,12 @@
     document.body.classList.remove('drag');
     panel.style.transform = `translateY(${top - s.base}px)`;
     setCtlY(top - innerHeight);
-    /* q28 C: room below the last row so that the newest row can sit right under the tabs */
+    /* room below the last row so that the newest row can sit right under the tabs */
     const room = 0;
     $('#pbody').style.paddingBottom = (top - s.base + 24 + room) + 'px'; /* f06: at most 24 px below the last row */
     if (o.refocus !== false && mapMode === 'trip' && thread && !replaying) {
       if (map.getZoom() >= 11) { clearTimeout(focusT); focusT = setTimeout(() => focusDay(curIdx), 120); }
-      else if (openIdx < 0 && started) snapReframe(name); /* q14 */
+      else if (openIdx < 0 && started) snapReframe(name);
     }
   }
   const collapse = () => setSnap('mid');
@@ -284,7 +284,7 @@
     map.on('dragstart', () => { if (!replaying) out(); });
     map.getContainer().addEventListener('touchstart', e => { if (e.touches.length >= 2) out(); }, { passive: true });
   })();
-  /* q14: what the map does when the sheet moves. a = nothing, b = re-fit on every snap, c = keep zoom and recentre, d = re-fit only at peek */
+  /* what the map does when the sheet moves: re-fit on every snap */
   function snapReframe(name) {
     const q = "b";
     { const fr = overviewFrame(); fitB(fr.b, { pads: fr.pads, maxZoom: fr.maxZoom, dur: 0.35 }); }
@@ -326,7 +326,7 @@
     pb.addEventListener('touchend', endPull, { passive: true }); pb.addEventListener('touchcancel', endPull, { passive: true });
   })();
 
-  /* ==================== MAP FRAMING (r5): pads, fit, focus, overview frame (q13), day zoom (q15), home leg (q06) ==================== */
+  /* ==================== MAP FRAMING (r5): pads, fit, focus, overview frame, day zoom, home leg ==================== */
   function pads() {
     const mr = mapEl.getBoundingClientRect(), pr = panel.getBoundingClientRect();
     if (stranger()) return desktop() ? { tl: [560, 40], br: [40, 40] } : { tl: [20, 40], br: [20, 330] };
@@ -361,8 +361,8 @@
     const a = f.s.pts[0], b = f.s.pts[f.s.pts.length - 1];
     return Mini.dist(a, c) > Mini.dist(b, c) ? a : b;
   }
-  /* q13: how the trip overview is framed. a = region (r4), b = stops with sheet padding, c = travelled route + 15 %, d = stops plus home.
-     q06 D adds the home point to any of them. */
+  /* how the trip overview is framed: stops with sheet padding
+     adds the home point to any of them. */
   function overviewFrame() {
     const reg = Mini.region(TRIP), P = pads(), wantHome = false;
     if (!reg) return { b: null, pads: P, maxZoom: 9 };
@@ -375,7 +375,7 @@
     const diag = Mini.dist(b.getSouthWest(), b.getNorthEast());
     return { b, pads: desktop() ? P : { tl: [24, 108], br: [24, sheetH() + 16] }, maxZoom: diag < 150 ? 11 : 7 };
   }
-  /* q15: how close the map goes when a day opens. a = zoom 13.5 on the pin, b = fit the day (zoom 11 to 15), c = same, max 14, d = zoom 12 on the day's points */
+  /* how close the map goes when a day opens: same, max 14 */
   function dayPts(i) {
     const e = TRIP.entries[i], pts = []; if (!e) return pts;
     thread.info.forEach(x => { if (x.s.day === e.date && x.s.pts.length > 6 && !isFlight(x.s.mode)) pts.push(...x.s.pts); });
@@ -394,7 +394,7 @@
     if (thread) { thread.destroy(); thread = null; } if (dots) { dots.remove(); dots = null; }
     clearExtras(); map.setWrap(false);
   };
-  /* small overlays that depend on the open day / the trip: home-leg pill (q06 C), place label (q02 C), plan notes */
+  /* small overlays that depend on the open day / the trip: home-leg pill, place label, plan notes */
   let homePill = null, dayLabel = null, planNote = null;
   const clearExtras = () => { [homePill, dayLabel, planNote].forEach(m => m && m.remove()); homePill = dayLabel = planNote = null; };
 
@@ -420,7 +420,7 @@
       }
       return g;
     }
-    /* other trips / the plan seen from the live trip (q01): a = faint dotted (r4), b = hidden, c = world zoom only, 1 px solid, d = 1 px solid at 20 % */
+    /* other trips / the plan seen from the live trip */
     const q = "e";
     const st = { weight: 1.3, opacity: 0.45, dashArray: '3 7' };
     lines(st);return g;
@@ -445,7 +445,7 @@
   };
   map.on('zoomend', () => { if (!cam.on) planVis(); });
 
-  /* visited countries: this trip (stronger) and every trip in the index (softer); q11 decides which countries count */
+  /* visited countries: this trip (stronger) and every trip in the index (softer); decides which countries count */
   const tripCC = tr => { const l = [...new Set(tr.entries.map(e => e.cc).filter(Boolean))], f = l.filter(c => c !== 'CH'); return f.length ? f : l; };
   const allCC = () => { const a = new Set(); (INDEX ? INDEX.trips : []).forEach(t => (t.countries || []).forEach(c => a.add(c))); return [...a]; };
   function applyVisited() {
@@ -461,7 +461,7 @@
     if (openIdx >= 0 && thread) thread.focus(TRIP.entries[openIdx].date);
     if (!o.keep) { const fr = overviewFrame(); fitB(fr.b, { fly: o.fly, pads: fr.pads, maxZoom: fr.maxZoom, duration: o.duration }); }
     if (TRIP.id === LIVE && PLAN) { planLayer = drawPlan(false); planVis(); }
-    /* q01 E (owner, r6): trips already done are solid quiet lines, only the planned trip stays dotted */
+    /* trips already done are solid quiet lines, only the planned trip stays dotted */
     if (ROUTES) { pastLayer = L.layerGroup().addTo(map); INDEX.trips.filter(tr => tr.id !== TRIP.id && ROUTES[tr.id] && ROUTES[tr.id].length > 1 && tr.from <= TODAY).forEach(tr => L.polyline(nearPts(ROUTES[tr.id]), { weight: 1.5, color: cssv('--sv-line-strong'), opacity: 0.9, interactive: false, lineCap: 'round', lineJoin: 'round' }).addTo(pastLayer)); pastLayer.eachLayer(l => l.bringToBack()); }
     homePillUpdate();
     pinSig = '';renderPins();
@@ -486,7 +486,7 @@
     renderPins();
   }
 
-  /* ==================== PHOTO PINS (r5): q16 overview pins, q17 pin and head, q19 pin shape ==================== */
+  /* ==================== PHOTO PINS (r5): overview pins, pin and head, pin shape ==================== */
   const isVid = m => m.vid != null ? m.vid : hash(m.src) % 13 === 0;/* mockup: the data has no videos, so a few photos play the video role */
   const flatMedia = us => us.flatMap(u => (u.e.media || []).map(m => ({ src: m.src, caption: us.length > 1 ? `${fd(u.e.date)}, ${m.caption || ''}` : m.caption, vid: isVid(m) })));
   /* pins: none at country zoom, small ones in between, full size when the street map shows.
@@ -542,7 +542,7 @@
   }
   map.on('zoomend', () => { if (!replaying) renderPins(); });
 
-  /* ==================== REPLAY (r5): constant time per day; q08 progress and control, q09 ending; f21 one active day ==================== */
+  /* ==================== REPLAY (r5): constant time per day; progress and control, ending; f21 one active day ==================== */
   const rUI = { x: 0, session: false };
   const rdNo = x => { const n = TRIP.entries.length, i = clamp(Math.round(x), 0, n - 1); return { i: i + 1, n }; };
   function renderReplayBtn() {
@@ -552,7 +552,7 @@
     $('#again').hidden = !(againOn);$('#again').innerHTML = I('rotate-ccw', 20, 2);$('#again').setAttribute('aria-label', t('againLong'));$('#again').title = t('againLong');
   }
   function setPlayIcon(on) { replaying = on; renderReplayBtn(); }
-  /* q08: A = play button only, B = date chip + 'Rueckblick' line, C = dock with seek, D = step strip with Beenden */
+  /* dock with seek */
   function rSession(on) {
     rUI.session = on; document.body.dataset.rs = on ? "c" : ''; if (!on && typeof rCardShow === 'function') rCardShow(false); /* r7.2: the card and the small sheet last as long as the replay controls */
     if (on) rUpdate(rUI.x);
@@ -692,7 +692,7 @@
     };
     go();
   }
-  /* q09: what happens at the end. a = as r4 (fit the route), b = fit over 700 ms + 'Nochmals abspielen' button beside the fit button,
+  /* what happens at the end: fit over 700 ms + 'Nochmals abspielen' button beside the fit button,
      c = the play control becomes an outlined 'Nochmals' button and the map stays, d = 'Rueckblick beendet' for 3 s and a replay arrow */
   function finishReplay() {
     cam.on = false;document.body.classList.remove('replaying');map.fire('moveend');
@@ -729,7 +729,7 @@
     const pts = thread.info.flatMap(x => x.s.pts).concat(TRIP.entries.filter(e => e.ll).map(e => e.ll));
     fitB(L.latLngBounds(pts), { maxZoom: 8, fly: true });
   };
-  /* q08 controls */
+  /* controls */
   (function () {
     const exit = () => { stopReplay(); rSession(false); ended = false; renderReplayBtn(); renderNow(); const fr = overviewFrame(); fitB(fr.b, { pads: fr.pads, maxZoom: fr.maxZoom, fly: true }); };
     const toggle = () => { if (replaying) stopReplay(); else replay(rUI.x); };
@@ -773,27 +773,27 @@
     if (scrollList) { ignoreUntil = performance.now() + 800; setTab('days'); const r = rowEls[i]; if (r) $('#pbody').scrollTo({ top: r.offsetTop, behavior: reduced() ? 'auto' : 'smooth' }); }
   }
   function dismissHint() { if (S.hint) { S.hint = false; save(); } $('#hint').hidden = true; $$('.hbub').forEach(x => x.remove()); }
-  /* q33 D: no text, the newest row's date pulses once (600 ms) after the replay; in screenshot links the pulse is held at its peak */
+  /* no text, the newest row's date pulses once (600 ms) after the replay; in screenshot links the pulse is held at its peak */
   function pulseNewest() {
     return;const b = $('.rd b', rowEls[rowEls.length - 1]);if (!b) return;
     b.classList.remove('pulse1');void b.offsetWidth;b.classList.add('pulse1');
     if (!document.documentElement.classList.contains('shot')) setTimeout(() => b.classList.remove('pulse1'), 700);
   }
-  /* q34 D: swipe the open day sideways to go to the previous or next day */
+  /* swipe the open day sideways to go to the previous or next day */
   (function () {
     const pb = $('#pbody');let x0 = 0, y0 = 0, ok = false;
     pb.addEventListener('touchstart', e => { ok = openIdx >= 0 && !e.target.closest('.strip,.hrs,input'); x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
     pb.addEventListener('touchend', e => { if (!ok) return; ok = false; const c = e.changedTouches[0], dx = c.clientX - x0, dy = c.clientY - y0;
       if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) { const j = openIdx + (dx < 0 ? 1 : -1); if (j >= 0 && j < TRIP.entries.length) toggleRow(j); } }, { passive: true });
   })();
-  /* q02 C: the day's place name as one label next to the head */
+  /* the day's place name as one label next to the head */
   function renderDayLabel() {
     if (dayLabel) { dayLabel.remove(); dayLabel = null; }
     if (openIdx < 0 || mapMode !== 'trip' || !TRIP.entries[openIdx]) return;
     const e = TRIP.entries[openIdx]; if (!e.ll) return;
     dayLabel = L.marker(e.ll, { interactive: false, zIndexOffset: 900, icon: L.divIcon({ className: 'dlabw', html: `<span class="dlab">${placeShort(e)}</span>`, iconSize: [0, 0], iconAnchor: [-24, 14] }) }).addTo(map);
   }
-  /* q06 C: a leg that runs off the trip frame ends in an edge pill 'aus Zuerich'; tap fits both ends */
+  /* a leg that runs off the trip frame ends in an edge pill 'aus Zuerich'; tap fits both ends */
   function homePillUpdate() {
     if (homePill) { homePill.remove(); homePill = null; }
     if (!thread || mapMode !== 'trip' || stranger()) return;
@@ -817,7 +817,7 @@
   map.on('moveend', () => {
     if (cam.on) return;homePillUpdate();fitVis();
   });
-  /* q03 D: the fit button shows only after the reader zoomed, panned or opened a day, and not while the whole trip is in view */
+  /* the fit button shows only after the reader zoomed, panned or opened a day, and not while the whole trip is in view */
   let userMoved = false;
   map.on('dragstart zoomstart', () => { if (started && !replaying) userMoved = true; });
   function fitVis() {
@@ -855,15 +855,15 @@
     $('#rdClose').innerHTML = I('x', 20, 2); $('#rdClose').setAttribute('aria-label', t('close2')); $('#rsPrev').innerHTML = I('skip-back', 20, 2); $('#rsNext').innerHTML = I('skip-forward', 20, 2);
     $('#rsPrev').setAttribute('aria-label', t('prevDay')); $('#rsNext').setAttribute('aria-label', t('nextDay'));
     renderReplayBtn(); renderNow(); fitVis();
-    /* header options: q26 map button, q27 chevron, q28 D jump row, q34 day header */
+    /* header options: map button, chevron, jump row, day header */
     $('#hmap').innerHTML = I('map', 22); $('#hmap').setAttribute('aria-label', t('overview')); $('#pkc').innerHTML = I('chevron-up', 20, 2);
     { const jn = $('#jumpNew'), E = TRIP.entries, last = E[E.length - 1]; if (jn && last && !plan) { jn.innerHTML = `<span><b>${esc(uiT('newest'))}</b> · ${esc(fd(last.date))} · ${title(last)}</span>${I('chevron-down', 18, 2)}`; jn.onclick = () => selectDay(E.length - 1, true); } }
     renderDayHd(); placeHup(); if (!replaying) requestAnimationFrame(snapRows); /* the head changed height: realign the rows */
-    dataHead(); /* opt-data q56 */
+    dataHead();
   }
-  /* "Tag 22/22" (the right side of the date line); q25 B and q27 B show '22 Tage' instead, through CSS on the second span */
+  /* "Tag 22/22" (the right side of the date line); show '22 Tage' instead, through CSS on the second span */
   function setDayNo(e) { $('#dayno').innerHTML = `<span class="d1">${esc(t('dayOf', dayNo(e), nDays(TRIP.from, TRIP.to)))}</span><span class="d2">${esc(t('nDays', nDays(TRIP.from, TRIP.to)))}</span>`; }
-  /* q34: the opened day gets its own header (B, D) or a bar under a one-line trip header (C); the other rows step aside */
+  /* the opened day gets its own header (B, D) or a bar under a one-line trip header (C); the other rows step aside */
   function renderDayHd() {
     const el = $('#dayhd'); if (!el) return;
     const on = openIdx >= 0 && tab === 'days' && mapMode === 'trip' && !!TRIP.entries[openIdx];
@@ -878,7 +878,7 @@
       try { if (navigator.share) { await navigator.share({ title: tt, url }); return; } await navigator.clipboard.writeText(url); shareNote('Link kopiert'); } catch (x) { /* cancelled */ } };
     $('#dBack').onclick = () => toggleRow(openIdx); $('#dPrev').onclick = () => toggleRow(openIdx - 1); $('#dNext').onclick = () => toggleRow(openIdx + 1);
   }
-  /* q26 C: title, dates and live line live at the top of the list and scroll away with it; only the tabs stay */
+  /* title, dates and live line live at the top of the list and scroll away with it; only the tabs stay */
   let hup = null;
   function placeHup() {
     const pb = $('#pbody'), ph = $('#phead');
@@ -886,7 +886,7 @@
     if (!hup) { hup = document.createElement('div'); hup.id = 'hup'; ['.trow', '.sub', '#now'].forEach(s => hup.appendChild($(s, ph))); }
     if (hup.parentNode !== pb || pb.firstChild !== hup) pb.prepend(hup);
   }
-  /* q26 B: after 48 px of scrolling the header collapses to a 48 px bar; hysteresis so that the height change cannot flip it back */
+  /* after 48 px of scrolling the header collapses to a 48 px bar; hysteresis so that the height change cannot flip it back */
   (function () {
     const pb = $('#pbody');
     pb.addEventListener('scroll', () => {
@@ -900,7 +900,7 @@
   async function renderNow() {
     const el = $('#now');
     if (nowChip) { nowChip.remove(); nowChip = null; }
-    /* q25: a trip that is over. b = 'Zurück seit 14. Sept.', c = 'Jetzt wieder in Zürich', d = nothing (the mockup's live trip counts as over from q25 B on, it sits on its last day) */
+    /* a trip that is over: 'Zurück seit 14. Sept.' */
     if (mapMode === 'trip') {
       el.style.display = ''; el.innerHTML = `<span class="mut">${esc(uiT('backSince', fd(TRIP.to)))}</span>`; return;
     }
@@ -908,7 +908,7 @@
     el.style.display = '';
     const e = TRIP.entries[TRIP.entries.length - 1], tm = placeNow(e.ll[1]), ex = placeNow(e.ll[1], DELAY_H);
     const exact = `${ex.hm}${t('clock') ? ' ' + t('clock') : ''}, ${ex.day}`;
-    /* q24: a = 'Jetzt Bangkok, 04:38 bedeckt vor 6 Std.' (r4), b = short line, update age on tap, c = two honest lines, d = a chip on the map above the head */
+    /* two honest lines */
     const line = (c, tp) => {
       el.innerHTML = `<span class="l1"><span class="dot"></span>${esc(uiT('lastIn', town(e), '\u0000')).replace('\u0000', agoBtn(t('ago').h(DELAY_H), exact))}</span><span class="l2">${esc(uiT('localTime', tm.hm, c != null ? deg(tp) + ' ' + wxText(c) : ''))}</span>`;return;
       el.innerHTML = `<span class="dot"></span><b>${t('now')}</b> ${esc(town(e))}, ${tm.hm}` +
@@ -919,12 +919,12 @@
     else { line(w && w.code, w && w.tempMax); if (have === undefined) { const d = await fetchWx(e.ll); if (d && d.current && $('#now') === el && TRIP.id === LIVE && mapMode === 'trip') line(d.current.weather_code, d.current.temperature_2m); } }
   }
 
-  /* ==================== MOTION (r5): q78 tab switch, q80 trip open (q79 day switch: CSS + toggleRow, q81 welcome, q82 lightbox and sheets below) ====================
+  /* ==================== MOTION (r5): tab switch, trip open (day switch: CSS + toggleRow, welcome, lightbox and sheets below) ====================
      The variants run on the Web Animations API or CSS transitions, so the screenshot links can pause them half way (shots.js). */
   const EASE = 'cubic-bezier(.16,1,.3,1)';
   const fade = (el, kf, ms) => el.animate(kf, { duration: reduced() ? 1 : ms, easing: EASE });
   const TABS = ['days', 'weather', 'budget', 'trips'], scrollMem = {};
-  /* run a DOM update with the transition of the current option. kind 'tab' (q78) or 'trip' (q80); src = the tapped trip row */
+  /* run a DOM update with the transition of the current option. kind 'tab' or 'trip'; src = the tapped trip row */
   function swap(update, dir = 1, kind = 'tab', src = null) {
     const pb = $('#pbody'), q = kind === 'trip' ? "b" : "b", mode = "vt";
     if (reduced() || !started) { update(); return; }
@@ -949,7 +949,7 @@
     update();pb.classList.remove('in-l', 'in-r');void pb.offsetWidth;pb.classList.add(dir > 0 ? 'in-r' : 'in-l');
     setTimeout(() => pb.classList.remove('in-l', 'in-r'), 260);
   }
-  /* q78 B and D: one underline that slides from tab to tab */
+  /* one underline that slides from tab to tab */
   function placeTabInd() {
     $$('#tabs button').forEach(b => { const sel = b.classList.contains('on'); b.setAttribute('role', 'tab'); b.id = 'tab-' + b.dataset.t; b.setAttribute('aria-selected', sel); b.setAttribute('aria-controls', 'pbody'); b.tabIndex = sel ? 0 : -1; if (sel) { $('#pbody').setAttribute('role', 'tabpanel'); $('#pbody').setAttribute('aria-labelledby', b.id); } });
     const ind = $('#tabInd'), on = $('#tabs button.on'); if (!ind || !on || on.hidden) return;
@@ -957,7 +957,7 @@
   }
   function setTab(tb) {
     if (tb === 'budget' && !hasBudget()) tb = 'days';
-    if (tb === 'trips' && mapMode === 'trip') { openTripsSheet(); return; } /* opt-data q56 */
+    if (tb === 'trips' && mapMode === 'trip') { openTripsSheet(); return; }
     const prev = tab; if (tb === prev && mapMode === 'trip') return; dataLeave = prev;
     if (started) scrollMem[prev] = $('#pbody').scrollTop;
     const dir = TABS.indexOf(tb) >= TABS.indexOf(prev) ? 1 : -1; tab = tb;
@@ -977,7 +977,7 @@
   function snapRows() {
     if (tab !== 'days' || openIdx >= 0 || !rowEls.length || mapMode !== 'trip') return;
     const pb = $('#pbody'), ord = rowsOrd(); let idx = 0;
-    if (pb.scrollTop < ord[0].offsetTop - 1) return; /* q26 C: the head block above the first row stays reachable */
+    if (pb.scrollTop < ord[0].offsetTop - 1) return; /* the head block above the first row stays reachable */
     for (let i = 0; i < ord.length; i++) { if (ord[i].offsetTop <= pb.scrollTop + 1) idx = i; else break; }
     ignoreUntil = performance.now() + 300; pb.scrollTop = ord[idx].offsetTop;
   }
@@ -1007,7 +1007,7 @@
     pump();
   }
   function pump() {
-    while (preRun < 3 && preQ.length) {
+    while (preRun < 2 && preQ.length) {
       const u = preQ.shift(); preRun++;
       const im = new Image(); im.decoding = 'async';
       const done = () => { preRun--; (window.requestIdleCallback || setTimeout)(pump); };
@@ -1027,7 +1027,7 @@
       (window.requestIdleCallback || setTimeout)(() => navigator.serviceWorker.controller.postMessage({ warm: firstPics(0, TRIP.entries.length, 480) }), 2000);
   }
   function renderDays(keepScroll) {
-    setTimeout(preTrip, 400);
+    setTimeout(() => (window.requestIdleCallback || setTimeout)(preTrip, { timeout: 4000 }), 2500);
     const pb = $('#pbody'), st = pb.scrollTop, E = TRIP.entries;
     pb.innerHTML = E.map((e, i) => rowHTML(e, i)).join('');
     rowEls = $$('.row', pb);placeHup();
@@ -1037,11 +1037,11 @@
     ignoreUntil = performance.now() + 300;
     if (keepScroll) pb.scrollTop = st; else pb.scrollTop = scrollMem.days != null ? scrollMem.days : 0;
     pb.classList.toggle('snapy', openIdx < 0);snapRows();
-    /* q33 B: a small bubble on the newest row; gone after the first tap or 6 s (kept in screenshot links) */
+    /* a small bubble on the newest row; gone after the first tap or 6 s (kept in screenshot links) */
     clearTimeout(bubT);$$('.hbub', pb).forEach(x => x.remove());
   }
   let bubT = 0;
-  /* ---- day list helpers: q28 order, q30 weather icons, q38 quote line ---- */
+  /* ---- day list helpers: order, weather icons, quote line ---- */
   const rowsOrd = () => rowEls.slice().reverse();/* visual top to bottom */
   const wxIdx = c => c == null ? -1 : c === 0 ? 0 : c <= 2 ? 1 : c === 3 ? 2 : c <= 48 ? 3 : c <= 57 ? 4 : c <= 67 ? 5 : c <= 77 ? 6 : c <= 82 ? 7 : 8;
   let wxCommon = { id: '', k: -1 };
@@ -1054,7 +1054,7 @@
   const likeTitle = (q, ti) => { const a = normT(q), b = normT(ti); if (!a || !b || a === b || a.includes(b) || b.includes(a)) return true; const A = new Set(a.split(' ')), B = b.split(' '); return B.filter(x => A.has(x)).length / Math.max(A.size, B.length) >= 0.6; };
   const rawTitle = e => plain(S.lang === 'en' && e.title_en ? e.title_en : e.title);
   const sentence = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
-  /* q38: a = text as it is, b = the quote line is dropped when it repeats the title, c = pull-quote, d = the quote becomes a subtitle under the title (in the row head) */
+  /* the quote line is dropped when it repeats the title */
   const txtHTML = e => {
     const { q, rest } = splitQuote(e);if (!q) return body(e);
     return likeTitle(q, rawTitle(e)) ? esc(rest) : body(e);
@@ -1064,7 +1064,7 @@
     const w = Mini.weather(e.weather), tmode = e.transport && e.transport.mode, cost = Mini.dayCost(e), n = (e.media || []).length;
     const d = new Date(e.date + 'T12:00:00');
     let wxh = w ? I(Mini.wxIcon(e.weather.code), 16) + deg(e.weather.tempMax) : '';
-    if (w) { /* q30: b = temperature only, icon when the day differs from the trip's usual condition, c = icon only on extremes, d = nothing */
+    if (w) { /* temperature only, icon when the day differs from the trip's usual condition */
       const wc = e.weather, odd = wxIdx(wc.code) !== commonWx(), ext = wc.code >= 95 || wc.precipitation > 30 || wc.tempMax >= 35;
       wxh = (odd ? wxh : deg(wc.tempMax));
     }
@@ -1092,7 +1092,7 @@
     };
     alignRaf = requestAnimationFrame(step);
   }
-  /* q07: with a day open the track of that day is the focus; q79: how the day view changes (CSS per option, map duration here) */
+  /* with a day open the track of that day is the focus; how the day view changes (CSS per option, map duration here) */
   function toggleRow(i) {
     const was = openIdx;if (was >= 0) closeRow(was);
     dismissHint();const pb = $('#pbody');pb.classList.remove('snapy');
@@ -1111,7 +1111,7 @@
   /* the media of a day for the lightbox: caption, meta line (date, time, place; the time is a stand-in, the data has none) and the entry's position */
   const hm = src => `${String(7 + hash(src) % 12).padStart(2, '0')}:${String(hash(src + 'm') % 60).padStart(2, '0')}`;
   const mediaList = i => { const e = TRIP.entries[i]; return (e.media || []).map(m => ({ src: m.src, caption: m.caption, vid: isVid(m), meta: `${fd(e.date)}, ${hm(m.src)} · ${placeShort(e)}`, ll: e.ll })); };
-  /* q43 D: a photo's own like (small heart and count on its thumbnail) */
+  /* a photo's own like (small heart and count on its thumbnail) */
   const phl = m => { const k = 'p:' + m.src, on = !!S.likes[k], n = hash(m.src) % 4 + (on ? 1 : 0); return n ? `<i class="phl${on ? ' on' : ''}" data-pk="${esc(m.src)}">${I('heart', 12, 2)}${n}</i>` : ''; };
   function fillRow(i, instant) {
     preDay(i);
@@ -1119,7 +1119,7 @@
     $('.rowhead', r).setAttribute('aria-expanded', 'true');
     const media = mediaList(i);
     let h = '', after = '';
-    /* q36: a = strip of 92 px thumbnails, b = labelled strip with 112 px thumbnails, c = hero photo + 3-column grid below the text, d = one featured photo with a count chip */
+    /* hero photo + 3-column grid below the text */
     const pb1 = (m, k, w, hh, sz) => `<button data-k="${k}" aria-label="${m.vid ? t('video') : t('photo')} ${k + 1} ${t('openIt')}"><img${FI} width="${w}" height="${hh}" ${k === 0 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" srcset="${Mini.srcset(m.src)}" sizes="${sz}" src="${Mini.img(m.src, 480)}" alt="">${m.vid ? `<i class="vp">${I('play', 14, 2.4)}</i>` : ''}${''}</button>`;
     if (media.length) {
       h += `<div class="hero">${pb1(media[0], 0, 400, 300, '100vw')}</div>`;if (media.length > 1) after = `<div class="pgrid">${media.slice(1).map((m, k) => pb1(m, k + 1, 160, 160, '33vw')).join('')}</div>`;
@@ -1131,10 +1131,10 @@
     if (instant) r.classList.add('open'); else if (!r.classList.contains('open')) requestAnimationFrame(() => requestAnimationFrame(() => r.classList.add('open')));
     $$('button[data-k]', bd).forEach(b => b.onclick = ev => { ev.stopPropagation(); lightbox(media, +b.dataset.k, b); });
     fillLike(bd, e);
-    { const db = $('.detb', bd); if (db) db.onclick = () => { const x = db.closest('.detx'); x.classList.toggle('open'); db.setAttribute('aria-expanded', x.classList.contains('open')); }; } /* q37 D */
+    { const db = $('.detb', bd); if (db) db.onclick = () => { const x = db.closest('.detx'); x.classList.toggle('open'); db.setAttribute('aria-expanded', x.classList.contains('open')); }; }
     const f = $('form', bd);
-    { const inp = f && $('input', f); if (inp) inp.addEventListener('input', () => f.classList.toggle('has', !!plain(inp.value))); /* q41 B, C: send turns brick with text */
-      const cb = $('.cbtn', bd); if (cb) cb.onclick = () => { f.classList.add('open'); cb.hidden = true; inp.focus(); }; } /* q41 D */
+    { const inp = f && $('input', f); if (inp) inp.addEventListener('input', () => f.classList.toggle('has', !!plain(inp.value))); /* send turns brick with text */
+      const cb = $('.cbtn', bd); if (cb) cb.onclick = () => { f.classList.add('open'); cb.hidden = true; inp.focus(); }; }
     if (f) f.onsubmit = ev => {
       ev.preventDefault(); const inp = $('input', f), tx = plain(inp.value); if (!tx) return;
       const list = comments(e); list.push({ who: myName(), text: tx, at: Date.now() }); S.comments[e.id] = list; save();
@@ -1147,7 +1147,7 @@
     lk.onclick = () => {
       const pb = $('#pbody'), st = pb.scrollTop; S.likes[e.id] = !S.likes[e.id]; save();
       lk.classList.toggle('on', !!S.likes[e.id]); lk.setAttribute('aria-pressed', !!S.likes[e.id]); $('span', lk).textContent = likeCount(e);
-      const lt = $('.likers', bd); if (lt) lt.textContent = likers(e); /* q43 B */
+      const lt = $('.likers', bd); if (lt) lt.textContent = likers(e);
       lk.classList.remove('pop'); void lk.offsetWidth; lk.classList.add('pop');
       pb.scrollTop = st; lk.blur();
     };
@@ -1197,7 +1197,7 @@
   const comments = e => S.comments[e.id] || (S.comments[e.id] = seedC(e.id));
   const likeCount = e => (hash(e.id) % 5) + (S.likes[e.id] ? 1 : 0);
   const likeHTML = e => `<button class="like ${S.likes[e.id] ? 'on' : ''}" aria-pressed="${!!S.likes[e.id]}" aria-label="${t('like')}">${I('heart', 20, 1.9)}<span>${likeCount(e)}</span></button>`;
-  /* q43 B: who liked it, in words ('Grosi, Mami und 2 andere') */
+  /* who liked it, in words ('Grosi, Mami und 2 andere') */
   const LIKERS = ['Grosi', 'Mami', 'Lukas', 'Anikó', 'Andreas'];
   const likers = e => {
     const base = hash(e.id) % 5, me = !!S.likes[e.id], n = base + (me ? 1 : 0); if (!n) return '';
@@ -1206,7 +1206,7 @@
   };
   function social(e) {
     const cs = comments(e), mine = c => c.who === myName();
-    /* q42: a = name and text in one line (r4), b = heading + initials, c = quiet list, d = bubbles */
+    /* heading + initials */
     const item = c => {
       const ag = agoBtn(relAgo(c.at), exactAt(c.at));
       return `<div class="c cb"><span class="av" aria-hidden="true">${esc([...plain(c.who)][0] || '?')}</span><div class="cx"><div class="ch1"><b>${esc(c.who)}${mine(c) ? ' · ' + esc(uiT('you')) : ''}</b><small>${ag}</small></div><div class="ct">${clean(c.text)}</div></div></div>`;
@@ -1214,9 +1214,9 @@
     };
     const hl = `${uiT('comments')} (${cs.length})`;
     const head = `<div class="chd"><span>${esc(hl)}</span>${''}</div>`;
-    /* q43: a = pill heart (r4), b = ghost heart + names, c = heart in the comments heading, d = no day heart (photos have their own) */
+    /* ghost heart + names */
     const acts = `<div class="acts">${likeHTML(e)}<span class="likers">${esc(likers(e))}</span></div>`;
-    /* q41: a = field + brick 'Senden', b = arrow icon in the field, c = ghost button until text, d = 'Kommentieren' opens the field */
+    /* arrow icon in the field */
     const inp = `<input type="text" placeholder="${t('cph')}" aria-label="${t('cph')}" maxlength="300">`;
     const form = `<form class="fb"><div class="fwrap">${inp}<button class="fsend" type="submit" aria-label="${t('send')}">${I('arrow-up', 18, 2.2)}</button></div></form>`;
     return `${acts}<div class="cm">${head}${cs.map(item).join('')}${form}</div>`;
@@ -1255,12 +1255,12 @@
     } catch (e) { WX[k] = null; }
     return WX[k];
   }
-  /* ==================== DATA OPTIONS (opt-data): weather q44-q51 (CSS in opt-data.css) ==================== */
+  /* ==================== DATA OPTIONS : weather -==================== */
   Object.assign(Icon.paths, {
     upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>',
     'chevron-down': '<path d="m6 9 6 6 6-6"/>', check: '<path d="M20 6 9 17l-5-5"/>', list: '<path d="M3 5h.01M3 12h.01M3 19h.01M8 5h13M8 12h13M8 19h13"/>',
   });
-  let wxMode = null;/* q44 D: 'trip' | 'now' */
+  let wxMode = null;/* 'trip' | 'now' */
   const isFinished = () => TRIP.to < TODAY;
   const cap1 = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
   function renderWeather() {
@@ -1325,7 +1325,7 @@
     $('#wxNow').innerHTML = `${ph}${hero}${facts}${note}<h3>${t('nextH')}</h3>${hours}<h3>${t('nextD')}</h3><div class="dys">${days}</div>${more}`;
     renderNow();
   }
-  /* q44 C + owner (r6): after 'Bangkok heute' and the trip's own weather, what the next places will bring (climate values of the plan stops) */
+  /* + owner (r6): after 'Bangkok heute' and the trip's own weather, what the next places will bring (climate values of the plan stops) */
   function planOutlook() {
     if (!PLAN || !PLAN.length) return '';
     const yr = 2027, start = new Date("2027-" + PLAN[0].from + 'T12:00:00'), dd = Math.max(0, Math.round((start - new Date("2026-11-28T12:00:00")) / 864e5));
@@ -1386,8 +1386,8 @@
     svg.addEventListener('pointerleave', ev => { if (ev.pointerType !== 'mouse') return; sum.innerHTML = orig; sel.setAttribute('opacity', 0); });
   }
 
-  /* ---------- budget (only trips that have one). opt-data: q52 totals, q53 category colour, q54 order, q55 places table ---------- */
-  let budChart = 'cum';/* q54 C: 'cum' | 'day' */
+  /* ---------- budget (only trips that have one). : totals, category colour, order, places table ---------- */
+  let budChart = 'cum';/* 'cum' | 'day' */
   function renderBudget() {
     const pb = $('#pbody');
     const E = TRIP.entries, tot = E.reduce((s, e) => s + Mini.dayCost(e), 0), plan = TRIP.budget && TRIP.budget.total, days = nDays(TRIP.from, TRIP.to);
@@ -1480,7 +1480,7 @@
     const ends = one ? [qq[0]] : [qq[0], qq[qq.length - 1]];
     return `<svg class="sk" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">${line}${ends.map(a => `<circle cx="${a[0].toFixed(1)}" cy="${a[1].toFixed(1)}" r="2.4" class="sd" stroke="currentColor" stroke-width="1.4"/>`).join('')}</svg>`;
   }
-  /* opt-data q58: one sketch fitted to a w x h box. o = { pad, max (points), stroke } */
+  /* one sketch fitted to a w x h box. o = { pad, max (points), stroke } */
   function sketch2(pts, dashed, w, h, o = {}) {
     const pad = o.pad == null ? 6 : o.pad;
     if (!pts || !pts.length) return `<svg class="sk" width="${w}" height="${h}" aria-hidden="true"></svg>`;
@@ -1494,7 +1494,7 @@
     if (one) return `<svg class="sk" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><circle cx="${f(qq[0][0])}" cy="${f(qq[0][1])}" r="3" fill="currentColor"/></svg>`;
     return `<svg class="sk" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${qq.map(a => a.map(f).join(',')).join(' ')}" fill="none" stroke="currentColor" stroke-width="${o.stroke || 1.5}" stroke-linejoin="round" stroke-linecap="round"${dashed ? ' stroke-dasharray="2 3.5"' : ''}/></svg>`;
   }
-  /* ---------- trips: a list by year (no map list). opt-data q56-q61 ---------- */
+  /* ---------- trips: a list by year (no map list). ----------- */
   const monS = d => new Date(d + 'T12:00:00').toLocaleDateString(loc(), { month: 'short' });
   const shortRange = (a, b) => { const A = new Date(a + 'T12:00:00'), B = new Date(b + 'T12:00:00'); if (a === b) return `${A.getDate()}. ${monS(a)}`; return A.getMonth() === B.getMonth() && A.getFullYear() === B.getFullYear() ? `${A.getDate()}.–${B.getDate()}. ${monS(b)}` : `${A.getDate()}. ${monS(a)} – ${B.getDate()}. ${monS(b)}`; };
   const noYear = s => plain(s).replace(/\s+(19|20)\d\d$/, '');
@@ -1549,14 +1549,14 @@
     }
   }
   const tripsOpen = (id, el) => { if (id === '__plan') { openPlan(); return; } openTrip(id, el); };
-  /* q56 B and D: the list of all trips as its own full-height sheet */
+  /* the list of all trips as its own full-height sheet */
   function openTripsSheet() {
     const m = tripsMeta();
     openSheet(`<div class="shead tsh"><h2>Unsere Reisen</h2><span class="muted">${m.n} Reisen seit ${m.y}</span><button class="round tsx" id="tsx" aria-label="${esc(t('close'))}">${I('x', 20, 2)}</button></div><div class="tsbody" id="tsb">${tripsHTML()}</div>`, null, 'tripsheet');
     const root = $('#tsb'); bindTrips(root, (id, el) => { popLayer(); setTimeout(() => tripsOpen(id, el), 280); });
     $('#tsx').onclick = popLayer;
   }
-  /* the plan: q62 decides what the sheet shows (a = trips list, b = plan view, c = Etappen/Reisen tabs, d = teaser card) */
+  /* the plan: decides what the sheet shows (: plan view */
   function openPlan() {
     const q = "b"; tab = 'plan';
     showPlan({ fly: true }); swap(() => { renderHead(); renderTab(); }, 1); collapse();
@@ -1576,13 +1576,13 @@
     stopReplay(); userMoved = false;
     const tr = asLive(await Mini.trip(id));
     TRIP = tr; curIdx = tr.entries.length - 1; openIdx = -1; tab = 'days'; Object.keys(scrollMem).forEach(k => { scrollMem[k] = undefined; });
-    /* the list crossfades while the map flies from the old trip to the new one (q80 decides how) */
+    /* the list crossfades while the map flies from the old trip to the new one (decides how) */
     swap(() => { renderHead(); renderDays(); window._buildTicks(); }, 1, 'trip', src);
     await showTrip({ fly: started }); renderHead();
     if (!desktop()) collapse();
   }
 
-  /* ==================== DATA OPTIONS (opt-data): header, map per tab, desktop ==================== */
+  /* ==================== DATA OPTIONS : header, map per tab, desktop ==================== */
   let tripsLayer = null, tripLines = {}, wxPill = null, mapKey = '', dataLeave = null, selTrip = null, hovT = 0;
   const worldTrips = () => INDEX.trips.filter(tr => ROUTES[tr.id] && ROUTES[tr.id].length > 1);
   function routeLine(id, style) {
@@ -1595,7 +1595,7 @@
     if (wxPill) { wxPill.remove(); wxPill = null; }
     document.body.classList.remove('rz-cover', 'rz-map');
   }
-  /* q60 B: all trips at once, the current or hovered one in Brick */
+  /* all trips at once, the current or hovered one in Brick */
   function tripsWorld() {
     tripsLayer = L.layerGroup().addTo(map); tripLines = {};
     worldTrips().forEach(tr => { const cur = tr.id === TRIP.id; tripLines[tr.id] = routeLine(tr.id, { weight: 2, color: cur ? AC() : cssv('--sv-line-strong'), opacity: 1 }).addTo(tripsLayer); });
@@ -1608,7 +1608,7 @@
     const q = "b";
     { const hot = id || TRIP.id; Object.entries(tripLines).forEach(([k, l]) => l.setStyle({ color: k === hot ? AC() : cssv('--sv-line-strong') })); if (tripLines[hot]) tripLines[hot].bringToFront(); }
   }
-  /* q60 C: the map frames the selected trip; 'Reise öffnen' opens it */
+  /* the map frames the selected trip; 'Reise öffnen' opens it */
   function tripPreviewBar() {
     const tr = INDEX.trips.find(x => x.id === selTrip); if (!tr) return '';
     const to = tr.id === LIVE && LIVET ? LIVET.to : tr.to;
@@ -1624,7 +1624,7 @@
     $$('.trip.sel', pb).forEach(x => x.classList.remove('sel')); const row = $(`.trip[data-id="${id}"]`, pb); if (row) row.classList.add('sel');
   }
   function bindPreview(pb) { const b = $('#tpOpen', pb); if (b) b.onclick = () => openTrip(selTrip, $(`.trip[data-id="${selTrip}"]`, pb)); }
-  /* q51: what the map does on Wetter; q60: on Reisen. Called after the tab content is built. */
+  /* what the map does on Wetter; on Reisen. Called after the tab content is built. */
   function dataMapTab() {
     document.body.dataset.tab = tab;
     const was = dataLeave; dataLeave = null;
@@ -1644,7 +1644,7 @@
       tripsWorld();
     } else if ((was === 'trips') || (was === 'weather')) restore();
   }
-  /* header: q56 (where the list of all trips lives), called at the end of renderHead */
+  /* header: called at the end of renderHead */
   function dataHead() {
     document.body.dataset.tab = tab;
     const tt = $('#title'), trTab = $('#tabs [data-t=trips]');
@@ -1654,7 +1654,7 @@
     if (tab !== 'trips' && (tripsLayer || document.body.classList.contains('rz-cover'))) { if (tripsLayer) { tripsLayer.remove(); tripsLayer = null; tripLines = {}; } document.body.classList.remove('rz-cover', 'rz-map'); }
     dockLabel();
   }
-  /* ---------- desktop (q73 timeline, q75 panel) and the buttons the options add ---------- */
+  /* ---------- desktop (timeline, panel) and the buttons the options add ---------- */
   function dockLabel() {
     const e = TRIP && TRIP.entries[curIdx]; if (!e) return;
     const no = t('dayOf', dayNo(e), nDays(TRIP.from, TRIP.to)), a = $('#sdNo'), b = $('#stLbl');
@@ -1695,8 +1695,8 @@
   function lightbox(media, k, origin) {
     const lb = $('#lb');let cur = k, z = 1, px = 0, py = 0;
     lb.style.background = '';
-    /* q40: a = centred caption (r4), b = caption + meta + 'Auf der Karte', c = caption + meta, d = caption over the photo, tap to hide.
-       q39: a = side arrows on hover (r4), b = neighbours peek, c = full width + dots, d = bottom bar with arrows. q43 D: double tap likes the photo */
+    /* caption + meta + 'Auf der Karte'
+       neighbours peek */
     const capHTML = m => `<div class="cap"><div class="c1">${clean(m.caption)}</div>${m.meta ? `<div class="c2">${esc(m.meta)}</div>` : ''}${m.ll ? `<button type="button" class="onmap">${I('map-pin', 16, 2)}${esc(uiT('onMap'))}</button>` : ''}</div>`;
     const ovHTML = m => '';
     const dotsHTML = j => '';
@@ -1714,7 +1714,7 @@
     const resetZoom = () => { if (z === 1 && !py) return; z = 1; px = py = 0; setT(ph(), true); tr.classList.remove('zoomed'); };
     const upd = () => { const c = clamp(Math.round(tr.scrollLeft / step()), 0, media.length - 1); if (c !== cur) { cur = c; z = 1; px = py = 0; $$('.slide .ph', tr).forEach(e => { e.style.transform = ''; }); tr.classList.remove('zoomed'); } $('#lbCount').textContent = `${cur + 1} / ${media.length}`; likeUI(); };
     tr.style.scrollBehavior = 'auto';tr.scrollLeft = k * step();upd();tr.style.scrollBehavior = '';
-    tr.addEventListener('click', e => { /* q40 D: tap the band to hide it; q40 B: 'Auf der Karte' closes the gallery and pans to the photo */
+    tr.addEventListener('click', e => { /* tap the band to hide it; 'Auf der Karte' closes the gallery and pans to the photo */
       const ov = e.target.closest('.ov'); if (ov) { ov.classList.toggle('off'); return; }
       const b = e.target.closest('.onmap'); if (!b) return; const m = media[$$('.slide', tr).indexOf(b.closest('.slide'))]; if (!m || !m.ll) return;
       popLayer(); setTimeout(() => { setSnap('mid', { refocus: false }); focusLL(m.ll, 15); }, 120);
@@ -1755,13 +1755,13 @@
   }
 
   /* ---------- sheets: name, account, sync ---------- */
-  /* cls: extra class on the sheet (sync = fixed height), noVeil: no scrim (q81 C and D, where only one panel is ever visible) */
+  /* cls: extra class on the sheet (sync = fixed height), noVeil: no scrim (where only one panel is ever visible) */
   function openSheet(html, onClose, cls, noVeil) {
     const sh = $('#sheet'), fresh = sh.hidden || !sh.classList.contains('open');
     sh.className = cls || ''; sh.innerHTML = html; showEl(sh); if (!noVeil) showEl($('#veil'));
     if (fresh) pushLayer(() => { hideEl(sh, () => { sh.innerHTML = ''; sh.style.transitionDelay = ''; }); hideEl($('#veil')); onClose && onClose(); });
   }
-  /* q82 B: the photo grows from the tapped thumbnail (FLIP, 250 ms) */
+  /* the photo grows from the tapped thumbnail (FLIP, 250 ms) */
   function growFrom(origin, ph) {
     const img = $('img', ph); if (!img) return;
     const go = () => { const a = origin.getBoundingClientRect(), b = ph.getBoundingClientRect(); if (!a.width || !b.width) return;
@@ -1771,10 +1771,10 @@
   $('#veil').onclick = popLayer;
   $('#pbody').addEventListener('focusin', e => { if (desktop() || !e.target.matches(':focus-visible')) return; const r = e.target.getBoundingClientRect(); if (r.bottom > innerHeight - 16 || r.top < (sheetTop || 0)) { if (snap !== 'full') setSnap('full', { refocus: false }); setTimeout(() => e.target.scrollIntoView({ block: 'nearest' }), 260); } });
   let typedCode = '';
-  /* ==================== WELCOME (r5): q81 how the code step flows into the name step and the app ====================
+  /* ==================== WELCOME (r5): how the code step flows into the name step and the app ====================
      a = name sheet stacks over the landing sheet (r4), b = one sheet morphs code -> name, c = landing slides down then the name sheet slides up,
      d = landing fades out, the name sheet fades in */
-  /* q23: how the name step asks. a = label + field + 'Fertig' (r4), b = reason line, inline button, c = full-width button, d = b plus 'Später' (continues as Gast) */
+  /* how the name step asks: reason line, inline button */
   const nameHTML = () => {
     const err = `<div class="err" id="ne" hidden>${t('needName')}</div>`;
     const lab = `<label for="gn">${t('first')}</label><p class="nwhy">${uiT('nameWhy')}</p>`, inp = `<input id="gn" type="text" autocomplete="given-name" maxlength="30" placeholder="${esc(uiT('namePh'))}">`;
@@ -1801,7 +1801,7 @@
     $('#gn').focus({ preventScroll: true });bindName(false);
   }
   function accSheet() {
-    /* q64 how it closes, q65 how the choices look, q66 how languages are named, q76 theme list, q85 what a guest sees */
+    /* how it closes, how the choices look, how languages are named, theme list, what a guest sees */
     const who = S.guest ? S.guest.name : myName(), nm = esc(who), rows = false;
     const own = { de: 'Deutsch', en: 'English', hu: 'Magyar' }, inUi = l => uiT('ln')[S.lang][l];
     const lname = l => own[l];
@@ -1858,7 +1858,7 @@
     else { setMsg(true, v ? t('codeBad') : t('codeEmpty')); $('#lc').focus(); }
   };
   /* f04/f05: one 22 px message line under the field in every state; the error replaces the helper text there, in the warn colour only */
-  /* q83 (where the code comes from: helper text, placeholder, mail link) and q84 (wrong code message, 'Code vergessen?') */
+  /* and */
   function setMsg(bad, txt) {
     const el = $('#le'), lc = $('#lc'); el.classList.toggle('bad', bad); lc.classList.toggle('bad', bad);
     if (bad) {
@@ -1870,7 +1870,7 @@
     }
   }
   $('#lc').addEventListener('input', () => setMsg(false));
-  /* q22 D: the project line and the mark sit behind an info button on the landing */
+  /* the project line and the mark sit behind an info button on the landing */
   $('#lInfo').onclick = () => openSheet(`<h2>${esc(uiT('info'))}</h2><p class="muted">${esc(t('by'))}</p><div class="by big"><img src="lib/brand/logo/mark.svg" width="24" height="24" alt=""><span>severin.io</span></div><div class="acts2"><button class="btn line" id="lix">${t('close')}</button></div>`);
   /* ==================== r7 SIGN-IN (owner F): personal, by e-mail ====================
      1. first name + e-mail -> 'Code schicken'. 2. the mail holds a 6-digit code and a link; either signs in.
@@ -1930,10 +1930,10 @@
     const e = (LIVET.entries.slice(-1)[0]) || {}, ll = e.ll || [13.7, 100.5];
     const coarse = [Math.round(ll[0] / 3) * 3, Math.round(ll[1] / 3) * 3];
     clearOverlays();mapMode = 'trip';
-    /* q12: what strangers see coloured. a = all visited countries (r4), b = current trip country only, c = no fill plus a label, d = current tinted, others grey */
+    /* what strangers see coloured: current trip country only; no fill plus a label */
     const cur = tripCC(LIVET);
     map.setVisited(cur, cur, 'soft');
-    /* q20: what marks the travellers. a = dot with rings (r4), b = the last 3 days of the real route ending in a dot, c = dot and one static ring, d = dot with the place name */
+    /* what marks the travellers: the last 3 days of the real route ending in a dot */
     const at = ll;
     map.invalidateSize({ pan: false });focusLL(at, +4.5, { instant: true });
     haloLayer = L.layerGroup().addTo(map);
@@ -2006,7 +2006,7 @@
     const med3 = (E ? E.entries.slice(-3, -2).flatMap(e => e.media) : []).slice(0, 4).map(m => 'media/' + TRIP.id + '/' + m.src.split('/').pop().replace(/^(.{8}).*(\.\w+)$/, '$1…$2'));
     return { entries: last.map(e => `entries/${e.id}.json`), media: med3 };
   };
-  /* ==================== LOCAL PREVIEW + SYNC (opt-data): q68 bar, q69 sync button, q70 list, q71 progress, q72 finished ==================== */
+  /* ==================== LOCAL PREVIEW + SYNC : bar, sync button, list, progress, finished ==================== */
   function ownerBar() {
     const on = S.local;document.body.classList.toggle('local', on);$('#owner').hidden = !on;
     $('#mLocal').textContent = on ? 'Lokale Vorschau aus' : 'Lokale Vorschau an';
@@ -2021,7 +2021,7 @@
     $$('#asSeg button').forEach(b => b.classList.toggle('on', b.dataset.as === S.as));
   }
   $$('#asSeg button').forEach(b => b.onclick = () => { S.as = b.dataset.as; save(); applyAccess(); });
-  /* q68 C: the controls of the preview bar in a sheet */
+  /* the controls of the preview bar in a sheet */
   function openOwnerSheet() {
     openSheet(`<div class="shead"><h2>Lokale Vorschau</h2><div class="muted">${S.synced ? 'Alles synchronisiert' : '2 neue Tage, 33 Fotos, Einstellungen geändert'}</div></div><label>Ansehen als</label>
       <div class="seg" id="ocSeg"><button data-as="guest" class="${S.as === 'guest' ? 'on' : ''}">Gast</button><button data-as="stranger" class="${S.as === 'stranger' ? 'on' : ''}">Fremder</button></div>
