@@ -10,6 +10,7 @@ Lucide icons, Natural Earth countries, severin.io brand). Every path is relative
 | `kit.js` | photo URLs, the map (land, street tiles close in) and the thread (route, head, figures) |
 | `app.js` | everything else: sheet, days, weather, budget, trips, replay, sign-in, comments, hearts, sync bar |
 | `style.css`, `map.css`, `ui.css`, `data.css` | in this order; `html:root` in front of a rule keeps the weight it had in the mockup |
+| `stamp.sh` | after changing a .js or .css file: puts `?v=<hash>` on it in index.html, so no browser keeps an old copy |
 | `sw.js` | caches versioned photos, tiles and trip JSON; never sign-in, comments or preview calls |
 
 Run it: `WEB_DIR=$PWD/web` for the server, or `mini preview --web web`. The sync bar shows only when
