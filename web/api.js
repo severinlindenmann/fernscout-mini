@@ -15,7 +15,8 @@
   let G = null;
   A.sandboxed = SANDBOX;
   A.setSession = token => { if (SANDBOX) G = token || null; };
-  const withG = p => (G ? p + (p.includes('?') ? '&' : '?') + 'g=' + encodeURIComponent(G) : p);
+  /* only the app's own relative paths ever carry it (never an absolute or protocol-relative address) */
+  const withG = p => (G && !/^[a-z][a-z0-9+.-]*:|^\/\//i.test(p) ? p + (p.includes('?') ? '&' : '?') + 'g=' + encodeURIComponent(G) : p);
 
   async function req(path, { method = 'GET', body, headers = {}, okEmpty = false } = {}) {
     const h = { Accept: 'application/json', ...headers };
