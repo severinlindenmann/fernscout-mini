@@ -2135,6 +2135,7 @@
   }
   /* a successful verify / link answer: {token, name, email, expires} */
   function signedIn(r) {
+    Api.setSession(r.token);
     S.guest = { name: r.name, email: r.email, until: (r.expires || 0) * 1000 }; S.until = S.guest.until;
     S.known = { name: r.name, email: r.email }; S.hint = true; justSignedIn = true; save();
   }

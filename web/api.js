@@ -8,12 +8,21 @@
   }
   A.Error = ApiError;
 
+  /* orch publish serves the page in a sandbox without its own origin: the browser then neither keeps nor sends the
+     mini_session cookie, and the proxy does not allow an Authorization header. There the page keeps the session it
+     got from verify / link in memory and sends it as ?g= (docs/api.md "Who is calling"); a reload asks again. */
+  const SANDBOX = (() => { try { return self.origin === 'null'; } catch (e) { return true; } })();
+  let G = null;
+  A.sandboxed = SANDBOX;
+  A.setSession = token => { if (SANDBOX) G = token || null; };
+  const withG = p => (G ? p + (p.includes('?') ? '&' : '?') + 'g=' + encodeURIComponent(G) : p);
+
   async function req(path, { method = 'GET', body, headers = {}, okEmpty = false } = {}) {
     const h = { Accept: 'application/json', ...headers };
     if (body !== undefined) h['Content-Type'] = 'application/json';
     let r;
     try {
-      r = await fetch(path, { method, headers: h, credentials: 'same-origin', body: body === undefined ? undefined : JSON.stringify(body) });
+      r = await fetch(withG(path), { method, headers: h, credentials: 'same-origin', body: body === undefined ? undefined : JSON.stringify(body) });
     } catch (e) { throw new ApiError(0, 'offline'); }
     if (r.status === 304 || (okEmpty && r.status === 204)) return null;
     let data = null;
@@ -41,16 +50,16 @@
     if (!src) return '';
     const size = !w ? 2000 : w <= 640 ? 640 : w <= 1280 ? 1280 : 2000;
     const v = ver[src];
-    return `${src}?w=${size}${v ? '&v=' + encodeURIComponent(v) : ''}`;
+    return withG(`${src}?w=${size}${v ? '&v=' + encodeURIComponent(v) : ''}`);
   };
-  A.video = src => { const v = ver[src]; return v ? `${src}?v=${encodeURIComponent(v)}` : src; };
+  A.video = src => { const v = ver[src]; return withG(v ? `${src}?v=${encodeURIComponent(v)}` : src); };
 
   /* ---------- sign-in by e-mail ---------- */
   A.me = () => req('api/me');
   A.start = (name, email, lang) => req('api/auth/start', { method: 'POST', body: { name, email, lang } });
   A.verify = (email, code) => req('api/auth/verify', { method: 'POST', body: { email, code } });
   A.link = token => req('api/auth/link', { method: 'POST', body: { token } });
-  A.signout = () => req('api/auth/signout', { method: 'POST', body: {} });
+  A.signout = () => req('api/auth/signout', { method: 'POST', body: {} }).finally(() => { G = null; });
 
   /* ---------- comments and hearts (reader) ---------- */
   A.comments = (trip, day) => req('api/comments?trip=' + encodeURIComponent(trip) + (day ? '&day=' + encodeURIComponent(day) : ''));
