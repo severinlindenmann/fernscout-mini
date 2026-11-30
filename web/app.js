@@ -1005,7 +1005,9 @@
        the open day's photos at 480, the next and previous day's first photos, every day's first photo at 160 for
        the list, the day card and the replay; the lightbox decodes its neighbours.
      - saveData / slow connections only get the 160 px pictures. */
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  /* a sandboxed page (orch publish serves apps without same-origin) throws on merely reading navigator.serviceWorker */
+  const SW = (() => { try { return navigator.serviceWorker || null; } catch (e) { return null; } })();
+  if (SW) SW.register('sw.js').catch(() => {});
   const PRE = new Set(), preQ = [];let preRun = 0;
   const slowNet = () => { const c = navigator.connection; return !!(c && (c.saveData || /2g/.test(c.effectiveType || ''))); };
   function pre(urls, high) {
@@ -1032,8 +1034,8 @@
   }
   function preTrip() {
     if (!TRIP) return; pre(firstPics(0, TRIP.entries.length, 160));
-    if (navigator.serviceWorker && navigator.serviceWorker.controller && !slowNet())
-      idle(() => navigator.serviceWorker.controller && navigator.serviceWorker.controller.postMessage({ warm: firstPics(0, TRIP.entries.length, 480) }), 2000);
+    if (SW && SW.controller && !slowNet())
+      idle(() => SW.controller && SW.controller.postMessage({ warm: firstPics(0, TRIP.entries.length, 480) }), 2000);
   }
   function renderDays(keepScroll) {
     setTimeout(() => idle(preTrip, 4000), 2500);
