@@ -960,3 +960,29 @@ fn old_readers_table_gets_the_approved_column() {
     assert_eq!(n, 0);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[tokio::test]
+async fn sign_in_mail_has_html_with_code_button_and_escaped_name() {
+    let t = setup().await;
+    t.write("guests.json", &json!(["eva@example.org"]).to_string());
+    assert_eq!(t.post("/api/auth/start", &[], json!({"name": "Eva <b>", "email": "eva@example.org", "lang": "en"})).await.status, 200);
+    let m = t.mail(0).await.expect("mail sent");
+    let h = m.html.as_deref().expect("html part");
+    let code = code_of(&m);
+    assert!(h.contains(&format!(">{code}</td>")), "code shown as one word (copies cleanly)");
+    let link = link_of(&m);
+    assert!(h.contains(&format!("?signin={link}\" class=\"btn\"")), "button links to the sign-in link");
+    assert!(h.contains("Sign in") && h.contains("Hi Eva &lt;b&gt;"), "English text, name escaped");
+    assert!(!h.contains("Eva <b>"));
+    assert!(m.body.contains(&code), "plain-text part kept");
+}
+
+/// MAIL_PREVIEW=<folder>: writes the sign-in mail as HTML in every language, for a look in a browser.
+#[test]
+fn sign_in_mail_preview() {
+    let Ok(dir) = std::env::var("MAIL_PREVIEW") else { return };
+    for lang in ["de", "en", "hu"] {
+        let h = crate::mail::signin_html(lang, "Beispielreise", "Severin", "482915", "https://publish.example/a/travel/~3f2a9c/?signin=Xy7pQ2mN8vT4kL1s");
+        std::fs::write(format!("{dir}/signin-{lang}.html"), h).unwrap();
+    }
+}
