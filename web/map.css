@@ -185,3 +185,141 @@ body.replaying .head.figs .party svg{animation:figwalk .42s ease-in-out infinite
 .head.figs .party svg{height:56px}
 .head.figs.merged .pulse,.head.figs.merged .disc{visibility:hidden}
 .head.figs.merged .party{bottom:34px}
+
+/* look drafts (FERN-36) */
+.head.figs.lookA .party{left:50%;bottom:30px;transform:translateX(-50%);background:var(--bg);border-radius:12px;padding:5px 8px 3px;filter:none;box-shadow:0 1px 2px rgba(0,0,0,.18),0 4px 14px rgba(0,0,0,.12)}
+.head.figs.lookA .party svg{height:30px}
+.head.figs.lookA .party::after{content:'';position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-top-color:var(--bg);border-bottom:0}
+.head.figs.lookA.merged .party{bottom:44px}
+.head.figs.lookA .disc{inset:8px;box-shadow:0 0 0 2.5px var(--red),0 0 0 5px var(--bg)}
+.head.figs.lookB .party{display:none}
+.head.figs.lookB .badge{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);min-width:34px;height:34px;padding:0 6px;border-radius:17px;background:var(--red);color:#fff;display:grid;place-items:center;font:700 13px/1 var(--f);letter-spacing:.04em;box-shadow:0 0 0 3px var(--bg),0 3px 10px rgba(0,0,0,.25);z-index:2}
+.head.figs.lookB .disc{display:none}
+.head.figs.lookB .pulse{inset:-8px}
+.head.figs.lookB.merged .badge{left:calc(50% - 26px);top:calc(50% - 26px);min-width:28px;height:28px;font-size:11px}
+
+/* concept drafts C (quiet thread) and D (day stops) */
+.head.figs.lookC .party,.head.figs.lookD .party{display:none}
+.head.figs.lookC .pulse,.head.figs.lookD .pulse{display:none}
+.head.figs.lookC .disc{inset:10px;background:var(--red);box-shadow:0 0 0 3px var(--bg),0 1px 4px rgba(0,0,0,.3)}
+.head.figs.lookC .disc svg,.head.figs.lookD .disc{display:none}
+.stopn{display:grid;place-items:center}
+.stopn b{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--bg);color:var(--ink);font:700 11px/1 var(--f);box-shadow:0 0 0 1.5px var(--sv-ink),0 1px 3px rgba(0,0,0,.2)}
+.stopn.later b{color:var(--mute);box-shadow:0 0 0 1.5px var(--sv-line-strong)}
+.stopn.cur b{background:var(--red);color:#fff;box-shadow:0 0 0 3px var(--bg),0 1px 4px rgba(0,0,0,.3);width:24px;height:24px;font-size:12px}
+#tfigs{display:inline-flex;align-items:flex-end;margin-right:8px;flex:none}#tfigs svg{height:30px;width:auto;display:block}
+
+/* draft E: D plus the live position */
+.tmw .tm-lab.lookE{left:50%;top:calc(100% + 10px);bottom:auto;transform:translateX(-50%);font-size:.8125rem;font-weight:600;padding:5px 9px;border-radius:999px;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+
+/* FERN-36 draft: map buttons as icons only (the words stay as their names for screen readers and as tooltips) */
+html.lk:root #fit,html.lk:root #here{font-size:0;gap:0;padding:0;width:44px;min-width:44px;height:44px;min-height:44px;justify-content:center;color:var(--ink)}
+html.lk:root #fit svg,html.lk:root #here svg{width:20px;height:20px}
+html.lk:root #replay{width:44px;min-width:44px;height:44px;min-height:44px}
+
+/* FERN-36 draft: replay card + play bar as one panel */
+html.lk #rcard .rc{border-radius:14px 14px 0 0;box-shadow:none;padding-bottom:8px;background:var(--sv-surface)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border:0!important}
+html.lk body[data-rs=c] #rdock,html.lk body.replaying #scrub{border-radius:0 0 14px 14px!important;background:var(--sv-surface)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important;border:0!important}
+html.lk #rcard .rc{box-shadow:0 -6px 16px -6px rgba(0,0,0,.18)!important}
+html.lk body[data-rs=c] #rdock,html.lk body.replaying #scrub{box-shadow:0 8px 16px -6px rgba(0,0,0,.2)!important}
+html.lk #rcard .rc::after{content:'';position:absolute;left:14px;right:14px;bottom:0;height:1px;background:var(--sv-line,var(--line));opacity:.6}
+html.lk #rdNo{display:none}
+html.lk body.replaying #sdNo{display:none}
+html.lk:root #scrubHandle{box-shadow:0 0 0 2px var(--red)}
+
+/* FERN-36 draft: the account button is just the person icon (the name is its label and is shown in its menu) */
+html.lk:root #acc{width:44px;min-width:44px;height:44px;padding:0;justify-content:center;gap:0;border-radius:50%}
+html.lk:root #acc span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+html.lk:root #acc svg{width:22px;height:22px}
+
+/* FERN-36 draft: the map credit (required by Esri) small and quiet in a corner */
+html.lk .leaflet-control-attribution{background:color-mix(in srgb,var(--sv-surface) 70%,transparent)!important;font-size:10px;line-height:1.3;padding:1px 6px;border-radius:6px;margin:6px!important;max-width:calc(100vw - 140px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:899px){html.lk .leaflet-top.leaflet-left .leaflet-control-attribution{margin-top:calc(env(safe-area-inset-top) + 8px)!important}}
+
+/* FERN-36 draft: desktop dock = [overview, again, Jetzt] | [play, slider, date] */
+@media (min-width:900px){
+  html.lk-dock:root #scrub{width:min(680px,calc(100vw - var(--panelw) - 48px));padding-left:8px;gap:10px}
+  html.lk-dock:root #scrub #ctl{position:static;left:auto;bottom:auto;transform:none!important;height:40px;background:transparent!important;box-shadow:none!important;border-radius:0;padding-right:10px;border-right:1px solid var(--sv-line);overflow:visible;flex:none;display:flex;gap:2px}
+  html.lk-dock:root #scrub #ctl #fit,html.lk-dock:root #scrub #ctl #here,html.lk-dock:root #scrub #ctl #again{width:40px;min-width:40px;height:40px;min-height:40px;border:0;border-radius:50%}
+  html.lk-dock:root #scrub #ctl #fit:hover,html.lk-dock:root #scrub #ctl #here:hover,html.lk-dock:root #scrub #ctl #again:hover{background:var(--sv-surface-2)!important}
+  html.lk-dock body.replaying #scrub #ctl{display:none}
+}
+@media (min-width:900px){html.lk .leaflet-bottom.leaflet-right{right:var(--panelw)}}
+/* FERN-36 draft: the figures name the trip; the small cover photo in the header goes, the title gets the room */
+html.lk #tcover{display:none!important}
+#tfigs svg{height:28px}
+/* FERN-36 draft: Alle Reisen */
+.allbtn{display:flex;align-items:center;gap:12px;width:100%;margin:4px 0 12px;padding:12px 14px;border:0;border-radius:12px;background:var(--sv-surface-2);color:var(--sv-ink);text-align:left;font:inherit;cursor:pointer}
+.allbtn span{flex:1;display:flex;flex-direction:column}.allbtn small{color:var(--sv-muted);font-size:.8125rem}.allbtn b{font-weight:600}
+body.allv #panel,body.allv #ctl,body.allv #scrub,body.allv #ourtime,body.allv #rcard,body.allv #rdock,body.allv #rstep,body.allv #rchip,body.allv #draftbar{display:none!important}
+#allui{position:fixed;inset:0;pointer-events:none;z-index:640}
+#allui .allbar{pointer-events:auto;position:absolute;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 12px);display:flex;align-items:center;gap:12px;padding:6px 12px 6px 6px;border-radius:14px;background:var(--sv-surface);box-shadow:0 2px 12px rgba(0,0,0,.14)}
+#allui .allbar .btn{height:40px;padding:0 12px;gap:6px;border-radius:10px}
+#allui .allh{display:flex;flex-direction:column;flex:1;min-width:0}#allui .allh b{font-size:1.0625rem}#allui .allh small{color:var(--sv-muted);font-size:.8125rem}
+#allui .alleg{display:flex;gap:12px;font-size:.8125rem;color:var(--sv-muted)}#allui .alleg span{display:flex;align-items:center;gap:6px}
+#allui .alleg i{width:12px;height:12px;border-radius:3px;display:inline-block}#allui .alleg .lv{background:color-mix(in srgb,var(--red) 22%,var(--sv-surface))}#allui .alleg .ls{background:color-mix(in srgb,var(--red) 55%,var(--sv-surface))}
+@media (max-width:520px){#allui .alleg{display:none}}
+#allui .allstrip{pointer-events:auto;position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 12px);display:flex;gap:10px;overflow-x:auto;padding:4px 12px;scroll-snap-type:x mandatory;scrollbar-width:none}
+#allui .allstrip::-webkit-scrollbar{display:none}
+@media (min-width:900px){#allui .allstrip{justify-content:center}#allui .allbar{left:50%;right:auto;transform:translateX(-50%);width:min(720px,calc(100vw - 48px))}}
+.allcard{scroll-snap-align:center;flex:none;width:min(300px,78vw);display:flex;align-items:center;gap:10px;padding:8px 10px 8px 8px;border:0;border-radius:14px;background:var(--sv-surface);color:var(--sv-ink);text-align:left;font:inherit;cursor:pointer;box-shadow:0 2px 12px rgba(0,0,0,.14),0 0 0 2px transparent}
+.allcard.sel{box-shadow:0 2px 12px rgba(0,0,0,.14),0 0 0 2px var(--red)}
+.allcard img,.allcard .ph{flex:none;width:52px;height:52px;border-radius:8px;object-fit:cover;background:var(--sv-surface-2);display:grid;place-items:center;color:var(--sv-muted)}
+.allcard .t{flex:1;min-width:0;display:flex;flex-direction:column}.allcard .t b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.allcard .t small{color:var(--sv-muted);font-size:.8125rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.allcard .go{flex:none;font-size:.8125rem;font-weight:600;color:var(--red);padding:8px 4px}
+.allpin{background:none;border:0}
+.allpin .ap{position:absolute;inset:0;border-radius:50%;overflow:hidden;background:var(--sv-surface);box-shadow:0 0 0 3px var(--sv-surface),0 2px 8px rgba(0,0,0,.3);display:grid;place-items:center;color:var(--sv-muted)}
+.allpin .ap img{width:100%;height:100%;object-fit:cover}
+.allpin.sel .ap{box-shadow:0 0 0 3px var(--red),0 2px 8px rgba(0,0,0,.3)}
+.allpin .al{position:absolute;left:50%;top:46px;transform:translateX(-50%);white-space:nowrap;font:600 12px/1 var(--f);color:var(--sv-ink);background:var(--sv-surface);padding:4px 7px;border-radius:999px;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+
+.allpin .an{position:absolute;right:-6px;top:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--red);color:#fff;font:700 12px/20px var(--f);text-align:center;box-shadow:0 0 0 2px var(--sv-surface)}
+/* the map credit sits above the card strip while Alle Reisen is open (the top bar covers the top corners) */
+body.allv .leaflet-top.leaflet-left,body.allv .leaflet-bottom.leaflet-right{top:auto;bottom:calc(env(safe-area-inset-bottom) + 92px);right:0;left:auto}
+
+/* FERN-36 draft: replay speed button */
+.rspd{display:none}
+html.lk body[data-rs=c] #rdock .rspd,html.lk body.replaying #scrub .rspd{display:grid;place-items:center;flex:none;width:44px;height:44px;font:600 14px/1 var(--f);font-variant-numeric:tabular-nums;color:var(--sv-ink)}
+@media (min-width:900px){html.lk body.replaying #scrub .rspd{width:40px;height:40px;margin-left:-4px}}
+/* FERN-36 draft: on the phone the bottom panel slides away while the replay runs; the replay panel sits at the bottom */
+@media (max-width:899px){
+  html.lk body[data-rs=c] #panel{transform:translateY(calc(100% + 24px))!important;transition:transform .45s cubic-bezier(.3,.7,.2,1)!important}
+  html.lk body[data-rs=c] #rdock{bottom:calc(env(safe-area-inset-bottom) + 12px)!important;top:auto!important;transform:none!important}
+}
+
+/* FERN-36 draft: live label sides */
+.tmw .tm-lab.lookE.sr{left:calc(100% + 10px);top:50%;transform:translateY(-50%)}
+.tmw .tm-lab.lookE.sl{left:auto;right:calc(100% + 10px);top:50%;transform:translateY(-50%)}
+.tmw .tm-lab.lookE.st{top:auto;bottom:calc(100% + 10px)}
+
+/* FERN-36 draft: hidden by declutter() */
+html.lk .stopn.dc,html.lk .tmw.dc{opacity:0;pointer-events:none;transition:opacity .2s}
+html.lk .stopn,html.lk .tmw{transition:opacity .2s}
+
+/* FERN-36 draft (Codex v5): calmer trips sheet. Title and count stacked, light year labels, quiet badges, route sketch without box,
+   selected trip marked by a thin accent bar instead of a red title */
+html.lk .tsh{flex-direction:column;align-items:flex-start;gap:2px;padding:20px 64px 14px 20px;border-bottom:0}
+html.lk .tsh h2{font-size:1.375rem;line-height:1.75rem;font-weight:700}
+html.lk .tsh .muted{font-size:.8125rem;line-height:1.125rem}
+html.lk .tsx{top:16px;width:44px;height:44px}
+html.lk .tsbody{padding:0 16px 24px}
+html.lk .ysec>h3.yr,html.lk:root .ysec>h3.yr{position:static;height:auto;line-height:1rem;padding:20px 0 6px;margin:0;font-size:.75rem;font-weight:600;letter-spacing:.04em;color:var(--sv-muted,var(--mute));background:transparent}
+html.lk .trip{gap:12px;border-bottom:1px solid var(--sv-line,var(--line));position:relative}
+html.lk .trip img,html.lk .trip .ph{width:56px;height:56px;border-radius:10px}
+html.lk .trip.on b,html.lk .trip.sel b,html.lk .trip:hover b{color:inherit}
+html.lk .trip.on::before{content:'';position:absolute;left:-10px;top:14px;bottom:14px;width:3px;border-radius:2px;background:var(--sv-accent,var(--red))}
+html.lk .skt{background:transparent;width:56px;height:40px;color:var(--sv-muted,var(--mute))}
+html.lk .trip .skt .sk{width:56px;height:40px}
+html.lk .skt.cur{color:var(--sv-accent,var(--red))}
+html.lk .atag,html.lk .ptag{text-transform:none;letter-spacing:0;font-size:.6875rem;font-weight:600;padding:1px 7px;border-radius:6px;border:0;vertical-align:2px;background:var(--sv-surface-2);color:var(--sv-muted,var(--mute))}
+html.lk .atag{background:color-mix(in srgb,var(--sv-accent,var(--red)) 14%,transparent);color:var(--sv-accent,var(--red))}
+@media (min-width:900px){html.lk .trip img,html.lk .trip .ph{width:64px;height:64px}html.lk .skt,html.lk .trip .skt .sk{width:72px;height:48px}html.lk .tsbody{padding:0 20px 24px}}
+/* Alle Reisen cards: dates may take a second line instead of being cut */
+.allcard .t small{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+/* map credit: wraps instead of being cut */
+html.lk .leaflet-control-attribution{white-space:normal;text-overflow:clip;max-width:min(300px,calc(100vw - 180px))}
+/* badges always on their own small line under the title; selected trip = light background (rows clip anything outside them) */
+html.lk .atag,html.lk .ptag{display:table;margin:3px 0 1px}
+html.lk .trip.on::before{content:none}
+html.lk .trip.on{background:var(--sv-surface-2);border-radius:12px;margin-left:-8px;margin-right:-8px;padding-left:8px;padding-right:8px;width:calc(100% + 16px);border-bottom-color:transparent}
+html.lk:root .trip.on,html.lk:root .trip.two.on{padding-left:8px;padding-right:8px}

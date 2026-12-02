@@ -108,7 +108,7 @@
       mode: { flight: 'Repülő', plane: 'Repülő', car: 'Autó', taxi: 'Taxi', bus: 'Busz', train: 'Vonat', boat: 'Hajó', ferry: 'Komp', walk: 'gyalog', on_foot: 'gyalog', bike: 'Kerékpár', motorbike: 'Motor' },
     },
   };
-  /* ==================== UI COPY: landing, sign-in, live line, comments and more; de and en, other languages fall back to de ==================== */
+  /* ==================== UI COPY: landing, sign-in, live line, comments and more; de, en and hu (FERN-36: hu added; a missing key falls back to de) ==================== */
   const T2 = {
     de: {
       by_lc: 'ein Projekt von severin.io', info: 'Über dieses Projekt', hintHelp: 'Den Code haben wir euch geschickt. Mit unserem Link braucht ihr ihn nicht.', codePh: 'Code aus unserer Nachricht', askUs: 'Keinen Code? Schreib uns',
@@ -135,7 +135,31 @@
       codeWrong: 'That code is wrong or has expired.', offline: 'No connection. Please try again.', mailBad: 'This e-mail address does not look complete.',
       sendFail: 'That did not work. Please try again.', heartsN: n => `${n} ${n === 1 ? 'heart' : 'hearts'}`,
     },
+    hu: {
+      by_lc: 'a severin.io projektje', info: 'A projektről', hintHelp: 'A kódot elküldtük nektek. A linkünkkel nincs rá szükség.', codePh: 'Kód az üzenetünkből', askUs: 'Nincs kódod? Írj nekünk',
+      codeBad2: 'A kód nem stimmel. Kérlek, ellenőrizd még egyszer.', codeBad3: 'A kód nem stimmel. Nyisd meg az üzenetünkben lévő linket.', forgot: 'Elfelejtetted a kódot?', askHelp: 'Kérd el a kódot vagy a linket Sevitől vagy Vikitől.',
+      nameWhy: 'Hogy lássuk, ki írt hozzászólást.', namePh: 'pl. Nagyi', go: 'Indulás', goLong: 'Tovább az utazáshoz', later: 'Később',
+      guestSub: 'Vendéghozzáférés ehhez az utazáshoz', leaveGuest: 'Kilépés a vendéghozzáférésből', settings: 'Beállítások', yourName: n => `A neved: ${n}`, change: 'Módosítás', watchAs: n => `Így nézed: ${n}`, roleGuest: 'Szerep: vendég',
+      lastIn: (c, a) => `Utoljára: ${c} · ${a}`, localTime: (tm, w) => `Helyi idő ${tm}${w ? ' · ' + w : ''}`, backSince: d => `Itthon ${d} óta`, nDaysS: n => `${n} nap`, nowHome: 'Most újra Zürichben',
+      tapDay: 'Koppints egy napra', seeAll: 'Összes megtekintése', chipAll: n => `1 / ${n} · Összes fotó`, sunS: 'Napsütés', details: 'Részletek', lSun: 'Napsütés', lWay: 'Út', lSpend: 'Kiadások', lCo2: 'CO₂',
+      onMap: 'A térképen', commentBtn: 'Hozzászólás', comments: 'Hozzászólások', you: 'te', and: 'és', others: n => `további ${n}`, newest: 'Legújabb nap', auto: 'Automatikus', neu: 'új', hide: 'Bezárás',
+      tooMany: 'Túl sok próbálkozás. Kérlek, várj egy órát, és próbáld újra.', linkOld: 'Ez a link lejárt vagy már felhasználták. Kérj egy újat.', noTrip: n => `Szia ${n}! Itt még nincs utazás számodra. Nézz vissza hamarosan.`,
+      codeWrong: 'A kód nem stimmel vagy lejárt.', offline: 'Nincs kapcsolat. Kérlek, próbáld újra.', mailBad: 'Ez az e-mail-cím nem tűnik teljesnek.', sendFail: 'Ez nem sikerült. Kérlek, próbáld újra.', heartsN: n => `${n} szív`,
+    },
   };
+  /* FERN-36: words the map draft added, and words that were written into the code in German */
+  Object.assign(T.de, { spendCourse: 'Ausgaben im Verlauf', spendPerDay: 'Ausgaben pro Tag', dayW: 'Tag', timeline: 'Zeitleiste', wWind: 'Wind', wRain: 'Regen', wRise: 'Aufgang', wSet: 'Untergang', wxAhead: 'Was uns erwartet', planWx: (d, n) => `Übliches Wetter an den Orten der Weltreise 2027, ab ${d} · noch ${n} ${pl(n, 'Tag', 'Tage')}. Regen = Chance auf einen Regentag.`, morePlaces: n => `und ${n} weitere Orte`, perDayL: 'Pro Tag', planPerDay: 'Geplant pro Tag', planned: 'Geplant', planStart: n => `Start 1. März 2027 · noch ${n} ${pl(n, 'Tag', 'Tage')}`, tripsH: 'Unsere Reisen', tripsSince: (n, y) => `${n} ${pl(n, 'Reise', 'Reisen')} seit ${y}`, tagOn: 'Unterwegs', tagLast: 'Zuletzt', liveAgo: n => `vor ${n} Std. hier`, dayIn: (i, n) => `Tag ${i} von ${n}`, speedL: n => `Tempo ${n}-fach, tippen zum Ändern`, accL: n => `Konto: ${n}`,
+    allMap: 'Alle Reisen auf der Karte', allMapSub: 'Alle Länder, in denen wir waren', allT: 'Alle Reisen', back: 'Zurück', nTrips: n => `${n} ${pl(n, 'Reise', 'Reisen')}`, nLands: n => `${n} ${pl(n, 'Land', 'Länder')}`,
+    visited: 'Besucht', selected: 'Ausgewählt', openT: 'Öffnen', openTrip: 'Reise öffnen', sameTime: 'gleiche Zeit wie bei dir', tzDiff: (h, ahead) => `${h} Std. ${ahead ? 'weiter' : 'zurück'} als bei dir`, mapOf: s => s ? `Karte: ${s}` : 'Karte', mapRole: 'Karte',
+    daysNew: n => `${n} ${pl(n, 'neuer Tag', 'neue Tage')}`, daysChg: n => `${n} ${pl(n, 'Tag geändert', 'Tage geändert')}` });
+  Object.assign(T.en, { spendCourse: 'Spending over time', spendPerDay: 'Spending per day', dayW: 'Day', timeline: 'Timeline', wWind: 'Wind', wRain: 'Rain', wRise: 'Sunrise', wSet: 'Sunset', wxAhead: 'What awaits us', planWx: (d, n) => `Typical weather at the places of the 2027 world trip, from ${d} · ${n} ${pl(n, 'day', 'days')} to go. Rain = chance of a rainy day.`, morePlaces: n => `and ${n} more places`, perDayL: 'Per day', planPerDay: 'Planned per day', planned: 'Planned', planStart: n => `Starts 1 March 2027 · ${n} ${pl(n, 'day', 'days')} to go`, tripsH: 'Our trips', tripsSince: (n, y) => `${n} ${pl(n, 'trip', 'trips')} since ${y}`, tagOn: 'On the road', tagLast: 'Last', liveAgo: n => `here ${n} h ago`, dayIn: (i, n) => `Day ${i} of ${n}`, speedL: n => `Speed ${n}×, tap to change`, accL: n => `Account: ${n}`,
+    allMap: 'All trips on the map', allMapSub: 'Every country we have been to', allT: 'All trips', back: 'Back', nTrips: n => `${n} ${pl(n, 'trip', 'trips')}`, nLands: n => `${n} ${pl(n, 'country', 'countries')}`,
+    visited: 'Visited', selected: 'Selected', openT: 'Open', openTrip: 'Open trip', sameTime: 'same time as you', tzDiff: (h, ahead) => `${h} h ${ahead ? 'ahead of' : 'behind'} you`, mapOf: s => s ? `Map: ${s}` : 'Map', mapRole: 'Map',
+    daysNew: n => `${n} new ${pl(n, 'day', 'days')}`, daysChg: n => `${n} ${pl(n, 'day', 'days')} changed` });
+  Object.assign(T.hu, { spendCourse: 'Kiadások alakulása', spendPerDay: 'Napi kiadások', dayW: 'Nap', timeline: 'Idővonal', wWind: 'Szél', wRain: 'Eső', wRise: 'Napkelte', wSet: 'Napnyugta', wxAhead: 'Ami vár ránk', planWx: (d, n) => `Szokásos időjárás a 2027-es világkörüli út helyszínein, kezdés: ${d} · még ${n} nap. Eső = az esős nap esélye.`, morePlaces: n => `és még ${n} hely`, perDayL: 'Naponta', planPerDay: 'Tervezett napi összeg', planned: 'Tervezett', planStart: n => `Indulás: 2027. március 1. · még ${n} nap`, tripsH: 'Utazásaink', tripsSince: (n, y) => `${n} utazás ${y} óta`, tagOn: 'Úton', tagLast: 'Utoljára', liveAgo: n => `${n} órája itt`, dayIn: (i, n) => `${i}. nap / ${n}`, speedL: n => `Sebesség ${n}×, koppints a váltáshoz`, accL: n => `Fiók: ${n}`,
+    allMap: 'Minden utazás a térképen', allMapSub: 'Minden ország, ahol jártunk', allT: 'Minden utazás', back: 'Vissza', nTrips: n => `${n} utazás`, nLands: n => `${n} ország`,
+    visited: 'Bejárt', selected: 'Kiválasztva', openT: 'Megnyitás', openTrip: 'Utazás megnyitása', sameTime: 'ugyanannyi az idő, mint nálad', tzDiff: (h, ahead) => `${h} órával ${ahead ? 'előrébb' : 'hátrébb'} jár, mint nálad`, mapOf: s => s ? `Térkép: ${s}` : 'Térkép', mapRole: 'Térkép',
+    daysNew: n => `${n} új nap`, daysChg: n => `${n} nap módosult` });
   const uiT = (k, ...a) => { const v = T2[S.lang] && T2[S.lang][k] != null ? T2[S.lang][k] : T2.de[k]; return typeof v === 'function' ? v(...a) : v; };
   const t = (k, ...a) => {
     if (k === 'by') return uiT('by_lc');
@@ -143,6 +167,7 @@
     const v = T[S.lang][k] != null ? T[S.lang][k] : T.de[k];return typeof v === 'function' ? v(...a) : v;
   };
   const applyStatic = () => {
+    { const sh = $('#scrubHandle'); if (sh) sh.setAttribute('aria-label', t('dayW')); const sc = $('#scrub'); if (sc) sc.setAttribute('aria-label', t('timeline')); }
     document.documentElement.lang = S.lang === 'de' ? 'de-CH' : S.lang;
     if (INDEX && INDEX.title) { document.title = plain(INDEX.title); $('#landing h1').textContent = plain(INDEX.title); }
     $$('[data-i]').forEach(el => { if (!el.classList.contains('bad')) el.textContent = t(el.dataset.i); });
@@ -259,10 +284,11 @@
     const e = tr.entries.slice();
     if (e.some(x => x.cc && x.cc !== 'CH')) while (e.length > 1 && e[e.length - 1].cc === 'CH') e.pop();
     /* a trip whose planned end is still ahead keeps running after its last diary day (the phone's position is newer) */
-    return { ...tr, entries: e, track: null, to: tr.to && tr.to >= TODAY ? tr.to : e[e.length - 1].date };
+    return { ...tr, entries: e, track: Mini.LOOK && tr.track ? tr.track.filter(s => s.day && s.day <= e[e.length - 1].date) : null, to: tr.to && tr.to >= TODAY ? tr.to : e[e.length - 1].date };
   }
   let OPTS = [], pastLayer = null, TRIP = null, LIVET = null, thread = null, dots = null, planLayer = null, pinLayer = null, haloLayer = null;
   let PV = null, NOWPOS = null, NOWT = 0, phoneMark = null, buildTicks = () => {};
+  let camAnim = 0, camZ = null, camK = -1; /* FERN-36 draft camera */
   let replaying = false, replayRaf = 0, started = false, justSignedIn = false, ended = false;
   let mapMode = 'trip'; // trip | plan
   let curIdx = 0, tab = 'days', openIdx = -1, rowEls = [];
@@ -410,8 +436,14 @@
     const z = map.getBoundsZoom(b, false, L.point(p.tl[0] + p.br[0], p.tl[1] + p.br[1]));
     if (z < 11) focusLL(e.ll, 11, { pads: p, duration: 0.6 }); else focusLL(b.getCenter(), Math.min(z, 14), { pads: p, duration: 0.6 });
   }
+  /* FERN-36 draft: the live label sits on the side of the dot that points away from the last stop */
+  function labSide(ll) {
+    const last = TRIP.entries.filter(x => x.ll).slice(-1)[0]; if (!last) return 'sb';
+    const dx = (ll[1] - last.ll[1]) * Math.cos(ll[0] * Math.PI / 180), dy = ll[0] - last.ll[0];
+    return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'sr' : 'sl') : (dy > 0 ? 'st' : 'sb');
+  }
   const clearOverlays = () => {
-    [planLayer, pinLayer, haloLayer, pastLayer, planMark, phoneMark].forEach(l => l && l.remove()); planMark = phoneMark = null; planLayer = pinLayer = haloLayer = pastLayer = null;
+    if (phoneMark && phoneMark._lk) phoneMark._lk.remove(); [planLayer, pinLayer, haloLayer, pastLayer, planMark, phoneMark].forEach(l => l && l.remove()); planMark = phoneMark = null; planLayer = pinLayer = haloLayer = pastLayer = null;
     if (thread) { thread.destroy(); thread = null; } if (dots) { dots.remove(); dots = null; }
     clearExtras(); map.setWrap(false);
   };
@@ -484,10 +516,11 @@
     if (!o.keep) { const fr = overviewFrame(); fitB(fr.b, { fly: o.fly, pads: fr.pads, maxZoom: fr.maxZoom, duration: o.duration }); }
     if (TRIP.id === LIVE && PLAN) { planLayer = drawPlan(false); planVis(); }
     /* trips already done are solid quiet lines, only the planned trip stays dotted */
-    if (ROUTES) { pastLayer = L.layerGroup().addTo(map); INDEX.trips.filter(tr => tr.id !== TRIP.id && ROUTES[tr.id] && ROUTES[tr.id].length > 1 && tr.from <= TODAY).forEach(tr => L.polyline(nearPts(ROUTES[tr.id]), { weight: 1.5, color: cssv('--sv-line-strong'), opacity: 0.9, interactive: false, lineCap: 'round', lineJoin: 'round' }).addTo(pastLayer)); pastLayer.eachLayer(l => l.bringToBack()); }
-    { const ph = TRIP.id === LIVE && phoneNow(); if (ph) phoneMark = L.marker(ph.ll, { interactive: false, zIndexOffset: 1100, icon: L.divIcon({ className: 'tmw', html: '<span class="tm-pulse"></span><span class="tm-dot big"></span>', iconSize: [10, 10], iconAnchor: [5, 5] }) }).addTo(map); }
+    if (ROUTES && !['C', 'D', 'E'].includes(Mini.LOOK)) { pastLayer = L.layerGroup().addTo(map); INDEX.trips.filter(tr => tr.id !== TRIP.id && ROUTES[tr.id] && ROUTES[tr.id].length > 1 && tr.from <= TODAY).forEach(tr => L.polyline(nearPts(ROUTES[tr.id]), (Mini.LOOK ? { weight: 1.25, color: cssv('--sv-line-strong'), opacity: 0.45, dashArray: '1 5', interactive: false, lineCap: 'round', lineJoin: 'round' } : { weight: 1.5, color: cssv('--sv-line-strong'), opacity: 0.9, interactive: false, lineCap: 'round', lineJoin: 'round' })).addTo(pastLayer)); pastLayer.eachLayer(l => l.bringToBack()); }
+    { const ph = TRIP.id === LIVE && phoneNow(); if (ph) phoneMark = L.marker(ph.ll, { interactive: false, zIndexOffset: 1100, icon: L.divIcon({ className: 'tmw', html: '<span class="tm-pulse"></span><span class="tm-dot big"></span>' + (Mini.LOOK === 'E' ? '<span class="tm-lab lookE ' + labSide(ph.ll) + '">' + esc(t('liveAgo', Math.max(1, Math.round((Date.now() - ph.t) / 3600000)))) + '</span>' : ''), iconSize: [10, 10], iconAnchor: [5, 5] }) }).addTo(map);
+      if (ph && Mini.LOOK === 'E') { const last = TRIP.entries.filter(x => x.ll).slice(-1)[0]; if (last) L.polyline([last.ll, ph.ll], { color: cssv('--sv-accent') || '#c33', weight: 2, opacity: 0.8, dashArray: '2 6', lineCap: 'round', interactive: false }).addTo(phoneMark._lk = L.layerGroup().addTo(map)); } }
     homePillUpdate();
-    pinSig = '';renderPins();
+    pinSig = '';renderPins(); requestAnimationFrame(() => typeof declutter === 'function' && declutter());
     setPlayIcon(false);
     if (o.keep) return;
     if (play) { updateDayUI(0, true); if (o.fly) setTimeout(() => { if (started && thread && mapMode === 'trip' && !replaying) replay(); }, 1150); else replay(); }
@@ -521,10 +554,12 @@
     sz = small ? 30 : 36;shape = 'sq';
     return { sz, shape, badge };
   }
-  function renderPins() {
+  function renderPins() { if (Mini.LOOK === 'D') { if (pinLayer) { pinLayer.remove(); pinLayer = null; } return; }
     const drop = () => { if (pinLayer) { pinLayer.remove(); pinLayer = null; } pinSig = ''; if (thread) thread.hideHead(false); };
     const z = map.getZoom();
-    const pinMin = +7;
+    /* FERN-36 draft: in E the photo pins appear only when the day stops are at least 70 px apart, so a pin never lands on another stop */
+    const stopGap = () => { const P = TRIP.entries.filter(e => e.ll).map(e => map.latLngToContainerPoint(e.ll)); let g = Infinity; for (let i = 1; i < P.length; i++) g = Math.min(g, P[i].distanceTo(P[i - 1])); return g; };
+    const pinMin = Mini.LOOK && TRIP && stopGap() < 70 ? 99 : +7;
     if (mapMode !== 'trip' || !TRIP || !thread || !started || stranger() || z < pinMin) return drop();
     const small = z < 10.5, street = z >= 12, look = pinLook(small), sz = look.sz, hl = thread.headLatLng();
     const us = TRIP.entries.map((e, i) => ({ e, i, ll: e.ll })).filter(u => u.ll && (u.e.media || []).length);
@@ -535,7 +570,8 @@
       if (hit) hit.us.push(u); else cl.push({ pt, us: [u], true: pt });
     });
     const hp = map.latLngToContainerPoint(hl);
-    const mergeIdx = cl.findIndex(c => c.us.some(u => Mini.dist(u.ll, [hl.lat, hl.lng]) < 0.05));
+    const mergeIdx = Mini.LOOK ? -1 /* FERN-36 draft: the pin always stands above its stop, so it never covers the day number */ : c0merge();
+    function c0merge() { return cl.findIndex(c => c.us.some(u => Mini.dist(u.ll, [hl.lat, hl.lng]) < 0.05)); }
     const sig = cl.map(c => c.us.map(u => u.i).join('.')).join('|') + (small ? 's' : street ? 'L' + Math.round(z) : 'm') + '/' + mergeIdx + ('');
     if (sig === pinSig && pinLayer) return;
     drop();pinSig = sig;pinLayer = L.layerGroup().addTo(map);
@@ -564,6 +600,19 @@
     thread.hideHead(mergeIdx >= 0);
   }
   map.on('zoomend', () => { if (!replaying) renderPins(); });
+  /* FERN-36 draft: no two day numbers touch. After every zoom/move the numbers are placed by priority (current day, last, first, then in order);
+     one that would touch an already placed one is hidden. The live dot hides when it sits on the last stop (the header still says where we are). */
+  function declutter() {
+    if (!Mini.LOOK) return;
+    const els = [...document.querySelectorAll('.stopn')]; if (!els.length) return;
+    els.forEach(e => e.classList.remove('dc'));
+    const cur = els.findIndex(e => e.classList.contains('cur')), order = [cur, els.length - 1, 0, ...els.keys()].filter((v, i, s) => v >= 0 && s.indexOf(v) === i);
+    const placed = [], pad = 3, hit = (a, b) => a.left - pad < b.right && b.left - pad < a.right && a.top - pad < b.bottom && b.top - pad < a.bottom;
+    order.forEach(i => { const b = els[i].querySelector('b'); if (!b) return; const r = b.getBoundingClientRect(); if (placed.some(q => hit(r, q))) els[i].classList.add('dc'); else placed.push(r); });
+    const pm = phoneMark && phoneMark.getElement(); if (pm) { const d = pm.querySelector('.tm-dot'), last = els[els.length - 1].querySelector('b'); const on = d && last && hit(d.getBoundingClientRect(), last.getBoundingClientRect());
+      pm.classList.toggle('dc', !!on); if (phoneMark._lk) phoneMark._lk.eachLayer(l => l.setStyle && l.setStyle({ opacity: on ? 0 : 0.8 })); }
+  }
+  let dcRaf = 0; map.on('zoomend moveend', () => { cancelAnimationFrame(dcRaf); dcRaf = requestAnimationFrame(declutter); });
 
   /* ==================== REPLAY (r5): constant time per day; progress and control, ending; f21 one active day ==================== */
   const rUI = { x: 0, session: false };
@@ -582,11 +631,12 @@
   }
   function rUpdate(x) {
     if (!rUI.session || !TRIP) return;const q = "c", n = TRIP.entries.length, r = rdNo(x), e = TRIP.entries[r.i - 1];
-    { const f = n > 1 ? x / (n - 1) : 1; $('#rdFill').style.width = f * 100 + '%'; $('#rdHandle').style.left = f * 100 + '%'; $('#rdNo').textContent = `Tag ${r.i} von ${n}`; { const tr = $('#rdTrack'); tr.setAttribute('aria-valuemin', 1); tr.setAttribute('aria-valuemax', n); tr.setAttribute('aria-valuenow', r.i); tr.setAttribute('aria-valuetext', `Tag ${r.i} von ${n}, ${fd(e.date)}, ${town(e)}`); } }
+    { const f = n > 1 ? x / (n - 1) : 1; $('#rdFill').style.width = f * 100 + '%'; $('#rdHandle').style.left = f * 100 + '%'; $('#rdNo').textContent = t('dayIn', r.i, n); { const tr = $('#rdTrack'); tr.setAttribute('aria-valuemin', 1); tr.setAttribute('aria-valuemax', n); tr.setAttribute('aria-valuenow', r.i); tr.setAttribute('aria-valuetext', `${t('dayIn', r.i, n)}, ${fd(e.date)}, ${town(e)}`); } }
     const pb = $('#rdPause');if (pb) pb.innerHTML = I(replaying ? 'pause' : 'play', 20, 2);
     const sp = $('#rsPause');if (sp) sp.innerHTML = I(replaying ? 'pause' : 'play', 20, 2);
   }
   function stopReplay() {
+    cancelAnimationFrame(camAnim); if (replaying && Mini.LOOK) map.stop();
     cancelAnimationFrame(replayRaf);clearTimeout(replayRaf);if (cam.on) map.fire('moveend');cam.on = false;document.body.classList.remove('replaying');
     if (replaying) { setPlayIcon(false); renderPins(); }
     rUpdate(rUI.x);
@@ -617,7 +667,7 @@
   /* r7 (owner: "too fast, flickers through the days"): every day gets the same calm beat. The head travels in the first
      62 % of the beat (eased in and out), then rests at the stop so the day can be read. ~1.5 s per day, flights 1.9 s
      (the camera zooms out for them), whole trip capped at 60 s. */
-  const rModel = () => { const E = TRIP.entries, n = E.length, raw = E.slice(1).map(e => isFlight(e.transport && e.transport.mode) ? 1900 : 1500), sum = raw.reduce((a, b) => a + b, 0), f = Math.min(1, 60000 / sum), d = raw.map(x => x * f); return { n, d, T0: d.reduce((a, b) => a + b, 0) }; };
+  const rModel = () => { const E = TRIP.entries, n = E.length, slow = Mini.LOOK ? 2.5 : 1 /* FERN-36 draft: 1x is 0.4 of the old pace */, raw = E.slice(1).map(e => (isFlight(e.transport && e.transport.mode) ? 1900 : 1500) * slow), sum = raw.reduce((a, b) => a + b, 0), f = Math.min(1, 60000 * slow / sum), d = raw.map(x => x * f); return { n, d, T0: d.reduce((a, b) => a + b, 0) }; };
   const ease = u => u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
   const elToX = (el, m) => { let acc = 0; for (let k = 0; k < m.d.length; k++) { if (el < acc + m.d[k]) { const u = Math.min(1, (el - acc) / (m.d[k] * 0.62)); return k + ease(u); } acc += m.d[k]; } return m.n - 1; };
   const xToEl = (x, m) => { let acc = 0; const k0 = Math.floor(x); for (let k = 0; k < k0 && k < m.d.length; k++) acc += m.d[k]; return acc; };
@@ -659,6 +709,36 @@
     L.DomUtil.setPosition(pane, L.point(pos.x - mx, pos.y - my)); map.fire('move');
     if (now - cam.refreshAt > 350) { cam.refreshAt = now; map.fire('moveend'); }
   }
+
+  /* FERN-36 draft camera (owner: "part smooth, then jerky"): one move per day, in step with the line. The camera
+     travels while the line travels (same 62 % of the beat, same ease) and rests while the day is shown. A pure pan
+     moves the map pane with sub-pixel transforms; a real change of scale is one Leaflet flight. The zoom only
+     changes when a day needs it: zoom out when the leg does not fit, zoom in only when it is more than 1.2 steps. */
+  function legFrame(k) {
+    const E = TRIP.entries, a = llNear(k, -1), b = llNear(k + 1, 1), day = E[k + 1] && E[k + 1].date;
+    const pts = (thread ? thread.info : []).filter(x => x.s.day === day).flatMap(x => x.s.pts).concat([a, b].filter(Boolean));
+    return pts.length ? L.latLngBounds(pts) : null;
+  }
+  function camLeg(k, dur) {
+    const b = legFrame(k); if (!b) return;
+    const p = pads(), sz = map.getSize(), room = L.point(p.tl[0] + p.br[0] + 60, p.tl[1] + p.br[1] + 60);
+    const fitZ = i => { const bb = legFrame(i); const zz = bb ? map.getBoundsZoom(bb, false, room) : NaN; return isFinite(zz) ? clamp(zz, 2.5, 11) : NaN; };
+    /* one zoom for the whole replay (Codex + owner: no zooming in and out per day): the closest zoom at which every
+       ordinary day fits, at least 7.5. Only a day that does not fit at that zoom (a long flight) zooms out for itself. */
+    if (camZ === null) { const zs = TRIP.entries.slice(0, -1).map((_, i) => fitZ(i)).filter(isFinite); camZ = Math.max(7.5, Math.min(11, ...zs.filter(v => v >= 7.5), 11)); }
+    let z = fitZ(k); if (!isFinite(z)) return; z = z < camZ - 0.5 ? z : camZ;
+    const cur = map.getZoom();
+    const cx = (p.tl[0] + sz.x - p.br[0]) / 2, cy = (p.tl[1] + sz.y - p.br[1]) / 2;
+    const c = map.unproject(map.project(b.getCenter(), z).subtract([cx - sz.x / 2, cy - sz.y / 2]), z);
+    cancelAnimationFrame(camAnim);
+    if (Math.abs(z - cur) < 0.5) z = cur; camZ = z; if (Math.abs(z - cur) > 0.05) { map.flyTo(c, z, { duration: Math.max(0.7, dur / 1000), easeLinearity: 0.25 }); return; }
+    const pane = map.getPane('mapPane'), from = L.DomUtil.getPosition(pane), d = map.latLngToContainerPoint(c).subtract(sz.divideBy(2));
+    if (d.x * d.x + d.y * d.y < 1) return;
+    const t0 = performance.now(); let lastR = t0;
+    const tick = now => { const u = Math.min(1, (now - t0) / dur); L.DomUtil.setPosition(pane, from.subtract(d.multiplyBy(ease(u)))); map.fire('move');
+      if (now - lastR > 350 || u === 1) { lastR = now; map.fire('moveend'); } if (u < 1) camAnim = requestAnimationFrame(tick); };
+    camAnim = requestAnimationFrame(tick);
+  }
   /* r7.2 (owner): while the replay plays, the sheet steps down to its small size and one calm card above the
      controls shows the day: date and day number, title, place and the day's first photo. Day changes slide the card
      (new day in from the right, 260 ms). Stopping brings the sheet back to where it was. */
@@ -669,32 +749,57 @@
     if (on) {
       if (!el.hidden && el.classList.contains('on')) return; rcLast = -1; if (!desktop()) { rcSnap = snap; setSnap('peek', { refocus: false }); }
       const dk = [...document.querySelectorAll('#rdock,#scrub,#rstep')].find(d => d.offsetParent !== null);
-      const top = dk ? dk.getBoundingClientRect().top : innerHeight - 200; el.style.bottom = (innerHeight - top + 10) + 'px';
+      const top = dk ? dk.getBoundingClientRect().top : innerHeight - 200; el.style.bottom = (innerHeight - top + (Mini.LOOK ? 0 : 10)) + 'px';
       if (desktop()) { const pr = document.getElementById('panel').getBoundingClientRect(); el.style.right = (innerWidth - pr.left + 24) + 'px'; el.style.left = 'auto'; }
       el.hidden = false; requestAnimationFrame(() => el.classList.add('on'));
-      setTimeout(() => { const d2 = [...document.querySelectorAll('#rdock,#scrub,#rstep')].find(d => d.offsetParent !== null); if (d2) el.style.bottom = (innerHeight - d2.getBoundingClientRect().top + 10) + 'px'; }, 360);
+      setTimeout(() => { const d2 = [...document.querySelectorAll('#rdock,#scrub,#rstep')].find(d => d.offsetParent !== null); if (d2) el.style.bottom = (innerHeight - d2.getBoundingClientRect().top + (Mini.LOOK ? 0 : 10)) + 'px'; }, 360);
     } else {
       el.classList.remove('on'); setTimeout(() => { if (!el.classList.contains('on')) el.hidden = true; }, 260);
       if (rcSnap && !desktop()) { setSnap(rcSnap, { refocus: false }); } rcSnap = null;
     }
   }
+  /* FERN-36 draft: the day card and the play bar are one panel; the card sits on the bar, same left, same width */
+  function rCardDock(el) {
+    const dk = [...document.querySelectorAll('#rdock,#scrub,#rstep')].find(d => d.offsetParent !== null || getComputedStyle(d).position === 'fixed' && d.getBoundingClientRect().width > 0);
+    if (!dk) return; const r = dk.getBoundingClientRect(); if (!r.width) return;
+    el.style.left = r.left + 'px'; el.style.right = 'auto'; el.style.width = r.width + 'px'; el.style.bottom = (innerHeight - r.top) + 'px';
+  }
   function rCard(x) {
     const el = document.getElementById('rcard'); if (!el || el.hidden) return;
+    if (Mini.LOOK) rCardDock(el);
     const n = TRIP.entries.length, i = clamp(Math.round(x), 0, n - 1); if (i === rcLast) return;
     const dir = i > rcLast ? 1 : -1; rcLast = i; const e = TRIP.entries[i], m = (e.media || []).find(x => !isVid(x));
-    const html = `<div class="rc">${m ? `<img alt="" decoding="async" src="${Mini.img(m.src, 160)}">` : `<span class="rc-ph">${I('map-pin', 20)}</span>`}<div class="rc-t"><small>Tag ${i + 1} von ${n} · ${esc(fd(e.date))}</small><b>${title(e)}</b><span>${esc(placeShort(e) || town(e) || '')}</span></div></div>`;
+    const html = `<div class="rc">${m ? `<img alt="" decoding="async" src="${Mini.LOOK ? rcSrc(Mini.img(m.src, 160)) : Mini.img(m.src, 160)}">` : `<span class="rc-ph">${I('map-pin', 20)}</span>`}<div class="rc-t"><small>${esc(t('dayIn', i + 1, n))} · ${esc(fd(e.date))}</small><b>${title(e)}</b><span>${esc(placeShort(e) || town(e) || '')}</span></div></div>`;
     const old = el.firstElementChild, nw = document.createElement('div'); nw.innerHTML = html; const card = nw.firstElementChild; el.appendChild(card);
-    if (old && !reduced()) {
+    if (old && !reduced() && Mini.LOOK) { /* FERN-36 draft: a calm cross-fade with a small rise, no sideways jump */
+      old.style.zIndex = 0; card.style.zIndex = 1;
+      const sp = typeof rSpeed === 'number' ? rSpeed : 1; /* faster replay, shorter fade: the old card is gone before the new one is readable */
+      old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200 / sp, easing: 'ease-out', fill: 'forwards' }).onfinish = () => old.remove();
+      card.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 0, offset: 0.25 }, { opacity: 1, transform: 'none' }], { duration: 480 / sp, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    } else if (old && !reduced()) {
       old.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${-24 * dir}px)` }], { duration: 220, easing: EASE, fill: 'forwards' }).onfinish = () => old.remove();
       card.animate([{ opacity: 0, transform: `translateX(${24 * dir}px)` }, { opacity: 1, transform: 'none' }], { duration: 260, easing: EASE });
     } else if (old) old.remove();
   }
+  /* FERN-36 draft: replay speed 1x / 2x / 4x, a button next to the close button */
+  let rSpeed = 1;
+  function speedBtns() {
+    if (!Mini.LOOK) return;
+    [['#rdock', '#rdClose'], ['#scrub', null]].forEach(([host, before]) => {
+      const h = $(host); if (!h || $('.rspd', h)) return;
+      const b = document.createElement('button'); b.className = 'round rspd'; b.type = 'button';
+      b.onclick = e => { e.stopPropagation(); rSpeed = rSpeed === 1 ? 2 : rSpeed === 2 ? 4 : 1; syncSpeed(); };
+      if (before && $(before, h)) h.insertBefore(b, $(before, h)); else h.appendChild(b);
+    });
+    syncSpeed();
+  }
+  function syncSpeed() { $$('.rspd').forEach(b => { b.textContent = rSpeed + '×'; b.setAttribute('aria-label', t('speedL', rSpeed)); }); }
   function replay(from = 0) {
     if (!thread || mapMode !== 'trip' || reduced()) return;
     if (replaying) { stopReplay(); return; }
     const E = TRIP.entries, n = E.length; if (n < 2) return;
     if (from >= n - 1) from = 0;
-    closeOpenRow(); ended = false;
+    closeOpenRow(); ended = false; speedBtns();
     setPlayIcon(true); rSession(true); renderNow();
     if (pinLayer) { pinLayer.remove(); pinLayer = null; }
     const fr = overviewFrame(), m = rModel(), zs = legZooms(fr); rCardShow(true);
@@ -702,18 +807,29 @@
     thread.setDay(from); updateDayUI(from, true); followList(from, true);
 
 
+    camK = -2; camZ = null;
     const go = () => {
-      const t0 = performance.now() - xToEl(from, m); let last = performance.now(); cam.on = true; cam.vx = cam.vy = 0; cam.zoomAt = 0; document.body.classList.add('replaying');
+      const A = Mini.LOOK && from === 0 && thread.lead > 0 ? m.d[0] * 0.8 : 0; /* FERN-36 draft: the replay starts where the line starts: the way to stop 1 */
+      let vt = xToEl(from, m) - A, tPrev = performance.now(); let last = performance.now(); /* vt: replay time, runs rSpeed times as fast as the clock */ cam.on = true; cam.vx = cam.vy = 0; cam.zoomAt = 0; document.body.classList.add('replaying');
       const step = now => {
-        const el = now - t0, x = el < m.T0 ? elToX(el, m) : n - 1, k = Math.min(n - 2, Math.floor(x)), f = x - k;
+        vt += (now - tPrev) * (Mini.LOOK ? rSpeed : 1); tPrev = now; const el = vt, x = el < 0 ? -1 + ease(1 + el / A) : el < m.T0 ? elToX(el, m) : n - 1, k = x < 0 ? -1 : Math.min(n - 2, Math.floor(x)), f = x - k, x0 = Math.max(0, x);
         const zt = zs[k]; void f; /* each leg has one zoom; the damping makes the change between legs soft */
-        thread.setDay(x); camStep(thread.headLatLng(), zt, now - last, now); last = now;
-        updateDayUI(x, false); rCard(x); rUI.x = x;
+        thread.setDay(x); if (Mini.LOOK) { if (k !== camK && el < m.T0) { camK = k; camLeg(k, (k < 0 ? -el * 0.9 : m.d[k] * 0.62 - (el - xToEl(k, m))) / rSpeed); } } else camStep(thread.headLatLng(), zt, now - last, now); last = now;
+        updateDayUI(x0, false); rCard(x0); rUI.x = x0;
         if (el < m.T0) replayRaf = requestAnimationFrame(step); else finishReplay();
       };
       replayRaf = requestAnimationFrame(step);
     };
-    go();
+    if (Mini.LOOK) rPreload().then(() => { if (rUI.session && replaying) go(); }); else go(); /* stopped while loading: do not start */
+  }
+  /* FERN-36 draft: the photos of the replay card are loaded and decoded before the replay starts (at most 1.2 s wait) */
+  /* the server may forbid caching (publish sends no-store), so a preloaded photo is kept in memory as a blob and the card uses that copy */
+  const rcBlob = new Map(), rcSrc = u => rcBlob.get(u) || u;
+  function rPreload() {
+    const urls = [...new Set(TRIP.entries.map(e => { const m = (e.media || []).find(x => !isVid(x)); return m ? Mini.img(m.src, 160) : null; }).filter(Boolean))];
+    const one = u => rcBlob.has(u) ? Promise.resolve() : fetch(u).then(r => r.ok ? r.blob() : null).then(b => { if (!b) return; const bu = URL.createObjectURL(b); const im = new Image(); im.src = bu; return (im.decode ? im.decode() : Promise.resolve()).then(() => { rcBlob.set(u, bu); }); }).catch(() => {});
+    const all = Promise.all(urls.map(one));
+    return Promise.race([all, new Promise(r => setTimeout(r, 1200))]);
   }
   /* what happens at the end: fit over 700 ms + 'Nochmals abspielen' button beside the fit button,
      c = the play control becomes an outlined 'Nochmals' button and the map stays, d = 'Rueckblick beendet' for 3 s and a replay arrow */
@@ -722,7 +838,7 @@
     const n = TRIP.entries.length;ended = true;
     setPlayIcon(false);updateDayUI(n - 1, true);followList(n - 1, true);rSession(false);renderNow();
     const fr = overviewFrame();
-    fitB(fr.b, { pads: fr.pads, maxZoom: fr.maxZoom, fly: true, duration: 0.7 });
+    if (!Mini.LOOK) fitB(fr.b, { pads: fr.pads, maxZoom: fr.maxZoom, fly: true, duration: 0.7 }); /* draft: the map stays zoomed in on the last day */
     pulseNewest();
     replayRaf = setTimeout(renderPins, 1200);
   }
@@ -732,15 +848,14 @@
   }
   $('#replay').onclick = () => { if (ended && !replaying) { replay(0); return; } replay(rUI.x > 0 && rUI.x < TRIP.entries.length - 1 && rUI.session ? rUI.x : 0); };
   $('#again').onclick = () => replay(0);
-  document.addEventListener('pointerdown', e => { if (replaying && !e.target.closest('#replay,.rctl')) stopReplay(); }, true);
+  document.addEventListener('pointerdown', e => { if (replaying && !e.target.closest('#replay,.rctl,.rspd,#sdPlay')) stopReplay(); }, true);
   /* r7: 'Jetzt' goes to where the travellers are now (the latest known position, the same place the live line and the weather use) */
   $('#here').onclick = () => {
     stopReplay(); const go = () => {
       const e = LIVET && LIVET.entries.filter(x => x.ll).slice(-1)[0];
       /* on a running trip the phone's position (api/now) is newer than the last day */
       const ph = phoneNow(), ll = ph ? ph.ll : e && e.ll; if (!ll) return;
-      ignoreUntil = performance.now() + 1500; /* the sheet snapping to peek scrolls the day list, which would fly back to a day */
-      if (openIdx >= 0) closeOpenRow(); setSnap('peek', { refocus: false }); setTimeout(() => focusLL(ll, 12, { duration: 1.1 }), 60);
+      ignoreUntil = performance.now() + 1500; if (openIdx >= 0) closeOpenRow(); setSnap('peek', { refocus: false }); setTimeout(() => focusLL(ll, 12, { duration: 1.1 }), 60);
     };
     if (TRIP.id !== LIVE || mapMode !== 'trip') { openTrip(LIVE); setTimeout(go, 1300); } else go();
   };
@@ -750,6 +865,8 @@
     const pts = thread.info.flatMap(x => x.s.pts).concat(TRIP.entries.filter(e => e.ll).map(e => e.ll));
     fitB(L.latLngBounds(pts), { maxZoom: 8, fly: true });
   };
+  /* FERN-36 draft: on desktop the map buttons live in the play bar, one dock at the bottom of the map */
+  if (Mini.LOOK && desktop()) { const s = $('#scrub'); s.insertBefore($('#ctl'), s.firstChild); document.documentElement.classList.add('lk-dock'); }
   /* controls */
   (function () {
     const exit = () => { stopReplay(); rSession(false); ended = false; renderReplayBtn(); renderNow(); const fr = overviewFrame(); fitB(fr.b, { pads: fr.pads, maxZoom: fr.maxZoom, fly: true }); };
@@ -852,6 +969,7 @@
   /* ---------- header ---------- */
   const hasBudget = () => !!(TRIP && TRIP.budget);
   function renderHead() {
+    if (['C', 'D', 'E'].includes(Mini.LOOK) && TRIP && TRIP.figures && !$('#tfigs')) { const sp = document.createElement('span'); sp.id = 'tfigs'; sp.setAttribute('aria-hidden', 'true'); const ti = $('#title'); ti.parentNode.insertBefore(sp, ti); const u = TRIP.figures === true ? 'figures/' + TRIP.id + '.svg' : String(TRIP.figures).replace(/^\//, ''); fetch(u).then(r => r.ok ? r.text() : fetch('figures/party-default.svg').then(x => x.text())).then(s => { sp.innerHTML = s; }); }
     document.body.dataset.mode = mapMode;
     const plan = mapMode === 'plan', planTabs = plan && false;
     $('#title').textContent = plan ? t('plan') : TRIP.title;
@@ -865,7 +983,7 @@
     });
     placeTabInd();
     { const cv = INDEX && INDEX.trips.find(x => x.id === TRIP.id), tc = $('#tcover'); tc.hidden = !(cv && cv.cover && !plan); if (!tc.hidden) tc.src = Mini.img(cv.cover, 160); }
-    $('#acc').innerHTML = `${I('circle-user', 18)}<span>${esc(S.guest ? S.guest.name : myName())}</span>`; $('#acc').title = t('menu'); $('#acc').setAttribute('aria-label', t('menu'));
+    $('#acc').innerHTML = `${I('circle-user', 18)}<span>${esc(S.guest ? S.guest.name : myName())}</span>`; $('#acc').title = t('menu'); $('#acc').setAttribute('aria-label', t('menu')); if (Mini.LOOK) { const nm = S.guest ? S.guest.name : myName(); $('#acc').title = nm; $('#acc').setAttribute('aria-label', t('accL', nm)); }
     $('#hint').hidden = !(S.hint && tab === 'days' && mapMode === 'trip') || false || false; $('#hintT').textContent = t('hintDay'); $('#hintX').innerHTML = I('x', 16, 2); $('#hintX').setAttribute('aria-label', t('hintX'));
     const fl = t('overview');
     $('#fit').innerHTML = I('globe', 18) + fl; $('#fit').title = t('fit'); $('#fit').setAttribute('aria-label', t('fit'));
@@ -1350,7 +1468,7 @@
       }).join('');
     }
     const sr = da.sunrise[0].slice(11, 16), ss = da.sunset[0].slice(11, 16), wind = `${num(c.wind_speed_10m)} km/h`, rainNow = `${nf(+c.precipitation)} mm`;
-    const F = [['wind', wind, 'Wind'], ['droplets', rainNow, 'Regen'], ['sunrise', sr, 'Aufgang'], ['sunset', ss, 'Untergang']];
+    const F = [['wind', wind, t('wWind')], ['droplets', rainNow, t('wRain')], ['sunrise', sr, t('wRise')], ['sunset', ss, t('wSet')]];
     const facts = `<div class="wfacts wf-b">${F.map(([ic, v, l]) => `<span class="fc"><span class="fv">${I(ic, 16)}${v}</span><small>${l}</small></span>`).join('')}</div>`;
     /* place line */
     let ph;
@@ -1371,7 +1489,7 @@
     const f = md => new Date("2027-" + md + 'T12:00:00').toLocaleDateString(loc(), { day: 'numeric', month: 'short' }).replace('.', '');
     const ic = s => s.rain >= 35 ? 'cloud-rain' : s.rain >= 20 ? 'cloud-sun' : 'sun';
     const rows = PLAN.slice(0, 8).map(s => `<div class="po"><span class="pn"><b>${esc(s.n)}</b><small>${esc(f(s.from))}${s.to !== s.from ? '–' + esc(f(s.to)) : ''}</small></span><span class="pi">${I(ic(s), 20, 1.6)}</span><span class="pt">${deg(s.tn)} / ${deg(s.tx)}</span><span class="pr">${num(s.rain)} %</span></div>`).join('');
-    return `<section class="wout"><h3>Was uns erwartet</h3><p class="wnote">Übliches Wetter an den Orten der Weltreise 2027, ab ${esc(start.toLocaleDateString(loc(), { day: 'numeric', month: 'long' }))} · noch ${dd} Tage. Regen = Chance auf einen Regentag.</p><div class="pos">${rows}</div>${PLAN.length > 8 ? `<p class="wnote">und ${PLAN.length - 8} weitere Orte</p>` : ''}</section>`;
+    return `<section class="wout"><h3>${esc(t('wxAhead'))}</h3><p class="wnote">${esc(t('planWx', start.toLocaleDateString(loc(), { day: 'numeric', month: 'long' }), dd))}</p><div class="pos">${rows}</div>${PLAN.length > 8 ? `<p class="wnote">${esc(t('morePlaces', PLAN.length - 8))}</p>` : ''}</section>`;
   }
   /* h3: undefined = the default title, null = none, string = that title. */
   function historyWx(h3) {
@@ -1443,7 +1561,7 @@
     h += `<div class="big">${chf(tot)}${plan ? `<small>${t('of')} ${chf(plan)}</small>` : ''}</div>`;
     if (plan) {
       h += `<div class="bar${over ? ' over' : ''}"><i style="width:${Math.min(100, tot / plan * 100)}%"></i></div>`;
-      h += `<div class="stats"><div><small>Pro Tag</small><b>${chf(tot / days)}</b></div><div><small>Geplant pro Tag</small><b>${chf(perPlan)}</b></div></div>`;
+      h += `<div class="stats"><div><small>${esc(t('perDayL'))}</small><b>${chf(tot / days)}</b></div><div><small>${esc(t('planPerDay'))}</small><b>${chf(perPlan)}</b></div></div>`;
     }
     /* categories */
     const catName = k => esc(t('cat')[k] || k);
@@ -1451,7 +1569,7 @@
     catH = catRows.map(([k, v]) => `<div class="cat" role="group" aria-label="${esc(catName(k))}: CHF ${num(v)}, ${Math.round(v / catSum * 100)} Prozent"><span aria-hidden="true">${catName(k)}</span><span class="b"><i style="width:${v / catRows[0][1] * 100}%"></i></span><span class="v">${num(v)}<small>${Math.round(v / catSum * 100)} %</small></span></div>`).join('');
     /* charts */
     const cumC = H => lineChart(cum, plan, E, H), dayC = (H, lab) => barChart(per, perPlan, E, H, lab);
-    h += `<h3>${t('cats')}</h3>${catH}<h3>Ausgaben im Verlauf</h3>${cumC()}<details class="dis"><summary>Ausgaben pro Tag${I('chevron-down', 16)}</summary>${dayC()}</details>`;
+    h += `<h3>${t('cats')}</h3>${catH}<h3>${esc(t('spendCourse'))}</h3>${cumC()}<details class="dis"><summary>${esc(t('spendPerDay'))}${I('chevron-down', 16)}</summary>${dayC()}</details>`;
     /* countries and places */
     const home = TRIP.entries.length ? (INDEX && INDEX.home) || 'CH' : 'CH';
     const byC = {};
@@ -1535,7 +1653,7 @@
   }
   /* ---------- trips: a list by year (no map list). ----------- */
   const monS = d => new Date(d + 'T12:00:00').toLocaleDateString(loc(), { month: 'short' });
-  const shortRange = (a, b) => { const A = new Date(a + 'T12:00:00'), B = new Date(b + 'T12:00:00'); if (a === b) return `${A.getDate()}. ${monS(a)}`; return A.getMonth() === B.getMonth() && A.getFullYear() === B.getFullYear() ? `${A.getDate()}.–${B.getDate()}. ${monS(b)}` : `${A.getDate()}. ${monS(a)} – ${B.getDate()}. ${monS(b)}`; };
+  const shortRange = (a, b) => { const A = new Date(a + 'T12:00:00'), B = new Date(b + 'T12:00:00'); if (S.lang !== 'de') { try { const f = new Intl.DateTimeFormat(loc(), { day: 'numeric', month: 'short' }); return a === b ? f.format(A) : f.formatRange(A, B).replace(/[\u2009\u202f\u00a0]/g, ' '); } catch (e) {} } /* FERN-36: en/hu dates from Intl, de unchanged */ if (a === b) return `${A.getDate()}. ${monS(a)}`; return A.getMonth() === B.getMonth() && A.getFullYear() === B.getFullYear() ? `${A.getDate()}.–${B.getDate()}. ${monS(b)}` : `${A.getDate()}. ${monS(a)} – ${B.getDate()}. ${monS(b)}`; };
   const noYear = s => plain(s).replace(/\s+(19|20)\d\d$/, '');
   const tripsMeta = () => ({ n: INDEX.trips.length, y: Math.min(...INDEX.trips.map(x => +x.from.slice(0, 4))) });
   const lastPlaced = T => (T.entries.filter(x => x.ll).slice(-1)[0]) || null;
@@ -1547,13 +1665,13 @@
     const tdx = `<span class="tdx"><span>${esc(t('nDays', nd))}</span><small>${esc(cn)}</small></span>${I('chevron-right', 16)}`;
     let sk = '';
     if (ROUTES[tr.id]) sk = `<span class="skt${live ? ' cur' : ''}">${sketch2(ROUTES[tr.id], false, 72, 48, { pad: 8, stroke: 2 })}</span>`; /* no route line: no empty box */
-    return `<button class="${cls} two" data-id="${tr.id}">${img()}<span class="m"><b>${clean(noYear(tr.title))}${live ? `<span class="atag">${LIVET && LIVET.to < TODAY ? 'Zuletzt' : 'Unterwegs'}</span>` : ''}</b><small><span class="nw">${esc(shortRange(tr.from, to))}</span> · <span class="nw">${esc(t('nDays', nd))}</span></small></span>${sk}</button>`;
+    return `<button class="${cls} two" data-id="${tr.id}">${img()}<span class="m"><b>${clean(noYear(tr.title))}${live ? `<span class="atag">${esc(t(LIVET && LIVET.to < TODAY ? 'tagLast' : 'tagOn'))}</span>` : ''}</b><small><span class="nw">${esc(shortRange(tr.from, to))}</span> · <span class="nw">${esc(t('nDays', nd))}</span></small></span>${sk}</button>`;
     return `<button class="${cls}" data-id="${tr.id}">${img()}<span class="m"><b>${clean(tr.title)}</b><small>${esc(rangeTxt(tr.from, to))}</small><small>${t('nDays', nd)}</small></span>${sk}</button>`;
   }
   function planRow() {
     const left = daysTo('2027-03-01'), on = mapMode === 'plan' ? 'on' : '', pp = PLAN.map(s => [s.lat, shL(s.lon)]);
     const sk = `<span class="skt plan">${sketch2(pp, true, 72, 48, { pad: 8, stroke: 2 })}</span>`;
-    return `<button class="trip next ${on}" data-plan="1"><span class="ph">${I('globe', 22)}</span><span class="m"><b>${t('plan')}<span class="ptag">Geplant</span></b><small>Start 1. März 2027 · noch ${left} ${pl(left, 'Tag', 'Tage')}</small></span>${sk}</button>`;
+    return `<button class="trip next ${on}" data-plan="1"><span class="ph">${I('globe', 22)}</span><span class="m"><b>${t('plan')}<span class="ptag">${esc(t('planned'))}</span></b><small>${esc(t('planStart', left))}</small></span>${sk}</button>`;
     return `<button class="trip next ${on}" data-plan="1"><span class="ph">${I('globe', 22)}</span><span class="m"><b>${t('plan')}</b><small>${t('planShort', left)}</small></span>${sk}</button>`;
   }
   function tripsHTML() {
@@ -1592,9 +1710,10 @@
   /* the list of all trips as its own full-height sheet */
   function openTripsSheet() {
     const m = tripsMeta();
-    openSheet(`<div class="shead tsh"><h2>Unsere Reisen</h2><span class="muted">${m.n} Reisen seit ${m.y}</span><button class="round tsx" id="tsx" aria-label="${esc(t('close'))}">${I('x', 20, 2)}</button></div><div class="tsbody" id="tsb">${tripsHTML()}</div>`, null, 'tripsheet');
+    openSheet(`<div class="shead tsh"><h2>${esc(t('tripsH'))}</h2><span class="muted">${esc(t('tripsSince', m.n, m.y))}</span><button class="round tsx" id="tsx" aria-label="${esc(t('close'))}">${I('x', 20, 2)}</button></div><div class="tsbody" id="tsb">${Mini.LOOK ? `<button class="allbtn" id="allGo">${I('globe', 20)}<span><b>${esc(t('allMap'))}</b><small>${esc((() => { const tt = INDEX.trips.filter(x => (x.from || '') <= TODAY), cc = new Set(tt.flatMap(x => x.countries || [])); return t('nTrips', tt.length) + ' · ' + t('nLands', cc.size); })())}</small></span>${I('chevron-right', 18)}</button>` : ''}${tripsHTML()}</div>`, null, 'tripsheet');
     const root = $('#tsb'); bindTrips(root, (id, el) => { popLayer(); setTimeout(() => tripsOpen(id, el), 280); });
     $('#tsx').onclick = popLayer;
+    const ag = $('#allGo'); if (ag) ag.onclick = () => { popLayer(); setTimeout(openAll, 280); };
   }
   /* the plan: decides what the sheet shows (: plan view */
   function openPlan() {
@@ -1622,6 +1741,74 @@
     if (!desktop()) collapse();
   }
 
+
+  /* ==================== FERN-36 draft: ALLE REISEN ====================
+     Every country we have been to, tinted; the selected trip's countries stronger; one photo pin per trip at the
+     middle of its route; a strip of trip cards at the bottom; 'Zurück' returns to the trip that was open. */
+  let allLayer = null, allSel = null, allBack = null;
+  const allDone = tr => (tr.from || '') <= TODAY;
+  function openAll() {
+    stopReplay(); clearOverlays(); if (tripsLayer) { tripsLayer.remove(); tripsLayer = null; }
+    mapMode = 'all'; allBack = TRIP && TRIP.id; document.body.classList.add('allv');
+    const trips = INDEX.trips.filter(allDone), cc = [...new Set(trips.flatMap(t => t.countries || []))];
+    map.setMinZoom(1); map.setWrap(true); map.setVisited([], cc, null);
+    allLayer = L.layerGroup().addTo(map);
+    const lines = {}, pins = {}, spots = [];
+    trips.forEach(tr => {
+      const R = ROUTES[tr.id]; if (!R || R.length < 1) return;
+      if (R.length > 1) lines[tr.id] = routeLine(tr.id, { weight: 2, color: cssv('--sv-line-strong'), opacity: 0.9 }).addTo(allLayer);
+      spots.push({ tr, ll: L.latLngBounds(R).getCenter() });
+    });
+    /* pins closer than 52 px become one pin with a count; tapping it zooms in until they part */
+    const pinLayer2 = L.layerGroup().addTo(allLayer);
+    const drawPins = () => {
+      pinLayer2.clearLayers(); Object.keys(pins).forEach(k => delete pins[k]);
+      const groups = [];
+      spots.forEach(s => { const pt = map.latLngToLayerPoint(s.ll); const g = s.tr.id !== allSel && groups.find(g => !g.sel && g.pt.distanceTo(pt) < 52); if (g) g.items.push(s); else groups.push({ pt, items: [s], sel: s.tr.id === allSel }); });
+      groups.forEach(g => {
+        const first = g.items[0].tr, many = g.items.length > 1, cov = first.cover ? Mini.img(first.cover, 160) : '';
+        const ll = many ? L.latLngBounds(g.items.map(s => s.ll)).getCenter() : g.items[0].ll;
+        const m = L.marker(ll, { zIndexOffset: g.sel ? 1600 : 800, keyboard: true, title: many ? g.items.map(s => clean(s.tr.title)).join(', ') : clean(first.title), icon: L.divIcon({ className: 'allpin' + (many ? ' many' : '') + (!many && allSel === first.id ? ' sel' : ''), iconSize: [40, 40], iconAnchor: [20, 20],
+          html: `<span class="ap">${cov ? `<img alt="" src="${esc(cov)}">` : I('map-pin', 18)}</span>${many ? `<span class="an">${g.items.length}</span>` : `<span class="al">${clean(first.title)}</span>`}` }) });
+        m.on('click', () => {
+          if (!many) { allPick(first.id, true); return; }
+          const b = L.latLngBounds(g.items.flatMap(s => ROUTES[s.tr.id]));
+          const z = Math.min(map.getBoundsZoom(b, false, L.point(80, 240)), 12);
+          if (z > map.getZoom() + 0.5) fitB(b, { fly: true, duration: .8, maxZoom: 12, pads: { tl: [40, 90], br: [40, 150] } });
+          else allPick(first.id, true);
+        });
+        g.items.forEach(s => { pins[s.tr.id] = m; });
+        m.addTo(pinLayer2);
+      });
+    };
+    map.on('zoomend', drawPins); allLayer._off = () => map.off('zoomend', drawPins); allLayer._redraw = drawPins; drawPins();
+    const n = trips.length, k = cc.length;
+    let ui = $('#allui'); if (ui) ui.remove(); ui = document.createElement('div'); ui.id = 'allui';
+    ui.innerHTML = `<div class="allbar"><button class="btn light" id="allX">${I('arrow-left', 18, 2)}<span>${esc(t('back'))}</span></button>
+        <div class="allh"><b>${esc(t('allT'))}</b><small>${esc(t('nTrips', n))} · ${esc(t('nLands', k))}</small></div>
+        <div class="alleg"><span><i class="lv"></i>${esc(t('visited'))}</span><span><i class="ls"></i>${esc(t('selected'))}</span></div></div>
+      <div class="allstrip" id="allstrip">${trips.map(tr => `<button class="allcard" data-id="${esc(tr.id)}">${tr.cover ? `<img alt="" src="${esc(Mini.img(tr.cover, 160))}">` : `<span class="ph">${I('map-pin', 18)}</span>`}<span class="t"><b>${clean(tr.title)}</b><small>${esc(rangeTxt(tr.from, tr.to))}${(tr.countries || []).length ? ' · ' + (tr.countries || []).map(cName).join(', ') : ''}</small></span><span class="go">${esc(t('openT'))}</span></button>`).join('')}</div>`;
+    document.body.appendChild(ui);
+    $('#allX').onclick = () => closeAll();
+    $$('.allcard', ui).forEach(c => c.onclick = e => { const id = c.dataset.id; if (e.target.closest('.go') || allSel === id) { closeAll(id); return; } allPick(id, false); });
+    allLayer._lines = lines; allLayer._pins = pins; allLayer._cc = cc;
+    const pts = trips.flatMap(tr => ROUTES[tr.id] || []);
+    if (pts.length) fitB(L.latLngBounds(pts), { fly: true, duration: 1, maxZoom: 5, pads: { tl: [40, 90], br: [40, 150] } });
+  }
+  function allPick(id, fromMap) {
+    if (!allLayer) return; allSel = id; const tr = INDEX.trips.find(x => x.id === id); if (!tr) return;
+    Object.entries(allLayer._lines).forEach(([k, l]) => { l.setStyle(k === id ? { color: AC(), weight: 3 } : { color: cssv('--sv-line-strong'), weight: 2 }); if (k === id) l.bringToFront(); });
+    allLayer._redraw();
+    map.setVisited(tr.countries || [], allLayer._cc, null);
+    $$('#allstrip .allcard').forEach(c => c.classList.toggle('sel', c.dataset.id === id));
+    const card = $(`#allstrip .allcard[data-id="${id}"]`); if (card && fromMap) card.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', inline: 'center', block: 'nearest' });
+    const R = ROUTES[id]; if (R && R.length) fitB(L.latLngBounds(R), { fly: true, duration: .8, maxZoom: 7, pads: { tl: [40, 90], br: [40, 150] } });
+  }
+  function closeAll(openId) {
+    if (allLayer) { allLayer._off(); allLayer.remove(); allLayer = null; } allSel = null; const ui = $('#allui'); if (ui) ui.remove();
+    document.body.classList.remove('allv'); map.setWrap(false);
+    openTrip(openId || allBack || LIVE);
+  }
   /* ==================== HEADER, MAP PER TAB, DESKTOP ==================== */
   let tripsLayer = null, tripLines = {}, wxPill = null, mapKey = '', dataLeave = null, selTrip = null, hovT = 0;
   const worldTrips = () => INDEX.trips.filter(tr => ROUTES[tr.id] && ROUTES[tr.id].length > 1);
@@ -1652,7 +1839,7 @@
   function tripPreviewBar() {
     const tr = INDEX.trips.find(x => x.id === selTrip); if (!tr) return '';
     const to = tr.id === LIVE && LIVET ? LIVET.to : tr.to;
-    return `<div class="tprev" id="tprev"><span class="m"><b>${clean(tr.title)}</b><small>${esc(rangeTxt(tr.from, to))} · ${esc(t('nDays', nDays(tr.from, to)))}</small></span><button class="btn dark sm" id="tpOpen">Reise öffnen</button></div>`;
+    return `<div class="tprev" id="tprev"><span class="m"><b>${clean(tr.title)}</b><small>${esc(rangeTxt(tr.from, to))} · ${esc(t('nDays', nDays(tr.from, to)))}</small></span><button class="btn dark sm" id="tpOpen">${esc(t('openTrip'))}</button></div>`;
   }
   function tripPreview(id) {
     if (!INDEX.trips.find(x => x.id === id)) return;
@@ -1697,7 +1884,7 @@
   /* ---------- desktop (timeline, panel) and the buttons the options add ---------- */
   function dockLabel() {
     const e = TRIP && TRIP.entries[curIdx]; if (!e) return;
-    const no = t('dayOf', dayNo(e), nDays(TRIP.from, TRIP.to)), a = $('#sdNo'), b = $('#stLbl');
+    const no = Mini.LOOK ? t('dayIn', curIdx + 1, TRIP.entries.length) /* FERN-36 draft: one day count everywhere (diary days, as on the card) */ : t('dayOf', dayNo(e), nDays(TRIP.from, TRIP.to)), a = $('#sdNo'), b = $('#stLbl');
     if (a) a.textContent = `${fd(e.date)} · ${no}`; if (b) b.textContent = no;
   }
   function dataInit() {
@@ -1968,7 +2155,7 @@
     if (otOff === null) { otOff = Math.round(e.ll[1] / 15) * 3600; const d = await fetchWx(e.ll); if (d && d.utc_offset_seconds != null) otOff = d.utc_offset_seconds; }
     const now = Date.now(), their = new Date(now + otOff * 1000), hh = their.getUTCHours(), mm = their.getUTCMinutes();
     const mine = -new Date().getTimezoneOffset() * 60, diffH = Math.round((otOff - mine) / 360) / 10;
-    const day = hh >= 6 && hh < 20, dtxt = diffH === 0 ? 'gleiche Zeit wie bei dir' : `${Math.abs(diffH).toString().replace('.', ',')} Std. ${diffH > 0 ? 'weiter' : 'zurück'} als bei dir`;
+    const day = hh >= 6 && hh < 20, dtxt = diffH === 0 ? t('sameTime') : t('tzDiff', S.lang === 'en' ? String(Math.abs(diffH)) : Math.abs(diffH).toString().replace('.', ','), diffH > 0);
     const wd = their.toLocaleDateString(loc(), { weekday: 'short', timeZone: 'UTC' }).replace('.', '');
     /* r7.2 (owner: "uses too much space"): one small line, e.g. [sun] 16:52 Bangkok +6 h */
     const dShort = diffH === 0 ? '' : `${diffH > 0 ? '+' : '−'}${Math.abs(diffH).toString().replace('.', ',')} h`;
@@ -1984,7 +2171,7 @@
   async function applyAccess() {
     const st = stranger(), lan = $('#landing'), was = document.body.classList.contains('stranger');
     ['#panel', '#ctl', '#ourtime'].forEach(q2 => { const el = document.querySelector(q2); if (el) el.inert = st; });
-    mapEl.setAttribute('role', 'region'); mapEl.setAttribute('aria-roledescription', 'Karte'); mapEl.setAttribute('aria-label', st ? 'Karte' : `Karte: ${TRIP ? plain(TRIP.title) : ''}`);
+    mapEl.setAttribute('role', 'region'); mapEl.setAttribute('aria-roledescription', t('mapRole')); mapEl.setAttribute('aria-label', t('mapOf', st || !TRIP ? '' : plain(TRIP.title)));
     document.body.classList.toggle('stranger', st);
     clearTimeout(lan._t);
     if (st) { lan.classList.remove('leave'); lan.hidden = false; }
@@ -2099,7 +2286,7 @@
     const thumb = f => `media/${f.path.replace(/^trips\/([^/]+)\/media\//, '$1/')}?w=640`;
     const filesLi = up.map(f => `<li><span>${esc(f.path)}</span><span>${f.new ? 'neu' : 'geändert'}</span></li>`).join('') + del.map(f => `<li><span>${esc(f.path || f)}</span><span>gelöscht</span></li>`).join('');
     const nDays = (c.daysNew || 0) + (c.daysChanged || 0), nPics = (c.photos || 0) + (c.videos || 0);
-    return `<ul class="sum">${nDays ? `<li><b>${c.daysNew ? `${c.daysNew} ${c.daysNew === 1 ? 'neuer Tag' : 'neue Tage'}` : ''}${c.daysNew && c.daysChanged ? ', ' : ''}${c.daysChanged ? `${c.daysChanged} ${c.daysChanged === 1 ? 'Tag geändert' : 'Tage geändert'}` : ''}</b><div class="sl">${ent.slice(0, 6).map(dayRow).join('')}</div></li>` : ''}
+    return `<ul class="sum">${nDays ? `<li><b>${c.daysNew ? t('daysNew', c.daysNew) : ''}${c.daysNew && c.daysChanged ? ', ' : ''}${c.daysChanged ? t('daysChg', c.daysChanged) : ''}</b><div class="sl">${ent.slice(0, 6).map(dayRow).join('')}</div></li>` : ''}
         ${nPics ? `<li><b>${nPics} ${nPics === 1 ? 'Foto' : 'Fotos'}</b><div class="thumbs">${pics.slice(0, 4).map(f => `<img src="${esc(thumb(f))}" alt="" width="48" height="48">`).join('')}${nPics > 4 ? `<span class="more">+${nPics - 4}</span>` : ''}</div></li>` : ''}
         ${c.settings ? '<li><b>Einstellungen geändert</b></li>' : ''}${c.guests ? '<li><b>Gästeliste geändert</b></li>' : ''}${del.length ? `<li><b>${del.length} gelöscht</b></li>` : ''}
         <li class="det"><button id="sdet" aria-expanded="false"><span>Details · ${esc(filesTxt(p.files || up.length))}</span>${I('chevron-down', 16)}</button><div class="detp"><div class="deti"><ul class="files mono">${filesLi}</ul></div></div></li></ul>`;
