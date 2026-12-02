@@ -312,7 +312,7 @@ html.lk .skt{background:transparent;width:56px;height:40px;color:var(--sv-muted,
 html.lk .trip .skt .sk{width:56px;height:40px}
 html.lk .skt.cur{color:var(--sv-accent,var(--red))}
 html.lk .atag,html.lk .ptag{text-transform:none;letter-spacing:0;font-size:.6875rem;font-weight:600;padding:1px 7px;border-radius:6px;border:0;vertical-align:2px;background:var(--sv-surface-2);color:var(--sv-muted,var(--mute))}
-html.lk .atag{background:color-mix(in srgb,var(--sv-accent,var(--red)) 14%,transparent);color:var(--sv-accent,var(--red))}
+html.lk .atag{background:color-mix(in srgb,var(--sv-accent,var(--red)) 14%,transparent);color:color-mix(in srgb,var(--sv-accent,var(--red)) 62%,var(--sv-text))} /* mixed with the text colour: 4.5:1 in light and dark (axe) */
 @media (min-width:900px){html.lk .trip img,html.lk .trip .ph{width:64px;height:64px}html.lk .skt,html.lk .trip .skt .sk{width:72px;height:48px}html.lk .tsbody{padding:0 20px 24px}}
 /* Alle Reisen cards: dates may take a second line instead of being cut */
 .allcard .t small{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}

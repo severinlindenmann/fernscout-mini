@@ -148,15 +148,15 @@
     },
   };
   /* FERN-36: words the map draft added, and words that were written into the code in German */
-  Object.assign(T.de, { spendCourse: 'Ausgaben im Verlauf', spendPerDay: 'Ausgaben pro Tag', dayW: 'Tag', timeline: 'Zeitleiste', wWind: 'Wind', wRain: 'Regen', wRise: 'Aufgang', wSet: 'Untergang', wxAhead: 'Was uns erwartet', planWx: (d, n) => `Übliches Wetter an den Orten der Weltreise 2027, ab ${d} · noch ${n} ${pl(n, 'Tag', 'Tage')}. Regen = Chance auf einen Regentag.`, morePlaces: n => `und ${n} weitere Orte`, perDayL: 'Pro Tag', planPerDay: 'Geplant pro Tag', planned: 'Geplant', planStart: n => `Start 1. März 2027 · noch ${n} ${pl(n, 'Tag', 'Tage')}`, tripsH: 'Unsere Reisen', tripsSince: (n, y) => `${n} ${pl(n, 'Reise', 'Reisen')} seit ${y}`, tagOn: 'Unterwegs', tagLast: 'Zuletzt', liveAgo: n => `vor ${n} Std. hier`, dayIn: (i, n) => `Tag ${i} von ${n}`, speedL: n => `Tempo ${n}-fach, tippen zum Ändern`, accL: n => `Konto: ${n}`,
+  Object.assign(T.de, { replayL: 'Rückblick', nowBtn: 'Jetzt', toHere: 'Zum aktuellen Ort', allDaysL: 'Zurück zu allen Tagen', allDays: 'Alle Tage', shareDay: 'Diesen Tag teilen', beforeAfter: 'Vor und nach der Reise', yearH: 'Jahr', codeSent: m => `Wir haben einen Code an <b>${m}</b> geschickt. Du kannst auch einfach auf den Link in der Mail tippen.`, codeLbl: 'Code aus der Mail', signInB: 'Anmelden', resendB: 'Code nochmals schicken', otherMail: 'Andere Adresse', welcomeBack: (n, m) => `Willkommen zurück, <b>${n}</b>. Deine Anmeldung ist abgelaufen. Wir schicken dir einen neuen Link an ${m}.`, newLinkB: 'Neuen Link schicken', notMe: n => `Nicht ${n}?`, emailL: 'E-Mail', mailPh: 'name@beispiel.ch', sendCodeB: 'Code schicken', codeFine: 'Du bekommst einen Code per Mail und bleibst danach ein Jahr angemeldet.', codeOnWay: 'Neuer Code ist unterwegs.', resendIn: n => `Nochmals schicken (${n} s)`, lastInC: c => `Zuletzt in ${c}`, ourTitle: (wd, d) => `Bei uns: ${wd}, ${d}`, ourAria: (p, tm, d) => `Bei uns in ${p} ist es ${tm}, ${d}`, grabL: 'Fenster aufziehen', spendCourse: 'Ausgaben im Verlauf', spendPerDay: 'Ausgaben pro Tag', dayW: 'Tag', timeline: 'Zeitleiste', wWind: 'Wind', wRain: 'Regen', wRise: 'Aufgang', wSet: 'Untergang', wxAhead: 'Was uns erwartet', planWx: (d, n) => `Übliches Wetter an den Orten der Weltreise 2027, ab ${d} · noch ${n} ${pl(n, 'Tag', 'Tage')}. Regen = Chance auf einen Regentag.`, morePlaces: n => `und ${n} weitere Orte`, perDayL: 'Pro Tag', planPerDay: 'Geplant pro Tag', planned: 'Geplant', planStart: n => `Start 1. März 2027 · noch ${n} ${pl(n, 'Tag', 'Tage')}`, tripsH: 'Unsere Reisen', tripsSince: (n, y) => `${n} ${pl(n, 'Reise', 'Reisen')} seit ${y}`, tagOn: 'Unterwegs', tagLast: 'Zuletzt', liveAgo: n => `vor ${n} Std. hier`, dayIn: (i, n) => `Tag ${i} von ${n}`, speedL: n => `Tempo ${n}-fach, tippen zum Ändern`, accL: n => `Konto: ${n}`,
     allMap: 'Alle Reisen auf der Karte', allMapSub: 'Alle Länder, in denen wir waren', allT: 'Alle Reisen', back: 'Zurück', nTrips: n => `${n} ${pl(n, 'Reise', 'Reisen')}`, nLands: n => `${n} ${pl(n, 'Land', 'Länder')}`,
     visited: 'Besucht', selected: 'Ausgewählt', openT: 'Öffnen', openTrip: 'Reise öffnen', sameTime: 'gleiche Zeit wie bei dir', tzDiff: (h, ahead) => `${h} Std. ${ahead ? 'weiter' : 'zurück'} als bei dir`, mapOf: s => s ? `Karte: ${s}` : 'Karte', mapRole: 'Karte',
     daysNew: n => `${n} ${pl(n, 'neuer Tag', 'neue Tage')}`, daysChg: n => `${n} ${pl(n, 'Tag geändert', 'Tage geändert')}` });
-  Object.assign(T.en, { spendCourse: 'Spending over time', spendPerDay: 'Spending per day', dayW: 'Day', timeline: 'Timeline', wWind: 'Wind', wRain: 'Rain', wRise: 'Sunrise', wSet: 'Sunset', wxAhead: 'What awaits us', planWx: (d, n) => `Typical weather at the places of the 2027 world trip, from ${d} · ${n} ${pl(n, 'day', 'days')} to go. Rain = chance of a rainy day.`, morePlaces: n => `and ${n} more places`, perDayL: 'Per day', planPerDay: 'Planned per day', planned: 'Planned', planStart: n => `Starts 1 March 2027 · ${n} ${pl(n, 'day', 'days')} to go`, tripsH: 'Our trips', tripsSince: (n, y) => `${n} ${pl(n, 'trip', 'trips')} since ${y}`, tagOn: 'On the road', tagLast: 'Last', liveAgo: n => `here ${n} h ago`, dayIn: (i, n) => `Day ${i} of ${n}`, speedL: n => `Speed ${n}×, tap to change`, accL: n => `Account: ${n}`,
+  Object.assign(T.en, { replayL: 'Replay', nowBtn: 'Now', toHere: 'To the current place', allDaysL: 'Back to all days', allDays: 'All days', shareDay: 'Share this day', beforeAfter: 'Before and after the trip', yearH: 'Year', codeSent: m => `We sent a code to <b>${m}</b>. You can also just tap the link in the mail.`, codeLbl: 'Code from the mail', signInB: 'Sign in', resendB: 'Send the code again', otherMail: 'Other address', welcomeBack: (n, m) => `Welcome back, <b>${n}</b>. Your sign-in has expired. We will send a new link to ${m}.`, newLinkB: 'Send a new link', notMe: n => `Not ${n}?`, emailL: 'Email', mailPh: 'name@example.com', sendCodeB: 'Send code', codeFine: 'You get a code by mail and then stay signed in for a year.', codeOnWay: 'A new code is on its way.', resendIn: n => `Send again (${n} s)`, lastInC: c => `Last in ${c}`, ourTitle: (wd, d) => `With us: ${wd}, ${d}`, ourAria: (p, tm, d) => `In ${p} it is ${tm} for us, ${d}`, grabL: 'Open the panel', spendCourse: 'Spending over time', spendPerDay: 'Spending per day', dayW: 'Day', timeline: 'Timeline', wWind: 'Wind', wRain: 'Rain', wRise: 'Sunrise', wSet: 'Sunset', wxAhead: 'What awaits us', planWx: (d, n) => `Typical weather at the places of the 2027 world trip, from ${d} · ${n} ${pl(n, 'day', 'days')} to go. Rain = chance of a rainy day.`, morePlaces: n => `and ${n} more places`, perDayL: 'Per day', planPerDay: 'Planned per day', planned: 'Planned', planStart: n => `Starts 1 March 2027 · ${n} ${pl(n, 'day', 'days')} to go`, tripsH: 'Our trips', tripsSince: (n, y) => `${n} ${pl(n, 'trip', 'trips')} since ${y}`, tagOn: 'On the road', tagLast: 'Last', liveAgo: n => `here ${n} h ago`, dayIn: (i, n) => `Day ${i} of ${n}`, speedL: n => `Speed ${n}×, tap to change`, accL: n => `Account: ${n}`,
     allMap: 'All trips on the map', allMapSub: 'Every country we have been to', allT: 'All trips', back: 'Back', nTrips: n => `${n} ${pl(n, 'trip', 'trips')}`, nLands: n => `${n} ${pl(n, 'country', 'countries')}`,
     visited: 'Visited', selected: 'Selected', openT: 'Open', openTrip: 'Open trip', sameTime: 'same time as you', tzDiff: (h, ahead) => `${h} h ${ahead ? 'ahead of' : 'behind'} you`, mapOf: s => s ? `Map: ${s}` : 'Map', mapRole: 'Map',
     daysNew: n => `${n} new ${pl(n, 'day', 'days')}`, daysChg: n => `${n} ${pl(n, 'day', 'days')} changed` });
-  Object.assign(T.hu, { spendCourse: 'Kiadások alakulása', spendPerDay: 'Napi kiadások', dayW: 'Nap', timeline: 'Idővonal', wWind: 'Szél', wRain: 'Eső', wRise: 'Napkelte', wSet: 'Napnyugta', wxAhead: 'Ami vár ránk', planWx: (d, n) => `Szokásos időjárás a 2027-es világkörüli út helyszínein, kezdés: ${d} · még ${n} nap. Eső = az esős nap esélye.`, morePlaces: n => `és még ${n} hely`, perDayL: 'Naponta', planPerDay: 'Tervezett napi összeg', planned: 'Tervezett', planStart: n => `Indulás: 2027. március 1. · még ${n} nap`, tripsH: 'Utazásaink', tripsSince: (n, y) => `${n} utazás ${y} óta`, tagOn: 'Úton', tagLast: 'Utoljára', liveAgo: n => `${n} órája itt`, dayIn: (i, n) => `${i}. nap / ${n}`, speedL: n => `Sebesség ${n}×, koppints a váltáshoz`, accL: n => `Fiók: ${n}`,
+  Object.assign(T.hu, { replayL: 'Visszatekintés', nowBtn: 'Most', toHere: 'Az aktuális helyre', allDaysL: 'Vissza az összes naphoz', allDays: 'Összes nap', shareDay: 'Nap megosztása', beforeAfter: 'Az utazás előtt és után', yearH: 'Év', codeSent: m => `Kódot küldtünk ide: <b>${m}</b>. A levélben lévő linkre is koppinthatsz.`, codeLbl: 'Kód a levélből', signInB: 'Bejelentkezés', resendB: 'Kód újraküldése', otherMail: 'Másik cím', welcomeBack: (n, m) => `Üdv újra, <b>${n}</b>! A bejelentkezésed lejárt. Új linket küldünk ide: ${m}.`, newLinkB: 'Új link küldése', notMe: n => `Nem ${n} vagy?`, emailL: 'E-mail', mailPh: 'nev@pelda.hu', sendCodeB: 'Kód küldése', codeFine: 'E-mailben kapsz egy kódot, utána egy évig bejelentkezve maradsz.', codeOnWay: 'Úton van az új kód.', resendIn: n => `Újraküldés (${n} mp)`, lastInC: c => `Utoljára: ${c}`, ourTitle: (wd, d) => `Nálunk: ${wd}, ${d}`, ourAria: (p, tm, d) => `${p}: nálunk most ${tm} van, ${d}`, grabL: 'Panel kinyitása', spendCourse: 'Kiadások alakulása', spendPerDay: 'Napi kiadások', dayW: 'Nap', timeline: 'Idővonal', wWind: 'Szél', wRain: 'Eső', wRise: 'Napkelte', wSet: 'Napnyugta', wxAhead: 'Ami vár ránk', planWx: (d, n) => `Szokásos időjárás a 2027-es világkörüli út helyszínein, kezdés: ${d} · még ${n} nap. Eső = az esős nap esélye.`, morePlaces: n => `és még ${n} hely`, perDayL: 'Naponta', planPerDay: 'Tervezett napi összeg', planned: 'Tervezett', planStart: n => `Indulás: 2027. március 1. · még ${n} nap`, tripsH: 'Utazásaink', tripsSince: (n, y) => `${n} utazás ${y} óta`, tagOn: 'Úton', tagLast: 'Utoljára', liveAgo: n => `${n} órája itt`, dayIn: (i, n) => `${i}. nap / ${n}`, speedL: n => `Sebesség ${n}×, koppints a váltáshoz`, accL: n => `Fiók: ${n}`,
     allMap: 'Minden utazás a térképen', allMapSub: 'Minden ország, ahol jártunk', allT: 'Minden utazás', back: 'Vissza', nTrips: n => `${n} utazás`, nLands: n => `${n} ország`,
     visited: 'Bejárt', selected: 'Kiválasztva', openT: 'Megnyitás', openTrip: 'Utazás megnyitása', sameTime: 'ugyanannyi az idő, mint nálad', tzDiff: (h, ahead) => `${h} órával ${ahead ? 'előrébb' : 'hátrébb'} jár, mint nálad`, mapOf: s => s ? `Térkép: ${s}` : 'Térkép', mapRole: 'Térkép',
     daysNew: n => `${n} új nap`, daysChg: n => `${n} nap módosult` });
@@ -167,6 +167,7 @@
     const v = T[S.lang][k] != null ? T[S.lang][k] : T.de[k];return typeof v === 'function' ? v(...a) : v;
   };
   const applyStatic = () => {
+    $$('#grab,#pkc').forEach(e => e.setAttribute('aria-label', t('grabL')));
     { const sh = $('#scrubHandle'); if (sh) sh.setAttribute('aria-label', t('dayW')); const sc = $('#scrub'); if (sc) sc.setAttribute('aria-label', t('timeline')); }
     document.documentElement.lang = S.lang === 'de' ? 'de-CH' : S.lang;
     if (INDEX && INDEX.title) { document.title = plain(INDEX.title); $('#landing h1').textContent = plain(INDEX.title); }
@@ -876,7 +877,7 @@
     $('#rsPrev').onclick = () => { const i = clamp(Math.round(rUI.x) - 1, 0, TRIP.entries.length - 1); stopReplay(); thread.to(i, 450); updateDayUI(i, true); followList(i, true); const e = TRIP.entries[i]; if (e.ll) focusLL(e.ll, map.getZoom()); };
     $('#rsNext').onclick = () => { const i = clamp(Math.round(rUI.x) + 1, 0, TRIP.entries.length - 1); stopReplay(); thread.to(i, 450); updateDayUI(i, true); followList(i, true); const e = TRIP.entries[i]; if (e.ll) focusLL(e.ll, map.getZoom()); };
     const tr = $('#rdTrack'); let drag = false;
-    tr.setAttribute('role', 'slider'); tr.tabIndex = 0; tr.setAttribute('aria-label', 'Rückblick');
+    tr.setAttribute('role', 'slider'); tr.tabIndex = 0; tr.setAttribute('aria-label', t('replayL'));
     tr.addEventListener('keydown', e => { const d = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0; if (!d) return; e.preventDefault(); seek(Math.round(rUI.x) + d); }); const at = e => { const r = tr.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1) * (TRIP.entries.length - 1); };
     tr.addEventListener('pointerdown', e => { drag = true; tr.setPointerCapture(e.pointerId); seek(at(e)); });
     tr.addEventListener('pointermove', e => { if (drag) seek(at(e)); });
@@ -896,6 +897,7 @@
     }
     const f = n > 1 ? x / (n - 1) : 1;
     $('#scrubFill').style.width = f * 100 + '%'; $('#scrubHandle').style.left = f * 100 + '%';
+    { const h = $('#scrubHandle'); h.setAttribute('aria-valuemin', 1); h.setAttribute('aria-valuemax', n); h.setAttribute('aria-valuenow', i + 1); h.setAttribute('aria-valuetext', t('dayIn', i + 1, n)); } /* a slider needs its value (axe) */
     if (rUI.session) {
       rUpdate(x);
     }
@@ -987,7 +989,7 @@
     $('#hint').hidden = !(S.hint && tab === 'days' && mapMode === 'trip') || false || false; $('#hintT').textContent = t('hintDay'); $('#hintX').innerHTML = I('x', 16, 2); $('#hintX').setAttribute('aria-label', t('hintX'));
     const fl = t('overview');
     $('#fit').innerHTML = I('globe', 18) + fl; $('#fit').title = t('fit'); $('#fit').setAttribute('aria-label', t('fit'));
-    { const h = $('#here'); h.innerHTML = I('locate-fixed', 16, 2) + '<span>Jetzt</span>'; h.setAttribute('aria-label', 'Zum aktuellen Ort'); h.title = 'Zum aktuellen Ort'; h.hidden = mapMode !== 'trip' && mapMode !== 'plan'; }
+    { const h = $('#here'); h.innerHTML = I('locate-fixed', 16, 2) + '<span>' + esc(t('nowBtn')) + '</span>'; h.setAttribute('aria-label', t('toHere')); h.title = t('toHere'); h.hidden = mapMode !== 'trip' && mapMode !== 'plan'; }
     $('#planPill').textContent = t('planSoon'); $('#rend').textContent = t('close2'); $('#rmsg').textContent = t('replayEnd');
     $('#rdClose').innerHTML = I('x', 20, 2); $('#rdClose').setAttribute('aria-label', t('close2')); $('#rsPrev').innerHTML = I('skip-back', 20, 2); $('#rsNext').innerHTML = I('skip-forward', 20, 2);
     $('#rsPrev').setAttribute('aria-label', t('prevDay')); $('#rsNext').setAttribute('aria-label', t('nextDay'));
@@ -1006,9 +1008,9 @@
     const on = openIdx >= 0 && tab === 'days' && mapMode === 'trip' && !!TRIP.entries[openIdx];
     document.body.classList.toggle('dayopen', on); if (!on) { el.innerHTML = ''; return; }
     const e = TRIP.entries[openIdx], n = TRIP.entries.length, arrow = (id, ic, lab, dis) => `<button type="button" class="dnav" id="${id}" aria-label="${esc(lab)}"${dis ? ' disabled' : ''}>${I(ic, 22, 2)}</button>`;
-    el.innerHTML = `<button type="button" class="dback txt" id="dBack" aria-label="Zurück zu allen Tagen">${I('arrow-left', 18, 2)}<span>Alle Tage</span></button>` +
+    el.innerHTML = `<button type="button" class="dback txt" id="dBack" aria-label="${esc(t('allDaysL'))}">${I('arrow-left', 18, 2)}<span>${esc(t('allDays'))}</span></button>` +
       (`<h2 class="dt"><b>${esc(fd(e.date))}</b><span>${title(e)}</span></h2>`) +
-      `<button type="button" class="dnav" id="dShare" aria-label="Diesen Tag teilen">${I('share-2', 20, 2)}</button>` +
+      `<button type="button" class="dnav" id="dShare" aria-label="${esc(t('shareDay'))}">${I('share-2', 20, 2)}</button>` +
       arrow('dPrev', 'chevron-left', t('prevDay'), openIdx <= 0) + arrow('dNext', 'chevron-right', t('nextDay'), openIdx >= n - 1);
     /* r7.1: share one day (the link opens that day; readers still sign in) */
     $('#dShare').onclick = async () => { const url = location.origin + location.pathname + '#' + TRIP.id + '/' + e.date, tt = `${fd(e.date)} · ${plain(e.title || '')}`;
@@ -1589,7 +1591,7 @@
       if (multi) ent = ent.filter(([, o]) => o.cc !== home).concat(ent.filter(([, o]) => o.cc === home));
       h += `<div class="tb"><span class="th"></span><span class="th n">${t('colDays')}</span><span class="th n">CHF</span>`;
       ent.forEach(([c, o]) => {
-        if (multi && o.cc === home) { h += `<span class="c">Vor und nach der Reise</span><span class="c n">${o.dates.size}</span><span class="c n">${num(o.cost)}</span>`; return; }
+        if (multi && o.cc === home) { h += `<span class="c">${esc(t('beforeAfter'))}</span><span class="c n">${o.dates.size}</span><span class="c n">${num(o.cost)}</span>`; return; }
         h += `<span class="c">${clean(c)}</span><span class="c n">${o.dates.size}</span><span class="c n">${num(o.cost)}</span>` + placeRows(o);
       });
       h += '</div>';
@@ -1701,7 +1703,7 @@
     const yb = $('#yrbar', root);
     if (yb) {
       const years = $$('.ysec', root).map(x => x.dataset.y), pb = $('#pbody');
-      yb.onclick = () => { openSheet(`<div class="shead"><h2>Jahr</h2></div><div class="yrlist">${years.map(y => `<button class="btn line" data-y="${y}">${y}</button>`).join('')}</div>`, null, 'yrsheet');
+      yb.onclick = () => { openSheet(`<div class="shead"><h2>${esc(t('yearH'))}</h2></div><div class="yrlist">${years.map(y => `<button class="btn line" data-y="${y}">${y}</button>`).join('')}</div>`, null, 'yrsheet');
         $$('#sheet [data-y]').forEach(b => b.onclick = () => { popLayer(); const sec = $(`.ysec[data-y="${b.dataset.y}"]`, root); if (sec) setTimeout(() => { pb.scrollTo({ top: sec.offsetTop - yb.offsetHeight, behavior: reduced() ? 'auto' : 'smooth' }); $('#yrnow').textContent = b.dataset.y; }, 120); }); };
       pb.onscroll = () => { const secs = $$('.ysec', root); let cur = secs[0]; secs.forEach(s => { if (s.offsetTop - yb.offsetHeight - 8 <= pb.scrollTop) cur = s; }); const n = $('#yrnow'); if (n && cur) n.textContent = cur.dataset.y; };
     }
@@ -2070,24 +2072,24 @@
     const box = $('#auth'); if (!box) return; const k = S.known;
     let h = '';
     if (authStep === 'code') h = `<form id="af2" class="af" novalidate>
-        <p class="alead">Wir haben einen Code an <b>${esc(maskMail(authTo.email))}</b> geschickt. Du kannst auch einfach auf den Link in der Mail tippen.</p>
-        <label for="acode">Code aus der Mail</label>
-        <div class="arow"><input id="acode" class="acode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="123456"><button class="btn dark" type="submit">Anmelden</button></div>
+        <p class="alead">${t('codeSent', esc(maskMail(authTo.email)))}</p>
+        <label for="acode">${esc(t('codeLbl'))}</label>
+        <div class="arow"><input id="acode" class="acode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="123456"><button class="btn dark" type="submit">${esc(t('signInB'))}</button></div>
         <div class="amsg" id="amsg" role="status"></div>
-        <div class="alinks"><button type="button" class="tlink" id="aresend">Code nochmals schicken</button><button type="button" class="tlink" id="aback">Andere Adresse</button></div>
+        <div class="alinks"><button type="button" class="tlink" id="aresend">${esc(t('resendB'))}</button><button type="button" class="tlink" id="aback">${esc(t('otherMail'))}</button></div>
       </form>`;
     else if (authStep === 'back' && k) h = `<form id="af3" class="af" novalidate>
-        <p class="alead">Willkommen zurück, <b>${esc(k.name)}</b>. Deine Anmeldung ist abgelaufen. Wir schicken dir einen neuen Link an ${esc(maskMail(k.email))}.</p>
+        <p class="alead">${t('welcomeBack', esc(k.name), esc(maskMail(k.email)))}</p>
         <div class="amsg" id="amsg" role="status"></div>
-        <button class="btn dark full" type="submit">Neuen Link schicken</button>
-        <div class="alinks"><button type="button" class="tlink" id="anot">Nicht ${esc(k.name)}?</button></div>
+        <button class="btn dark full" type="submit">${esc(t('newLinkB'))}</button>
+        <div class="alinks"><button type="button" class="tlink" id="anot">${esc(t('notMe', k.name))}</button></div>
       </form>`;
     else h = `<form id="af1" class="af" novalidate>
-        <label for="aname">Vorname</label><input id="aname" required type="text" autocomplete="given-name" maxlength="30" placeholder="z. B. Grosi" value="${esc(authTo ? authTo.name : '')}">
-        <label for="amail">E-Mail</label><input id="amail" required type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="name@beispiel.ch" value="${esc(authTo ? authTo.email : '')}">
+        <label for="aname">${esc(t('first'))}</label><input id="aname" required type="text" autocomplete="given-name" maxlength="30" placeholder="${esc(uiT('namePh'))}" value="${esc(authTo ? authTo.name : '')}">
+        <label for="amail">${esc(t('emailL'))}</label><input id="amail" required type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="${esc(t('mailPh'))}" value="${esc(authTo ? authTo.email : '')}">
         <div class="amsg" id="amsg" role="status"></div>
-        <button class="btn dark full" type="submit">Code schicken</button>
-        <p class="afine">Du bekommst einen Code per Mail und bleibst danach ein Jahr angemeldet.</p>
+        <button class="btn dark full" type="submit">${esc(t('sendCodeB'))}</button>
+        <p class="afine">${esc(t('codeFine'))}</p>
       </form>`;
     const old = box.firstElementChild, ln = $('.ln'), h0 = ln.offsetHeight;
     box.innerHTML = h; const h1 = ln.offsetHeight;
@@ -2096,7 +2098,7 @@
     const msg = (txt, bad = true, field) => { const m = $('#amsg'); $$('#auth input').forEach(i => { i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); }); if (txt && bad && field) { const f = $(field); f.setAttribute('aria-invalid', 'true'); f.setAttribute('aria-describedby', 'amsg'); } m.classList.toggle('bad', bad); m.innerHTML = txt ? (bad ? I('circle-alert', 16, 2) : I('check', 16, 2)) + `<span>${esc(txt)}</span>` : ''; };
     if (authStep === 'start') {
       $('#af1').onsubmit = async e => { e.preventDefault(); const n = plain($('#aname').value), m = $('#amail').value.trim();
-        if (!n) { msg('Bitte gib deinen Vornamen ein.', true, '#aname'); $('#aname').focus(); return; }
+        if (!n) { msg(t('needName'), true, '#aname'); $('#aname').focus(); return; }
         if (!EM.test(m)) { msg(uiT('mailBad'), true, '#amail'); $('#amail').focus(); return; }
         if (!await sendCode(n, m, $('#af1 button[type=submit]'), msg)) return;
         authTo = { name: n, email: m }; authStep = 'code'; authRender(1); setTimeout(() => $('#acode') && $('#acode').focus({ preventScroll: true }), 240); };
@@ -2111,7 +2113,7 @@
       $('#acode').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); msg(''); clearTimeout(acT); if (e.target.value.length === 6) acT = setTimeout(ok, 150); });
       $('#af2').onsubmit = e => { e.preventDefault(); clearTimeout(acT); /* FERN-36: Enter right after the 6th digit sent the code twice */ const v = $('#acode').value; if (v.length !== 6) { msg('Der Code hat 6 Ziffern.', true, '#acode'); $('#acode').focus(); return; } ok(); };
       $('#aback').onclick = () => { authStep = 'start'; authRender(-1); };
-      const rs = $('#aresend'); rs.onclick = async () => { if (!await sendCode(authTo.name, authTo.email, null, msg)) return; msg('Neuer Code ist unterwegs.', false); rs.disabled = true; let n = 30; clearInterval(resendT); resendT = setInterval(() => { n--; rs.textContent = n > 0 ? `Nochmals schicken (${n} s)` : 'Code nochmals schicken'; if (n <= 0) { clearInterval(resendT); rs.disabled = false; } }, 1000); };
+      const rs = $('#aresend'); rs.onclick = async () => { if (!await sendCode(authTo.name, authTo.email, null, msg)) return; msg(t('codeOnWay'), false); rs.disabled = true; let n = 30; clearInterval(resendT); resendT = setInterval(() => { n--; rs.textContent = n > 0 ? t('resendIn', n) : t('resendB'); if (n <= 0) { clearInterval(resendT); rs.disabled = false; } }, 1000); };
     } else if (authStep === 'back') {
       $('#af3').onsubmit = async e => { e.preventDefault(); if (!await sendCode(S.known.name, S.known.email, $('#af3 button[type=submit]'), msg)) return; authTo = { ...S.known }; authStep = 'code'; authRender(1); };
       $('#anot').onclick = () => { S.known = null; save(); authTo = null; authStep = 'start'; authRender(-1); };
@@ -2135,7 +2137,7 @@
       const pts = LIVET.entries.filter(x => x.ll).slice(-4).map(x => x.ll);
       if (pts.length > 1) L.polyline(pts, { color: AC(), weight: 3, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(haloLayer);
       L.marker(ll, { interactive: false, icon: L.divIcon({ className: 'tmw', html: '<span class="tm-pulse"></span><span class="tm-dot big"></span>', iconSize: [10, 10], iconAnchor: [5, 5] }) }).addTo(haloLayer);
-    }L.marker(ll, { interactive: false, icon: L.divIcon({ className: 'tlabw', html: `<span class="tlab">${esc(LIVET.to < TODAY ? 'Zuletzt in ' + cName(cur[0]) : t('nowIn', cName(cur[0])))}</span>`, iconSize: [0, 0], iconAnchor: [-16, -10] }) }).addTo(haloLayer);
+    }L.marker(ll, { interactive: false, icon: L.divIcon({ className: 'tlabw', html: `<span class="tlab">${esc(LIVET.to < TODAY ? t('lastInC', cName(cur[0])) : t('nowIn', cName(cur[0])))}</span>`, iconSize: [0, 0], iconAnchor: [-16, -10] }) }).addTo(haloLayer);
   }
   function startView() {
     const run = INDEX.trips.find(tr => tr.from && tr.from <= TODAY && (tr.to || TODAY) >= TODAY);
@@ -2160,8 +2162,8 @@
     /* r7.2 (owner: "uses too much space"): one small line, e.g. [sun] 16:52 Bangkok +6 h */
     const dShort = diffH === 0 ? '' : `${diffH > 0 ? '+' : '−'}${Math.abs(diffH).toString().replace('.', ',')} h`;
     el.innerHTML = `${I(day ? 'sun' : 'moon', 14, 2)}<b class="ot-t">${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}</b><span class="ot-s">${esc(otPlace)}</span>${dShort ? `<span class="ot-d">${dShort}</span>` : ''}`;
-    el.title = `Bei uns: ${wd}, ${dtxt}`;
-    el.setAttribute('aria-label', `Bei uns in ${otPlace} ist es ${hh}:${String(mm).padStart(2, '0')}, ${dtxt}`);
+    el.title = t('ourTitle', wd, dtxt);
+    el.setAttribute('aria-label', t('ourAria', otPlace, `${hh}:${String(mm).padStart(2, '0')}`, dtxt));
     const first = el.hidden; el.hidden = false; if (first && mapMode === 'trip') homePillUpdate(); clearTimeout(otT); otT = setTimeout(ourTime, 20000);
   }
   function shareNote(txt) {
@@ -2201,6 +2203,7 @@
     ourTime();
   }
 
+  /* i18n-owner-start: the sync panel is only for the trip owner on the laptop and stays German (test/i18n-static.js skips it) */
   /* ==================== LOCAL PREVIEW + SYNC: only in mini preview (api/preview answers there and nowhere else) ====================
      The bar shows what a sync would send (api/preview/changes), "Ansehen als" switches the preview server between guest
      and stranger (api/preview/as), the sheet starts the sync (api/preview/sync) and follows its progress. */
@@ -2323,6 +2326,7 @@
   let rz = 0;addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { map.invalidateSize({ pan: !stranger() }); if (!stranger()) setSnap(snap, { refocus: false }); }, 100); });/* f05: no re-centring while the landing shows (keyboard, error line) */
 
   /* ---------- boot ---------- */
+  /* i18n-owner-end */
   /* who is looking: mini preview (api/preview, only on the laptop), a sign-in link (?signin=), or the session cookie */
   let linkMsg = '';
   async function whoAmI() {

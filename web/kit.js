@@ -134,6 +134,9 @@
   const isDark = () => document.documentElement.dataset.theme !== 'light';
   M.isDark = isDark;
   M.map = async (el, opts = {}) => {
+    /* marks that do nothing on click are not focusable: Leaflet's keyboard option would give them tabindex and
+       role=button, so screen readers and the Tab key stopped on them (found by web/test screens and axe) */
+    if (!L.Marker.__quiet) { L.Marker.__quiet = 1; L.Marker.addInitHook(function () { if (this.options.interactive === false) this.options.keyboard = false; }); }
     const map = L.map(el, {
       /* r7: smoother hands on phones: free pinch zoom, softer inertia, no bounce, larger tap tolerance */
       zoomSnap: 0, zoomDelta: 1, wheelPxPerZoomLevel: 24, bounceAtZoomLimits: false, inertia: true, inertiaDeceleration: 2200, inertiaMaxSpeed: 1800, easeLinearity: 0.22, tapTolerance: 18,
@@ -155,7 +158,7 @@
       labL = L.tileLayer(ESRI(th + '_Reference'), { ...common, minZoom: 13, pane: 'labels' }).addTo(map);
     };
     map.setBase();
-    L.control.attribution({ prefix: false, position: M.LOOK ? (matchMedia('(min-width:900px)').matches ? 'bottomright' : 'topleft') : 'topright' }).addTo(map); /* FERN-36 draft: in a corner, away from the clock */
+    L.control.attribution({ prefix: false, position: M.LOOK ? 'topleft' : 'topright' } /* top left in the draft: on desktop the bottom corner sat under the replay bar (web/test overlap check) */).addTo(map); /* FERN-36 draft: in a corner, away from the clock */
     const attr = el.querySelector('.leaflet-control-attribution');
     const fade = () => {
       const o = Math.max(0, Math.min(1, (map.getZoom() - 4.25) / 1));
