@@ -58,7 +58,8 @@
 
   /* ---------- sign-in by e-mail ---------- */
   A.me = () => req('api/me');
-  A.start = (name, email, lang) => req('api/auth/start', { method: 'POST', body: { name, email, lang } });
+  /* invite: the code of a group invite link (?invite=, the publish sandbox sends no cookies) */
+  A.start = (name, email, lang, invite) => req('api/auth/start', { method: 'POST', body: invite ? { name, email, lang, invite } : { name, email, lang } });
   A.verify = (email, code) => req('api/auth/verify', { method: 'POST', body: { email, code } });
   A.link = token => req('api/auth/link', { method: 'POST', body: { token } });
   A.signout = () => req('api/auth/signout', { method: 'POST', body: {} }).finally(() => { G = null; });

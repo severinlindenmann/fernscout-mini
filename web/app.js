@@ -34,6 +34,8 @@
   try { S = { ...defaults(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
   const q = new URLSearchParams(location.search);
+  /* a group invite link sends the visitor here with ?invite=<code>; it stays in the address until sign-in */
+  const INVITE = /^[a-z0-9-]{4,40}$/.test(q.get('invite') || '') ? q.get('invite') : null;
   S.guest = null; S.local = false; /* never trusted from storage: set at boot by the server */
   /* guest-only by default: somebody who is not signed in sees the landing page */
   const stranger = () => S.local ? S.as === 'stranger' : !S.guest;
@@ -1867,7 +1869,7 @@
   /* ask the server for a code; true when the mail is on its way */
   async function sendCode(name, email, btn, msg) {
     if (authBusy) return false; authBusy = true; if (btn) btn.disabled = true;
-    try { await Api.start(name, email, S.lang); return true; }
+    try { await Api.start(name, email, S.lang, INVITE); return true; }
     catch (e) { if (e.status === 400) msg(uiT('mailBad'), true, '#amail'); else msg(authErr(e), true); return false; }
     finally { authBusy = false; if (btn) btn.disabled = false; }
   }
