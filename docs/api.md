@@ -362,7 +362,7 @@ Day hearts under the entry id, photo hearts under `<entry id>/<file name>` (neit
 ### `GET api/now`
 The newest GPS point at least `live.delayHours` old, never the live one.
 - `{"enabled": true, "delayHours": 6, "t": 1795918000, "lat": 46.96, "lon": 7.46, "weather": {"t": …, "temp": 8.5, "code": 2, "wind": 5.0}}`
-- `lat`/`lon` are snapped to a ~2 km grid unless `live.precision` is `exact`.
+- `lat`/`lon` are exact; `live.precision: "town"` snaps them to a ~2 km grid.
 - `{"enabled": true, "delayHours": 6, "position": null, "hidden": true}` inside a `hideAround` circle,
   `"position": null` without `hidden` when there is no point yet, `{"enabled": false}` when live is off.
 - `weather` is the logged weather at or before that time (within 24 h), else `null`.

@@ -357,7 +357,7 @@ pub async fn now(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
             }
         }
     }
-    let step = if live["precision"] == json!("exact") { 0.0 } else { 0.02 }; // ~2 km grid
+    let step = if live["precision"] == json!("town") { 0.02 } else { 0.0 }; // exact unless the owner asks for a ~2 km grid ("town")
     let snap = |x: f64| if step == 0.0 { x } else { ((x / step).round() * step * 1e4).round() / 1e4 };
     // weather logged at or before the delayed time, never the live one
     let mut weather = Value::Null;

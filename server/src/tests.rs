@@ -411,7 +411,10 @@ async fn now_is_delayed_and_needs_sign_in() {
     t.write(&format!("gps/{ym}.jsonl"), &format!("[{}, 47.123, 8.456]\n[{}, 48.0, 9.0]\n", now - 7 * 3600, now - 60));
     let r = t.get("/api/now", &[("cookie", &cookie(&tok))]).await.json();
     assert_eq!(r["t"], now - 7 * 3600, "the point 6 h ago, not the live one");
-    assert_eq!(r["lat"], 47.12, "snapped to the town grid");
+    assert_eq!(r["lat"], 47.123, "exact by default");
+    t.set_config(|c| c["live"]["precision"] = json!("town"));
+    let r = t.get("/api/now", &[("cookie", &cookie(&tok))]).await.json();
+    assert_eq!(r["lat"], 47.12, "snapped to the town grid when the owner asks for it");
 }
 
 // ---------- sign-in ----------
