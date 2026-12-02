@@ -328,3 +328,6 @@ html:root body.dayopen #dayhd{flex-wrap:wrap;row-gap:0}
 html:root #dayhd #dShare{margin-left:auto}
 html:root #dayhd h2.dt{order:10;flex:1 0 100%;padding:0 4px 8px}
 html:root #dayhd h2.dt{align-items:flex-start;text-align:left}
+
+/* FERN-36: below 360 px (with the default large text) the back label pushed the next-day arrow onto its own line */
+@media (max-width:359px){#dayhd .dback.txt span{display:none}#dayhd .dback.txt{padding:0 6px}}

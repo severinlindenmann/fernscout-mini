@@ -178,8 +178,8 @@
   const town = e => { const c = e.ll && CITIES.map(([n, la, lo]) => [n, Mini.dist(e.ll, [la, lo])]).sort((a, b) => a[1] - b[1])[0]; return c && c[1] < 80 ? c[0] : plain((e.place || '').split(',')[0]); };
   const daysTo = d => Math.round((new Date(d + 'T12:00:00') - new Date("2026-11-28T12:00:00")) / 864e5);
   /* local clock of a place (UTC offset from the longitude; the weather service gives the real one where it is needed) */
-  const placeNow = (lon, shiftH = 0) => {
-    const d = new Date(Date.now() + (Math.round(lon / 15) - shiftH) * 36e5);
+  const placeNow = (lon, shiftH = 0, offS = null) => {
+    const d = new Date(Date.now() + ((offS != null ? offS / 3600 : Math.round(lon / 15)) - shiftH) * 36e5);
     return { hm: d.toISOString().slice(11, 16), day: d.toLocaleDateString(loc(), { timeZone: 'UTC', day: 'numeric', month: 'short' }) };
   };
   /* relative time that shows the exact time when tapped */
@@ -892,7 +892,7 @@
       `<button type="button" class="dnav" id="dShare" aria-label="Diesen Tag teilen">${I('share-2', 20, 2)}</button>` +
       arrow('dPrev', 'chevron-left', t('prevDay'), openIdx <= 0) + arrow('dNext', 'chevron-right', t('nextDay'), openIdx >= n - 1);
     /* r7.1: share one day (the link opens that day; readers still sign in) */
-    $('#dShare').onclick = async () => { const url = location.origin + location.pathname + '#' + TRIP.id + '/' + e.date, tt = `${fd(e.date)} · ${plain(e.title || '')}`;
+    $('#dShare').onclick = async () => { const url = location.href.replace(/[?#].*$/, '') + '#' + TRIP.id + '/' + e.date /* FERN-36: location.origin is 'null' in the publish sandbox */, tt = `${fd(e.date)} · ${plain(e.title || '')}`;
       try { if (navigator.share) { await navigator.share({ title: tt, url }); return; } await navigator.clipboard.writeText(url); shareNote('Link kopiert'); } catch (x) { /* cancelled */ } };
     $('#dBack').onclick = () => toggleRow(openIdx); $('#dPrev').onclick = () => toggleRow(openIdx - 1); $('#dNext').onclick = () => toggleRow(openIdx + 1);
   }
@@ -926,10 +926,13 @@
     el.style.display = '';
     const e = phoneNow() || lastPlaced(TRIP); if (!e) { el.innerHTML = ''; el.style.display = 'none'; return; }
     const ageH = e.t ? (Date.now() - e.t) / 36e5 : DELAY_H;
-    const tm = placeNow(e.ll[1]), ex = placeNow(e.ll[1], ageH);
-    const exact = `${ex.hm}${t('clock') ? ' ' + t('clock') : ''}, ${ex.day}`, rel = e.t ? relAgo(e.t) : t('ago').h(DELAY_H);
+    /* FERN-36: the real UTC offset from the weather service once known (the same one the clock chip uses), else the longitude guess */
+    let tm, ex, exact; const rel = e.t ? relAgo(e.t) : t('ago').h(DELAY_H);
+    const clock = () => { const wx = WX[e.ll.join(',')], o = wx && wx.utc_offset_seconds != null ? wx.utc_offset_seconds : null; tm = placeNow(e.ll[1], 0, o); ex = placeNow(e.ll[1], ageH, o); exact = `${ex.hm}${t('clock') ? ' ' + t('clock') : ''}, ${ex.day}`; };
+    clock();
     /* two honest lines */
     const line = (c, tp) => {
+      clock();
       el.innerHTML = `<span class="l1"><span class="dot"></span>${esc(uiT('lastIn', town(e), '\u0000')).replace('\u0000', agoBtn(rel, exact))}</span><span class="l2">${esc(uiT('localTime', tm.hm, c != null ? deg(tp) + ' ' + wxText(c) : ''))}</span>`;return;
       el.innerHTML = `<span class="dot"></span><b>${t('now')}</b> ${esc(town(e))}, ${tm.hm}` +
       (c != null ? ` <span class="w">${I(Mini.wxIcon(c), 15)}${deg(tp)} ${esc(wxText(c))}</span>` : '') + ` <span class="mut">${agoBtn(rel, exact)}</span>`;
@@ -1863,7 +1866,7 @@
      button 'Neuen Link schicken'. api/auth/start, api/auth/verify; the mailed link comes back as ?signin= (whoAmI). */
   const EM = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   const maskMail = m => { const [u, d] = m.split('@'); return (u.length <= 2 ? u[0] + '…' : u.slice(0, 2) + '…') + '@' + d; };
-  let authStep = 'start', authTo = null, resendT = 0, authBusy = false;
+  let authStep = 'start', authTo = null, resendT = 0, authBusy = false, acT = 0;
   const authMsg = txt => { const m = $('#amsg'); if (!m) return; m.classList.add('bad'); m.innerHTML = I('circle-alert', 16, 2) + `<span>${esc(txt)}</span>`; };
   const authErr = e => e.status === 429 ? uiT('tooMany') : e.status === 0 ? uiT('offline') : uiT('sendFail');
   /* ask the server for a code; true when the mail is on its way */
@@ -1917,8 +1920,8 @@
         catch (e) { authBusy = false; msg(e.status === 401 ? uiT('codeWrong') : authErr(e), true, '#acode'); $('#acode').select(); return; }
         authBusy = false; afterSignIn();
       };
-      $('#acode').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); msg(''); if (e.target.value.length === 6) setTimeout(ok, 150); });
-      $('#af2').onsubmit = e => { e.preventDefault(); const v = $('#acode').value; if (v.length !== 6) { msg('Der Code hat 6 Ziffern.', true, '#acode'); $('#acode').focus(); return; } ok(); };
+      $('#acode').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); msg(''); clearTimeout(acT); if (e.target.value.length === 6) acT = setTimeout(ok, 150); });
+      $('#af2').onsubmit = e => { e.preventDefault(); clearTimeout(acT); /* FERN-36: Enter right after the 6th digit sent the code twice */ const v = $('#acode').value; if (v.length !== 6) { msg('Der Code hat 6 Ziffern.', true, '#acode'); $('#acode').focus(); return; } ok(); };
       $('#aback').onclick = () => { authStep = 'start'; authRender(-1); };
       const rs = $('#aresend'); rs.onclick = async () => { if (!await sendCode(authTo.name, authTo.email, null, msg)) return; msg('Neuer Code ist unterwegs.', false); rs.disabled = true; let n = 30; clearInterval(resendT); resendT = setInterval(() => { n--; rs.textContent = n > 0 ? `Nochmals schicken (${n} s)` : 'Code nochmals schicken'; if (n <= 0) { clearInterval(resendT); rs.disabled = false; } }, 1000); };
     } else if (authStep === 'back') {
@@ -2151,6 +2154,7 @@
     Api.setSession(r.token);
     S.guest = { name: r.name, email: r.email, until: (r.expires || 0) * 1000 }; S.until = S.guest.until;
     S.known = { name: r.name, email: r.email }; S.hint = true; justSignedIn = true; save();
+    if (q.has('invite')) try { history.replaceState(history.state, '', location.pathname); } catch (e) {} /* FERN-36: the used invite code leaves the address bar */
   }
   /* the trip list, the plan and the trip that opens first; called again after sign-in (more trips become visible) */
   async function loadData() {

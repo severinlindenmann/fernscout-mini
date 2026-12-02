@@ -133,9 +133,10 @@ html:root #sheet[data-st=progress] #sgo,html:root #sheet[data-st=progress] #sx{d
   html:root #sdPlay{display:grid;width:40px;height:40px;flex:none}html:root #sdNo{display:block;font-size:0.9375rem;white-space:nowrap;flex:none}
   html:root #scrubTrack{flex:1;height:40px}html:root #scrubTrack::before{top:19px;background:var(--sv-line-strong)}html:root #scrubFill{top:19px}
   html:root #scrubHandle{top:11px;box-shadow:0 0 0 2px var(--sv-ink)}html:root .tick{display:none}html:root #scrubTip{top:-34px}html:root #replay{display:none}
-  html:root #landing{width:480px}html:root .ln{justify-content:flex-start;padding-top:40vh}html:root .ln>*{max-width:360px}
+  html:root #landing{width:480px}html:root .ln{justify-content:flex-start;padding-top:0;padding-bottom:32px;overflow-y:auto}html:root .ln::before{content:'';flex:0 1 40vh;min-height:32px}/* FERN-36: the title starts at 40% of the height when the form fits, else higher; never below the screen */html:root .ln>*{max-width:360px}
   html:root .ln h1{font-size:2.875rem}html:root .ln p{max-width:none}html:root .ln input,html:root .ln form .btn{min-height:48px}
   html:root{--panelw:min(520px,40vw)}
+  html:root body[data-rs=c] #rdock{display:none} /* FERN-36: the desktop scrub bar already plays, pauses and shows the day; two bars stacked during replay */
   #pgrip{position:absolute;left:-6px;top:0;bottom:0;width:12px;cursor:ew-resize;z-index:5;touch-action:none;align-items:center;justify-content:center}
   #pgrip i{width:4px;height:36px;border-radius:2px;background:var(--sv-line-strong);transition:background-color .15s}#pgrip:hover i,body.pgrip #pgrip i{background:var(--sv-accent)}
   body.pgrip{user-select:none;cursor:ew-resize}
