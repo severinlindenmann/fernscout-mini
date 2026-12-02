@@ -23,8 +23,13 @@ final class StoreScreenshotsUITests: XCTestCase {
         attach(app, "1-setup")
 
         app.open(link)
+        // iOS may first ask "Open in Mini GPS?"; answer it so the shot shows only the app's own confirmation.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        if springboard.buttons["Open"].waitForExistence(timeout: 3) { springboard.buttons["Open"].tap() }
+        if app.buttons["Open"].exists { app.buttons["Open"].tap() }
         let use = app.alerts.buttons["Use this server"]
         XCTAssertTrue(use.waitForExistence(timeout: 10), "no confirmation for the link")
+        sleep(1)
         attach(app, "2-confirm")
         use.tap()
 
