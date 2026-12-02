@@ -34,7 +34,7 @@ One run (plan, "What one sync does"; API in `docs/api.md`, "Sync"):
    or `--yes`); so does any delete in a top folder (`trips/`, `figures/` …) that is empty here. A folder or file
    that cannot be read, a link to a folder or a link to a file outside the folder stops the sync before anything
    is sent.
-5. GPS and weather logs (`gps/*.jsonl`, `weather/*.jsonl`, `weather/now.json`): the server merges them by
+5. GPS and weather logs (`gps/*.jsonl`, `weather/*.jsonl`, `weather/now.json`, `weather/forecast.json`): the server merges them by
    timestamp. When the laptop has nothing the server lacks, only the server's copy is downloaded; otherwise the
    laptop's file goes up, the server merges, and the merged copy comes back. The laptop's old file is kept in
    `.mini/backup/` first (lines without a timestamp are dropped by the merge), and a log that changed on the

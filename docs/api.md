@@ -46,6 +46,8 @@ The sync token cannot post GPS points and the GPS token cannot sync.
 | `MINI_MAX_FILE_MB`, `MINI_MAX_VIDEO_MB` | upload limits (video = `.mp4 .mov .m4v .webm`) | `25`, `500` |
 | `MINI_WEATHER_URL` | weather URL template with `{lat}` `{lon}` (open-meteo `current` format) | open-meteo forecast |
 | `MINI_WEATHER_MIN_SECS` | minimum seconds between weather fetches | `600` |
+| `MINI_FORECAST_URL` | forecast URL template for `api/weather`, with `{lat}` `{lon}` (open-meteo format with `current`, `hourly`, `daily`, `timezone=auto`) | open-meteo, 6 days |
+| `MINI_FORECAST_MIN_SECS` | minimum seconds between forecast fetches | `1800` |
 | `MINI_SEED_DEMO=1`, `DEMO_DIR`, `WEB_DIR` | container demo seed and static folder | |
 
 ### config.json keys the server reads
@@ -367,6 +369,23 @@ The newest GPS point at least `live.delayHours` old, never the live one.
   `"position": null` without `hidden` when there is no point yet, `{"enabled": false}` when live is off.
 - `weather` is the logged weather at or before that time (within 24 h), else `null`.
 
+### `GET api/weather`
+The forecast for the place readers see, kept by the server in `weather/forecast.json`. The reader's browser
+never calls the weather service; the page's weather tab, its "Jetzt" line and its clock all read this.
+```json
+{"t": 1795939654, "lat": 46.95, "lon": 7.45, "from": "fix", "stale": false,
+ "forecast": {"utc_offset_seconds": 3600, "current": {…}, "hourly": {…}, "daily": {…}, …}}
+```
+- The place: the `api/now` position (delayed, snapped, never inside `hideAround`) while the live trip runs
+  and that position is not older than the trip's last placed day (`"from": "fix"`); else the last placed day
+  of the live trip (`"from": "diary"`). The live trip is the running one, else the newest that has started.
+- `forecast` is the weather service's answer as is (open-meteo: `current`, 6 days of `hourly` and `daily`,
+  `utc_offset_seconds` of the place). `t` is when it was fetched.
+- Fetched only when a reader asks and the kept one is older than `MINI_FORECAST_MIN_SECS` (30 min): many
+  readers cost one call. One fetch at a time; after a failed one the server waits a minute before the next.
+- When the weather service does not answer, the kept forecast is served with `"stale": true` while it is under
+  a day old; otherwise `{"forecast": null}` (the page then shows the diary's weather).
+
 ## Phone
 
 ### `POST api/gps` (GPS token)
@@ -404,11 +423,12 @@ Written to a temp name and renamed, so readers never see half a file. Limits: `M
 `MINI_MAX_VIDEO_MB` (500): `413`. A path that is a folder: `409`.
 → `{"path": "…", "size": 123, "sha256": "…"}`
 
-**Log files merge instead of overwrite.** For `gps/*.jsonl`, `weather/*.jsonl` and `weather/now.json`:
+**Log files merge instead of overwrite.** For `gps/*.jsonl`, `weather/*.jsonl`, `weather/now.json` and
+`weather/forecast.json`:
 - `.jsonl`: each line is keyed by its timestamp (array element 0, or field `t`). The result is the union of
   the server's and the uploaded lines, sorted by time. For the same timestamp the longer (richer) line wins;
   equal length keeps the server's. Lines that do not parse are dropped.
-- `weather/now.json`: the one with the newer `t` stays.
+- `weather/now.json` and `weather/forecast.json`: the one with the newer `t` stays.
 - → `{"path": "…", "merged": true, "added": 1, "size": 456, "sha256": "…"}`. The laptop then `GET`s the file to
   have the same copy as the server. These files are never deleted by a sync.
 

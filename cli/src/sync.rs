@@ -82,7 +82,12 @@ pub fn is_log(p: &str) -> bool {
 /// The files the server merges instead of overwriting (docs/api.md, "Log files merge instead of overwrite").
 pub fn mergeable(p: &str) -> bool {
     let name = p.rsplit('/').next().unwrap_or("");
-    (p.starts_with("gps/") && name.ends_with(".jsonl")) || (p.starts_with("weather/") && (name.ends_with(".jsonl") || name == "now.json"))
+    (p.starts_with("gps/") && name.ends_with(".jsonl")) || (p.starts_with("weather/") && (name.ends_with(".jsonl") || latest_wins(p)))
+}
+
+/// One record whose newer `t` wins: the current weather and the readers' forecast.
+fn latest_wins(p: &str) -> bool {
+    p == "weather/now.json" || p == "weather/forecast.json"
 }
 
 pub fn make_plan(local: &BTreeMap<String, LocalFile>, remote: &BTreeMap<String, RemoteFile>) -> Plan {
@@ -312,7 +317,7 @@ fn read_state(content: &Path) -> Value {
     std::fs::read(state_file(content)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null)
 }
 
-/// newer `t` wins (the server's rule for weather/now.json)
+/// newer `t` wins (the server's rule for weather/now.json and weather/forecast.json)
 fn merge_now(server: &str, local: &str) -> String {
     let t = |s: &str| serde_json::from_str::<Value>(s).ok().and_then(|v| v["t"].as_i64());
     match (t(server), t(local)) {
@@ -325,7 +330,7 @@ fn merge_now(server: &str, local: &str) -> String {
 /// Would the server's copy change if the laptop's lines were merged into it?
 fn server_has_all(path: &str, server: &[u8], local: &[u8]) -> bool {
     let (s, l) = (String::from_utf8_lossy(server), String::from_utf8_lossy(local));
-    if path.ends_with("now.json") {
+    if latest_wins(path) {
         return merge_now(&s, &l) == s;
     }
     // the same result with and without the laptop's lines (new keys and longer lines both change it)
@@ -645,6 +650,7 @@ mod tests {
     fn log_rules() {
         assert!(mergeable("gps/2026-11.jsonl"));
         assert!(mergeable("weather/now.json"));
+        assert!(mergeable("weather/forecast.json"));
         assert!(mergeable("weather/2026-11.jsonl"));
         assert!(!mergeable("weather/notes.json"));
         assert!(is_log("weather/notes.json"));
@@ -655,5 +661,7 @@ mod tests {
         assert!(!server_has_all("gps/a.jsonl", s, b"[1, 46.9, 7.4, \"car\", 400]\n")); // richer line replaces
         assert!(server_has_all("weather/now.json", br#"{"t": 5}"#, br#"{"t": 4}"#));
         assert!(!server_has_all("weather/now.json", br#"{"t": 5}"#, br#"{"t": 6}"#));
+        assert!(server_has_all("weather/forecast.json", br#"{"t": 5, "forecast": {}}"#, br#"{"t": 4, "forecast": {}}"#));
+        assert!(!server_has_all("weather/forecast.json", br#"{"t": 5, "forecast": {}}"#, br#"{"t": 6, "forecast": {}}"#));
     }
 }

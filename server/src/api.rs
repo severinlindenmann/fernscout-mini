@@ -127,7 +127,8 @@ pub async fn sync_put(State(app): S, Path(p): Path<String>, headers: HeaderMap, 
     if pb.is_dir() {
         return Err(err(409, "is a directory"));
     }
-    let mergeable = (parts[0] == "gps" && name.ends_with(".jsonl")) || (parts[0] == "weather" && (name.ends_with(".jsonl") || name == "now.json"));
+    let latest = name == "now.json" || name == "forecast.json"; // one record: the newer `t` wins
+    let mergeable = (parts[0] == "gps" && name.ends_with(".jsonl")) || (parts[0] == "weather" && (name.ends_with(".jsonl") || latest));
     let mut body = body;
     if mergeable {
         // small files: collect in memory, merge with what the server has (the phone may have appended meanwhile)
@@ -143,7 +144,7 @@ pub async fn sync_put(State(app): S, Path(p): Path<String>, headers: HeaderMap, 
         let incoming = String::from_utf8(buf).map_err(|_| err(400, "not utf-8"))?;
         let _g = app.write_lock.lock().await;
         let existing = std::fs::read_to_string(&pb).unwrap_or_default();
-        let (merged, added) = if name == "now.json" { (merge_now(&existing, &incoming), 0) } else { util::merge_jsonl(&existing, &incoming) };
+        let (merged, added) = if latest { (merge_now(&existing, &incoming), 0) } else { util::merge_jsonl(&existing, &incoming) };
         util::atomic_write(&pb, merged.as_bytes()).map_err(|e| err(500, &format!("write failed: {e}")))?;
         return Ok(json(json!({"path": p, "merged": true, "added": added, "size": merged.len(), "sha256": util::sha_hex(merged.as_bytes())})));
     }
@@ -340,25 +341,47 @@ pub fn fix_before(content: &std::path::Path, cutoff: i64) -> Option<(i64, f64, f
     None
 }
 
-pub async fn now(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
-    crate::auth::need_reader(&app, &headers, &q)?;
-    let cfg = app.config();
+/// The delayed phone position readers may see (`api/now`, `api/weather`).
+pub enum Fix {
+    Off,
+    /// delay hours; inside a hideAround circle
+    Hidden(f64),
+    /// delay hours; no point old enough yet
+    Missing(f64),
+    /// delay hours, t, lat, lon (snapped unless live.precision is "exact")
+    At(f64, i64, f64, f64),
+}
+
+pub fn delayed_fix(app: &App, cfg: &Value) -> Fix {
     let live = &cfg["live"];
     if live["enabled"] == json!(false) {
-        return Ok(json(json!({"enabled": false})));
+        return Fix::Off;
     }
     let delay_h = live["delayHours"].as_f64().unwrap_or(6.0);
     let cutoff = now_secs() - (delay_h * 3600.0) as i64;
-    let Some((t, lat, lon)) = fix_before(&app.content, cutoff) else { return Ok(json(json!({"enabled": true, "delayHours": delay_h, "position": null}))) };
+    let Some((t, lat, lon)) = fix_before(&app.content, cutoff) else { return Fix::Missing(delay_h) };
     for z in live["hideAround"].as_array().into_iter().flatten() {
         if let (Some(a), Some(b), Some(r)) = (z["lat"].as_f64(), z["lon"].as_f64(), z["radiusM"].as_f64()) {
             if haversine_m((lat, lon), (a, b)) <= r {
-                return Ok(json(json!({"enabled": true, "delayHours": delay_h, "position": null, "hidden": true})));
+                return Fix::Hidden(delay_h);
             }
         }
     }
     let step = if live["precision"] == json!("exact") { 0.0 } else { 0.02 }; // ~2 km grid unless the config says "exact" (a typo or a missing key never shows more)
     let snap = |x: f64| if step == 0.0 { x } else { ((x / step).round() * step * 1e4).round() / 1e4 };
+    Fix::At(delay_h, t, snap(lat), snap(lon))
+}
+
+pub async fn now(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
+    crate::auth::need_reader(&app, &headers, &q)?;
+    let cfg = app.config();
+    let (delay_h, t, lat, lon) = match delayed_fix(&app, &cfg) {
+        Fix::Off => return Ok(json(json!({"enabled": false}))),
+        Fix::Hidden(d) => return Ok(json(json!({"enabled": true, "delayHours": d, "position": null, "hidden": true}))),
+        Fix::Missing(d) => return Ok(json(json!({"enabled": true, "delayHours": d, "position": null}))),
+        Fix::At(d, t, lat, lon) => (d, t, lat, lon),
+    };
+    let cutoff = now_secs() - (delay_h * 3600.0) as i64;
     // weather logged at or before the delayed time, never the live one
     let mut weather = Value::Null;
     for ym in [util::year_month(t), util::year_month(t - 31 * 86400)] {
@@ -370,7 +393,88 @@ pub async fn now(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
             break;
         }
     }
-    Ok(json(json!({"enabled": true, "delayHours": delay_h, "t": t, "lat": snap(lat), "lon": snap(lon), "weather": weather})))
+    Ok(json(json!({"enabled": true, "delayHours": delay_h, "t": t, "lat": lat, "lon": lon, "weather": weather})))
+}
+
+// ---------- the readers' forecast: weather/forecast.json ----------
+
+/// Where readers see the travellers, by the same rule as the page's "Jetzt" line: the delayed phone position
+/// while the live trip runs and the position is not older than its last placed day; else the last placed day of
+/// the live trip (the running trip, else the newest one that has started). Blocking.
+pub fn reader_place(app: &App) -> Option<(f64, f64, &'static str)> {
+    let today = util::date(now_secs());
+    let trips: Vec<_> = app.trip_ids().iter().filter_map(|i| app.trip(i)).collect();
+    let started: Vec<_> = trips.iter().filter(|t| t.index_guest["from"].as_str().map(|f| f <= today.as_str()).unwrap_or(false)).collect();
+    let running = |t: &&&Arc<crate::content::TripData>| t.index_guest["to"].as_str().map(|x| x >= today.as_str()).unwrap_or(true);
+    let live = started.iter().find(running).or_else(|| started.iter().max_by_key(|t| t.index_guest["from"].as_str().unwrap_or("").to_string()));
+    let mut last: Option<(f64, f64, String)> = None;
+    let mut is_running = false;
+    if let Some(t) = live {
+        is_running = running(&t);
+        let v: Value = serde_json::from_str(&t.guest_json).unwrap_or_default();
+        last = v["entries"].as_array().into_iter().flatten().filter_map(|e| Some((e["ll"][0].as_f64()?, e["ll"][1].as_f64()?, e["date"].as_str().unwrap_or("").to_string()))).next_back();
+    }
+    if live.is_none() || is_running {
+        if let Fix::At(_, t, lat, lon) = delayed_fix(app, &app.config()) {
+            if last.as_ref().map(|l| util::date(t) >= l.2).unwrap_or(true) {
+                return Some((lat, lon, "fix"));
+            }
+        }
+    }
+    last.map(|l| (l.0, l.1, "diary"))
+}
+
+fn read_forecast(app: &App) -> Option<Value> {
+    std::fs::read_to_string(app.content.join("weather").join("forecast.json")).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).filter(|v| v["forecast"].is_object())
+}
+
+/// GET api/weather (reader): the forecast for the place readers see, from weather/forecast.json. Fetched from
+/// the weather service at most every MINI_FORECAST_MIN_SECS (30 min) and only when a reader asks; the reader's
+/// browser never calls the weather service. The file syncs with `mini sync` (the newer `t` wins).
+pub async fn weather(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
+    crate::auth::need_reader(&app, &headers, &q)?;
+    let fresh = |v: &Value| now_secs() - v["t"].as_i64().unwrap_or(0) < app.forecast_min_secs;
+    let answer = |v: Option<Value>| {
+        Ok(json(match v {
+            // stale but under a day old: better than nothing when the weather service does not answer
+            Some(v) if now_secs() - v["t"].as_i64().unwrap_or(0) < 86400 => json!({"t": v["t"], "lat": v["lat"], "lon": v["lon"], "from": v["from"], "stale": !fresh(&v), "forecast": v["forecast"]}),
+            _ => json!({"forecast": null}),
+        }))
+    };
+    let have = read_forecast(&app);
+    if have.as_ref().map(fresh).unwrap_or(false) {
+        return answer(have);
+    }
+    let mut failed = app.forecast_lock.lock().await;
+    let have = read_forecast(&app); // another request may have fetched it meanwhile
+    if have.as_ref().map(fresh).unwrap_or(false) || now_secs() - *failed < 60 {
+        return answer(have);
+    }
+    let a = app.clone();
+    let Some((lat, lon, from)) = tokio::task::spawn_blocking(move || reader_place(&a)).await.map_err(|_| err(500, "join"))? else { return answer(have) };
+    let url = app.forecast_url.replace("{lat}", &format!("{lat:.3}")).replace("{lon}", &format!("{lon:.3}"));
+    let got = tokio::task::spawn_blocking(move || {
+        ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(8)).build().get(&url).call().map_err(|e| e.to_string())?.into_json::<Value>().map_err(|e| e.to_string())
+    }).await;
+    let f = match got {
+        Ok(Ok(v)) if v["current"].is_object() && v["daily"].is_object() => v,
+        r => {
+            eprintln!("forecast fetch failed: {}", match r { Ok(Err(e)) => e, _ => "unexpected answer".into() });
+            *failed = now_secs();
+            return answer(have);
+        }
+    };
+    let v = json!({"t": now_secs(), "lat": lat, "lon": lon, "from": from, "forecast": f});
+    {
+        let _g = app.write_lock.lock().await;
+        // a newer copy from `mini sync` wins
+        let path = app.content.join("weather").join("forecast.json");
+        let merged = merge_now(&std::fs::read_to_string(&path).unwrap_or_default(), &v.to_string());
+        if let Err(e) = util::atomic_write(&path, merged.as_bytes()) {
+            eprintln!("weather/forecast.json write failed: {e}");
+        }
+    }
+    answer(Some(v))
 }
 
 // ---------- comments and reactions (SQLite) ----------

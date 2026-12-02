@@ -419,6 +419,124 @@ async fn now_is_delayed_and_needs_sign_in() {
     }
 }
 
+// ---------- the readers' forecast (api/weather, weather/forecast.json) ----------
+
+/// A stand-in for the open-meteo forecast; counts its calls, answers 500 while `down` is set.
+async fn forecast_stub() -> (String, Arc<AtomicUsize>, Arc<std::sync::atomic::AtomicBool>) {
+    let n = Arc::new(AtomicUsize::new(0));
+    let down = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    let (n2, d2) = (n.clone(), down.clone());
+    let r = Router::new().route(
+        "/f",
+        axum::routing::get(move |axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>| {
+            let (n, down) = (n2.clone(), d2.clone());
+            async move {
+                n.fetch_add(1, Ordering::SeqCst);
+                if down.load(Ordering::SeqCst) {
+                    return (StatusCode::INTERNAL_SERVER_ERROR, "down").into_response();
+                }
+                axum::Json(json!({"latitude": q["lat"], "longitude": q["lon"], "utc_offset_seconds": 3600,
+                    "current": {"time": "2026-12-02T12:00", "temperature_2m": 4.5, "weather_code": 3, "wind_speed_10m": 7.2, "precipitation": 0, "is_day": 1},
+                    "hourly": {"time": ["2026-12-02T12:00"], "temperature_2m": [4.5], "weather_code": [3], "precipitation_probability": [10]},
+                    "daily": {"time": ["2026-12-02"], "weather_code": [3], "temperature_2m_max": [6.0], "temperature_2m_min": [1.0], "precipitation_sum": [0.0], "sunrise": ["2026-12-02T07:50"], "sunset": ["2026-12-02T16:40"]}}))
+                .into_response()
+            }
+        }),
+    );
+    tokio::spawn(async move { axum::serve(l, r).await.unwrap() });
+    (format!("http://127.0.0.1:{port}/f?lat={{lat}}&lon={{lon}}"), n, down)
+}
+use axum::response::IntoResponse;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn weather_forecast_is_cached_on_the_server() {
+    let (url, calls, down) = forecast_stub().await;
+    let t = setup_with(|s| s.forecast_url = url).await;
+    assert_eq!(t.get("/api/weather", &[]).await.status, 401, "readers only");
+    let tok = t.sign_in("Anna", "anna@example.com").await;
+    let c = cookie(&tok);
+    // the example trips are over: the last placed day of the newest one
+    let r = t.get("/api/weather", &[("cookie", &c)]).await.json();
+    assert_eq!((r["from"].as_str(), r["lat"].as_f64(), r["lon"].as_f64()), (Some("diary"), Some(46.95), Some(7.45)), "{r}");
+    assert_eq!(r["forecast"]["daily"]["temperature_2m_max"][0], 6.0);
+    assert_eq!(r["forecast"]["utc_offset_seconds"], 3600);
+    assert_eq!(r["stale"], false);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    // kept in weather/forecast.json, which the sync lists
+    let f: Value = serde_json::from_slice(&std::fs::read(t.app.content.join("weather/forecast.json")).unwrap()).unwrap();
+    assert_eq!(f["forecast"]["current"]["temperature_2m"], 4.5);
+    let m = t.get("/api/sync/manifest", &[("authorization", &format!("Bearer {SYNC}"))]).await.json();
+    assert!(m["files"].as_array().unwrap().iter().any(|f| f["path"] == "weather/forecast.json"));
+    // many readers within 30 minutes: one fetch
+    for _ in 0..5 {
+        assert_eq!(t.get("/api/weather", &[("cookie", &c)]).await.json()["forecast"]["current"]["weather_code"], 3);
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 1, "at most one fetch per 30 minutes");
+    // older than 30 minutes: fetched again on the next request
+    let mut old = f.clone();
+    old["t"] = json!(crate::util::now_secs() - 1801);
+    t.write("weather/forecast.json", &old.to_string());
+    t.get("/api/weather", &[("cookie", &c)]).await;
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    // the weather service is down: the last forecast (under a day old) is served, marked stale, and the server
+    // waits a minute before it tries again
+    t.write("weather/forecast.json", &old.to_string());
+    down.store(true, Ordering::SeqCst);
+    let r = t.get("/api/weather", &[("cookie", &c)]).await.json();
+    assert_eq!((r["stale"].as_bool(), r["forecast"]["current"]["temperature_2m"].as_f64()), (Some(true), Some(4.5)));
+    t.get("/api/weather", &[("cookie", &c)]).await;
+    assert_eq!(calls.load(Ordering::SeqCst), 3, "no retry within a minute");
+    // more than a day old and no new one: nothing rather than old weather
+    old["t"] = json!(crate::util::now_secs() - 90000);
+    t.write("weather/forecast.json", &old.to_string());
+    assert_eq!(t.get("/api/weather", &[("cookie", &c)]).await.json(), json!({"forecast": null}));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn weather_forecast_follows_the_delayed_position_on_a_running_trip() {
+    let (url, calls, _) = forecast_stub().await;
+    let t = setup_with(|s| s.forecast_url = url).await;
+    let tok = t.sign_in("Anna", "anna@example.com").await;
+    let c = cookie(&tok);
+    let tp = format!("trips/{TRIP}/trip.json");
+    let mut trip: Value = serde_json::from_slice(&std::fs::read(t.app.content.join(&tp)).unwrap()).unwrap();
+    trip["dates"]["to"] = json!("2099-01-01");
+    t.write(&tp, &trip.to_string());
+    let now = crate::util::now_secs();
+    t.write(&format!("gps/{}.jsonl", crate::util::year_month(now)), &format!("[{}, 47.123, 8.456]\n[{}, 48.0, 9.0]\n", now - 7 * 3600, now - 60));
+    let r = t.get("/api/weather", &[("cookie", &c)]).await.json();
+    assert_eq!((r["from"].as_str(), r["lat"].as_f64(), r["lon"].as_f64()), (Some("fix"), Some(47.123), Some(8.456)), "the point 6 h ago, never the live one: {r}");
+    assert_eq!(r["forecast"]["latitude"], "47.123", "asked the weather service for that point");
+    // a town-precision config: the weather service only ever hears the ~2 km grid point
+    std::fs::remove_file(t.app.content.join("weather/forecast.json")).unwrap();
+    t.set_config(|c| c["live"]["precision"] = json!("town"));
+    let r = t.get("/api/weather", &[("cookie", &c)]).await.json();
+    assert_eq!((r["lat"].as_f64(), r["forecast"]["latitude"].as_str()), (Some(47.12), Some("47.120")));
+    // inside a hideAround circle: the last placed day instead
+    std::fs::remove_file(t.app.content.join("weather/forecast.json")).unwrap();
+    t.set_config(|c| c["live"]["hideAround"] = json!([{"lat": 47.12, "lon": 8.46, "radiusM": 5000}]));
+    let r = t.get("/api/weather", &[("cookie", &c)]).await.json();
+    assert_eq!((r["from"].as_str(), r["lat"].as_f64()), (Some("diary"), Some(46.95)));
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn weather_forecast_syncs_newer_wins() {
+    let t = setup().await;
+    let auth = format!("Bearer {SYNC}");
+    let h = [("authorization", auth.as_str())];
+    let f = |t: i64, temp: f64| json!({"t": t, "lat": 46.95, "lon": 7.45, "from": "diary", "forecast": {"current": {"temperature_2m": temp}, "daily": {}}}).to_string();
+    t.write("weather/forecast.json", &f(2000, 5.0));
+    let r = t.call("PUT", "/api/sync/file/weather/forecast.json", &h, f(1000, 1.0)).await.json();
+    assert_eq!(r["merged"], true);
+    let got = || serde_json::from_slice::<Value>(&std::fs::read(t.app.content.join("weather/forecast.json")).unwrap()).unwrap();
+    assert_eq!(got()["t"], 2000, "an older copy from the laptop does not win");
+    t.call("PUT", "/api/sync/file/weather/forecast.json", &h, f(3000, 9.0)).await;
+    assert_eq!(got()["forecast"]["current"]["temperature_2m"], 9.0, "a newer one does");
+}
+
 // ---------- sign-in ----------
 
 #[tokio::test(flavor = "multi_thread")]

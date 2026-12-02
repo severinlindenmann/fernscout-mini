@@ -46,6 +46,11 @@ pub struct App {
     pub max_video: u64,
     pub weather_url: String,
     pub weather_min_secs: i64,
+    /// the readers' forecast (weather/forecast.json): URL template and seconds between fetches
+    pub forecast_url: String,
+    pub forecast_min_secs: i64,
+    /// one forecast fetch at a time; time of the last failed one (no retry for a minute)
+    pub forecast_lock: tokio::sync::Mutex<i64>,
     pub public_url: Option<String>,
     pub mail_per_hour: i64,
     pub ip_per_hour: i64,
@@ -77,6 +82,8 @@ pub struct Settings {
     pub max_video_mb: u64,
     pub weather_url: String,
     pub weather_min_secs: i64,
+    pub forecast_url: String,
+    pub forecast_min_secs: i64,
     pub smtp_url: Option<String>,
     pub mail_from: Option<String>,
     pub public_url: Option<String>,
@@ -84,6 +91,9 @@ pub struct Settings {
     pub ip_per_hour: i64,
     pub trusted_proxies: Vec<(std::net::IpAddr, u8)>,
 }
+
+/// What the reader page shows: now, 6 days, hourly, sunrise and sunset, and the place's UTC offset (timezone=auto).
+pub const FORECAST_URL: &str = "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation,is_day&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,sunrise,sunset&timezone=auto&forecast_days=6";
 
 impl Default for Settings {
     fn default() -> Self {
@@ -95,6 +105,8 @@ impl Default for Settings {
             max_video_mb: 500,
             weather_url: "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,weather_code,wind_speed_10m,is_day&timezone=auto".into(),
             weather_min_secs: 600,
+            forecast_url: FORECAST_URL.into(),
+            forecast_min_secs: 1800,
             smtp_url: None,
             mail_from: None,
             public_url: None,
@@ -117,6 +129,8 @@ impl Settings {
             max_video_mb: num("MINI_MAX_VIDEO_MB", 500) as u64,
             weather_url: env("MINI_WEATHER_URL").unwrap_or(d.weather_url),
             weather_min_secs: num("MINI_WEATHER_MIN_SECS", 600),
+            forecast_url: env("MINI_FORECAST_URL").unwrap_or(d.forecast_url),
+            forecast_min_secs: num("MINI_FORECAST_MIN_SECS", 1800),
             smtp_url: env("MINI_SMTP_URL"),
             mail_from: env("MINI_MAIL_FROM"),
             public_url: env("MINI_PUBLIC_URL"),
@@ -172,6 +186,9 @@ impl App {
             max_video: s.max_video_mb * 1024 * 1024,
             weather_url: s.weather_url,
             weather_min_secs: s.weather_min_secs,
+            forecast_url: s.forecast_url,
+            forecast_min_secs: s.forecast_min_secs,
+            forecast_lock: tokio::sync::Mutex::new(0),
             public_url: s.public_url,
             mail_per_hour: s.mail_per_hour,
             ip_per_hour: s.ip_per_hour,
@@ -393,6 +410,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/sync/file/{*path}", get(api::sync_get).put(api::sync_put).delete(api::sync_delete))
         .route("/api/gps", post(api::gps_post))
         .route("/api/now", get(api::now))
+        .route("/api/weather", get(api::weather))
         .route("/api/sync/inbox", get(api::inbox))
         .route("/api/sync/contacts", get(contacts::get).put(contacts::put))
         .route("/api/auth/start", post(auth::start))

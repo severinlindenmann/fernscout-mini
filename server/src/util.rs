@@ -73,8 +73,13 @@ pub fn atomic_write(path: &Path, data: &[u8]) -> std::io::Result<()> {
     })
 }
 
-/// "YYYY-MM" for a unix timestamp (UTC), Hinnant civil-from-days.
+/// "YYYY-MM" for a unix timestamp (UTC).
 pub fn year_month(t: i64) -> String {
+    date(t)[..7].to_string()
+}
+
+/// "YYYY-MM-DD" for a unix timestamp (UTC), Hinnant civil-from-days.
+pub fn date(t: i64) -> String {
     let z = t.div_euclid(86400) + 719468;
     let era = z.div_euclid(146097);
     let doe = z.rem_euclid(146097);
@@ -84,7 +89,8 @@ pub fn year_month(t: i64) -> String {
     let mp = (5 * doy + 2) / 153;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = if m <= 2 { y + 1 } else { y };
-    format!("{y:04}-{m:02}")
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    format!("{y:04}-{m:02}-{d:02}")
 }
 
 /// Bytes from the OS random source. Panics if it cannot be read: codes, links, sessions and the fallback

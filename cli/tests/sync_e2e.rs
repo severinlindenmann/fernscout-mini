@@ -210,6 +210,37 @@ fn gps_and_weather_come_back_and_merge() {
 }
 
 #[test]
+fn the_readers_forecast_syncs_newer_wins() {
+    let srv = start_server();
+    let dir = scratch("laptop");
+    copy_dir(&example(), &dir);
+    let c = Client::new(&srv.url, SYNC);
+    run(&c, &dir);
+    let fc = |t: i64, temp: f64| json!({"t": t, "lat": 46.95, "lon": 7.45, "from": "diary", "forecast": {"current": {"temperature_2m": temp}, "daily": {}}}).to_string();
+    let (on_srv, on_laptop) = (srv.app.content.join("weather/forecast.json"), dir.join("weather/forecast.json"));
+    let temp = |p: &std::path::Path| serde_json::from_str::<Value>(&std::fs::read_to_string(p).unwrap()).unwrap()["forecast"]["current"]["temperature_2m"].as_f64();
+
+    // a reader asked, the server fetched a forecast: it comes down to the laptop
+    server::util::atomic_write(&on_srv, fc(2000, 5.0).as_bytes()).unwrap();
+    let r = run(&c, &dir);
+    assert_eq!(r.requests_sent(), 0);
+    assert!(r.pulled.contains(&"weather/forecast.json".to_string()), "{:?}", r.pulled);
+    assert_eq!(temp(&on_laptop), Some(5.0));
+    assert_same(&srv, &dir);
+
+    // an older copy on the laptop does not replace the server's
+    std::fs::write(&on_laptop, fc(1000, 1.0)).unwrap();
+    run(&c, &dir);
+    assert_eq!((temp(&on_srv), temp(&on_laptop)), (Some(5.0), Some(5.0)));
+    // a newer one does
+    std::fs::write(&on_laptop, fc(3000, 9.0)).unwrap();
+    run(&c, &dir);
+    assert_eq!((temp(&on_srv), temp(&on_laptop)), (Some(9.0), Some(9.0)));
+    assert_same(&srv, &dir);
+    assert_eq!(run(&c, &dir).requests_sent(), 0);
+}
+
+#[test]
 fn a_broken_sync_carries_on() {
     let srv = start_server();
     let dir = scratch("laptop");
