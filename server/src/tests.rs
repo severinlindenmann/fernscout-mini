@@ -1136,4 +1136,7 @@ async fn guessing_link_codes_hits_the_per_network_limit() {
     assert!(t.get("/api/me", &[("cookie", &c)]).await.json().get("invite").is_none());
     // from another network it still works
     assert_eq!(t.get(&good, &[("x-forwarded-for", "203.0.113.9")]).await.status, StatusCode::SEE_OTHER);
+    // the guesses did not use up this network's sign-in tries
+    t.write("guests.json", &json!(["mia@example.ch"]).to_string());
+    assert_eq!(t.post("/api/auth/start", &[], json!({"name": "Mia", "email": "mia@example.ch"})).await.status, 200);
 }

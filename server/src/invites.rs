@@ -52,6 +52,11 @@ fn new_code() -> String {
     random_bytes(10).iter().map(|b| A[*b as usize % A.len()] as char).collect()
 }
 
+/// The per-network count for wrong link codes (apart from the sign-in count).
+pub fn guess_key(app: &App, h: &HeaderMap, ext: &axum::http::Extensions) -> String {
+    format!("invite|{}", crate::auth::client_ip(app, h, ext))
+}
+
 /// The group of a link that still lets people in.
 pub fn active_group(db: &rusqlite::Connection, code: &str) -> Option<String> {
     db.query_row("SELECT grp FROM invite_links WHERE code = ?1 AND stopped IS NULL", [code], |r| r.get(0)).ok()
@@ -136,17 +141,18 @@ pub async fn fallback(State(app): S, req: Request<Body>) -> Response {
         let parts: Vec<&str> = path.trim_start_matches('/').trim_end_matches('/').split('/').collect();
         if parts.len() == 2 {
             if let (Some(g), Some(c)) = (norm_group(parts[0]), norm_code(parts[1])) {
-                // a wrong code counts like a failed sign-in per network, so links cannot be guessed; over the
-                // limit every path is just a web file (a 404 for a link)
-                let ip = crate::auth::client_ip(&app, req.headers(), req.extensions());
-                let known: Option<(String, Option<i64>)> = if crate::auth::ip_check(&app, &ip).is_ok() {
+                // wrong codes are counted per network (MINI_IP_PER_HOUR, a count of its own so a page elsewhere
+                // cannot use up a visitor's sign-in tries); over the limit every path is just a web file
+                let key = guess_key(&app, req.headers(), req.extensions());
+                let open = crate::auth::ip_check(&app, &key).is_ok();
+                let known: Option<(String, Option<i64>)> = if open {
                     let db = app.db.lock().unwrap();
                     db.query_row("SELECT grp, stopped FROM invite_links WHERE code = ?1", [&c], |r| Ok((r.get(0)?, r.get(1)?))).ok()
                 } else {
                     None
                 };
-                if known.as_ref().map(|(grp, _)| *grp != g).unwrap_or(true) && !app.web.join(&g).exists() {
-                    crate::auth::ip_hit(&app, &ip);
+                if open && known.as_ref().map(|(grp, _)| *grp != g).unwrap_or(true) && !app.web.join(&g).exists() {
+                    crate::auth::ip_hit(&app, &key);
                 }
                 if let Some((_, stopped)) = known.filter(|(grp, _)| *grp == g) {
                     // relative, so it works behind any path prefix (orch publish, Kiri ~id addresses)

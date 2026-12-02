@@ -486,12 +486,12 @@ pub async fn me(State(app): S, headers: HeaderMap, ext: Extensions, Query(q): Q)
     // came through a group link that still works: the page can say anyone may sign in
     // (a wrong code counts like a failed sign-in, so this cannot be used to guess codes)
     if let Some(c) = crate::invites::code_from(&headers, &Value::Null) {
-        let ip = client_ip(&app, &headers, &ext);
-        if ip_check(&app, &ip).is_ok() {
+        let key = crate::invites::guess_key(&app, &headers, &ext);
+        if ip_check(&app, &key).is_ok() {
             let g = crate::invites::active_group(&app.db.lock().unwrap(), &c);
             match g {
                 Some(g) => v["invite"] = json!({"group": g}),
-                None => ip_hit(&app, &ip),
+                None => ip_hit(&app, &key),
             }
         }
     }

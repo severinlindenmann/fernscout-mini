@@ -178,7 +178,7 @@ plain `GET` would be used up by mail scanners that open links).
   (for "Willkommen zurück, Anna" with one button that calls `api/auth/start` again)
 - otherwise: `{"signedIn": false, "allow": "invited"}`
 - not signed in and holding a working invite link (cookie): also `"invite": {"group": "family"}`, so the page can
-  say that anyone may sign in here. A wrong code counts against `MINI_IP_PER_HOUR`.
+  say that anyone may sign in here. A wrong code counts as a wrong link guess (see "Invite links").
 
 ### `POST api/auth/signout`
 Ends this session and clears the cookie. → `{"signedIn": false}`
@@ -258,7 +258,8 @@ who came in through it keeps access and group. Block a reader as usual.
 `Set-Cookie: mini_invite=<code>; Path=<as the session cookie>; Max-Age=604800; SameSite=Lax; HttpOnly[; Secure]`;
 a stopped link `303` with the cookie cleared; anything else is a web file as before (`404`). Sign-in takes the
 code from that cookie or from `invite` in `POST api/auth/start`; a finished sign-in clears the cookie. Wrong
-codes count against `MINI_IP_PER_HOUR` like failed sign-ins; over the limit a link answers `404`.
+codes are counted per network up to `MINI_IP_PER_HOUR` (a count of their own, apart from sign-in tries); over
+the limit a link answers `404`.
 
 Group names: 1-30 of `a-z 0-9 -`, not starting with `-`, and not a path of the site (`api`, `media`, `health`,
 `content`, `private`, `assets`, `static`, `index`, or a file or folder of the web pages). Codes: 10 random
