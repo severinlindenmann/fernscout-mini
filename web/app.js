@@ -181,6 +181,14 @@
     return { hm: d.toISOString().slice(11, 16), day: d.toLocaleDateString(loc(), { timeZone: 'UTC', day: 'numeric', month: 'short' }) };
   };
   /* relative time that shows the exact time when tapped */
+  /* the phone's position (api/now, delayed and coarse) counts while the live trip is running and is newer than its last day */
+  const phoneNow = () => {
+    if (!NOWPOS || !LIVET || (LIVET.to || TODAY) < TODAY) return null;
+    const last = LIVET.entries.filter(x => x.ll).slice(-1)[0];
+    if (last && last.date && NOWT && new Date(NOWT).toISOString().slice(0, 10) < last.date) return null;
+    const near = LIVET.entries.filter(x => x.ll).map(x => [x, Mini.dist(NOWPOS, x.ll)]).sort((a, b) => a[1] - b[1])[0];
+    return { ll: NOWPOS, place: near && near[1] < 80 ? near[0].place : `${NOWPOS[0].toFixed(1)}°, ${NOWPOS[1].toFixed(1)}°`, t: NOWT };
+  };
   const agoBtn = (rel, exact) => `<button class="ago" data-rel="${esc(rel)}" data-exact="${esc(exact)}">${esc(rel)}</button>`;
   document.addEventListener('click', e => {
     const b = e.target.closest('.ago'); if (!b) return;
@@ -251,7 +259,7 @@
     return { ...tr, entries: e, track: null, to: e[e.length - 1].date };
   }
   let OPTS = [], pastLayer = null, TRIP = null, LIVET = null, thread = null, dots = null, planLayer = null, pinLayer = null, haloLayer = null;
-  let PV = null, NOWPOS = null, buildTicks = () => {};
+  let PV = null, NOWPOS = null, NOWT = 0, phoneMark = null, buildTicks = () => {};
   let replaying = false, replayRaf = 0, started = false, justSignedIn = false, ended = false;
   let mapMode = 'trip'; // trip | plan
   let curIdx = 0, tab = 'days', openIdx = -1, rowEls = [];
@@ -400,7 +408,7 @@
     if (z < 11) focusLL(e.ll, 11, { pads: p, duration: 0.6 }); else focusLL(b.getCenter(), Math.min(z, 14), { pads: p, duration: 0.6 });
   }
   const clearOverlays = () => {
-    [planLayer, pinLayer, haloLayer, pastLayer, planMark].forEach(l => l && l.remove()); planMark = null; planLayer = pinLayer = haloLayer = pastLayer = null;
+    [planLayer, pinLayer, haloLayer, pastLayer, planMark, phoneMark].forEach(l => l && l.remove()); planMark = phoneMark = null; planLayer = pinLayer = haloLayer = pastLayer = null;
     if (thread) { thread.destroy(); thread = null; } if (dots) { dots.remove(); dots = null; }
     clearExtras(); map.setWrap(false);
   };
@@ -474,6 +482,7 @@
     if (TRIP.id === LIVE && PLAN) { planLayer = drawPlan(false); planVis(); }
     /* trips already done are solid quiet lines, only the planned trip stays dotted */
     if (ROUTES) { pastLayer = L.layerGroup().addTo(map); INDEX.trips.filter(tr => tr.id !== TRIP.id && ROUTES[tr.id] && ROUTES[tr.id].length > 1 && tr.from <= TODAY).forEach(tr => L.polyline(nearPts(ROUTES[tr.id]), { weight: 1.5, color: cssv('--sv-line-strong'), opacity: 0.9, interactive: false, lineCap: 'round', lineJoin: 'round' }).addTo(pastLayer)); pastLayer.eachLayer(l => l.bringToBack()); }
+    { const ph = TRIP.id === LIVE && phoneNow(); if (ph) phoneMark = L.marker(ph.ll, { interactive: false, zIndexOffset: 1100, icon: L.divIcon({ className: 'tmw', html: '<span class="tm-pulse"></span><span class="tm-dot big"></span>', iconSize: [10, 10], iconAnchor: [5, 5] }) }).addTo(map); }
     homePillUpdate();
     pinSig = '';renderPins();
     setPlayIcon(false);
@@ -726,7 +735,7 @@
     stopReplay(); const go = () => {
       const e = LIVET && LIVET.entries.filter(x => x.ll).slice(-1)[0];
       /* on a running trip the phone's position (api/now) is newer than the last day */
-      const ll = NOWPOS && LIVET && LIVET.to >= TODAY ? NOWPOS : e && e.ll; if (!ll) return;
+      const ph = phoneNow(), ll = ph ? ph.ll : e && e.ll; if (!ll) return;
       if (openIdx >= 0) closeOpenRow(); setSnap('peek'); setTimeout(() => focusLL(ll, 12, { duration: 1.1 }), 60);
     };
     if (TRIP.id !== LIVE || mapMode !== 'trip') { openTrip(LIVE); setTimeout(go, 1300); } else go();
@@ -907,19 +916,20 @@
     const el = $('#now');
     if (nowChip) { nowChip.remove(); nowChip = null; }
     /* a trip that is over: 'Zurück seit 14. Sept.' */
-    if (mapMode === 'trip') {
+    if (mapMode === 'trip' && TRIP.to && TRIP.to < TODAY) {
       el.style.display = ''; el.innerHTML = `<span class="mut">${esc(uiT('backSince', fd(TRIP.to)))}</span>`; return;
     }
     if (mapMode !== 'trip' || TRIP.id !== LIVE) { el.innerHTML = ''; el.style.display = 'none'; return; }
     el.style.display = '';
-    const e = lastPlaced(TRIP); if (!e) { el.innerHTML = ''; el.style.display = 'none'; return; }
-    const tm = placeNow(e.ll[1]), ex = placeNow(e.ll[1], DELAY_H);
-    const exact = `${ex.hm}${t('clock') ? ' ' + t('clock') : ''}, ${ex.day}`;
+    const e = phoneNow() || lastPlaced(TRIP); if (!e) { el.innerHTML = ''; el.style.display = 'none'; return; }
+    const ageH = e.t ? (Date.now() - e.t) / 36e5 : DELAY_H;
+    const tm = placeNow(e.ll[1]), ex = placeNow(e.ll[1], ageH);
+    const exact = `${ex.hm}${t('clock') ? ' ' + t('clock') : ''}, ${ex.day}`, rel = e.t ? relAgo(e.t) : t('ago').h(DELAY_H);
     /* two honest lines */
     const line = (c, tp) => {
-      el.innerHTML = `<span class="l1"><span class="dot"></span>${esc(uiT('lastIn', town(e), '\u0000')).replace('\u0000', agoBtn(t('ago').h(DELAY_H), exact))}</span><span class="l2">${esc(uiT('localTime', tm.hm, c != null ? deg(tp) + ' ' + wxText(c) : ''))}</span>`;return;
+      el.innerHTML = `<span class="l1"><span class="dot"></span>${esc(uiT('lastIn', town(e), '\u0000')).replace('\u0000', agoBtn(rel, exact))}</span><span class="l2">${esc(uiT('localTime', tm.hm, c != null ? deg(tp) + ' ' + wxText(c) : ''))}</span>`;return;
       el.innerHTML = `<span class="dot"></span><b>${t('now')}</b> ${esc(town(e))}, ${tm.hm}` +
-      (c != null ? ` <span class="w">${I(Mini.wxIcon(c), 15)}${deg(tp)} ${esc(wxText(c))}</span>` : '') + ` <span class="mut">${agoBtn(t('ago').h(DELAY_H), exact)}</span>`;
+      (c != null ? ` <span class="w">${I(Mini.wxIcon(c), 15)}${deg(tp)} ${esc(wxText(c))}</span>` : '') + ` <span class="mut">${agoBtn(rel, exact)}</span>`;
     };
     const w = e.weather, have = WX[e.ll.join(',')];
     if (have && have.current) line(have.current.weather_code, have.current.temperature_2m);
@@ -2142,7 +2152,7 @@
   /* the trip list, the plan and the trip that opens first; called again after sign-in (more trips become visible) */
   async function loadData() {
     Api.forget();
-    INDEX = await Api.index();
+    INDEX = await Api.index(justSignedIn); /* the preloaded list was fetched as a stranger */
     const plan = INDEX.plan ? await Api.plan().catch(() => null) : null; /* the trip list says when there is a plan */
     PLAN = plan ? (Array.isArray(plan) ? plan : plan.stops || null) : null; if (PLAN && !PLAN.length) PLAN = null;
     OPTS = (plan && plan.options) || [];
@@ -2153,6 +2163,7 @@
     curIdx = TRIP ? TRIP.entries.length - 1 : 0; tab = 'days';
     const now = S.guest || S.local ? await Api.now().catch(() => null) : null; if (now && now.delayHours) DELAY_H = now.delayHours;
     NOWPOS = now && now.enabled && now.lat != null ? [now.lat, now.lon] : null; /* delayed and coarse (api/now) */
+    NOWT = NOWPOS && now.t ? now.t * 1000 : 0;
   }
   /* the running trip, else the newest one that has started */
   function pickLive() {

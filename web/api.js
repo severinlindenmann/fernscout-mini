@@ -37,7 +37,8 @@
   /* ---------- content ---------- */
   const cache = {};
   const ver = {};               // media src -> v, filled from the trip JSON (immutable caching on the server)
-  A.index = () => cache.idx || (cache.idx = req('api/index.json'));
+  /* fresh: a different address than the page's preload, which was fetched before a sign-in link was used */
+  A.index = fresh => cache.idx || (cache.idx = req(fresh ? 'api/index.json?fresh=1' : 'api/index.json'));
   A.trip = id => cache['t:' + id] || (cache['t:' + id] = req('api/trips/' + encodeURIComponent(id) + '.json').then(t => {
     for (const e of t.entries || []) for (const m of e.media || []) if (m.v) ver[m.src] = m.v;
     return t;
