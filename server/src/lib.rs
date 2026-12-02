@@ -3,6 +3,7 @@
 pub mod api;
 pub mod auth;
 pub mod contacts;
+pub mod invites;
 pub mod content;
 pub mod mail;
 pub mod media;
@@ -19,7 +20,6 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};
-use tower_http::services::ServeDir;
 
 pub type Q = Query<HashMap<String, String>>;
 
@@ -142,6 +142,7 @@ impl App {
         db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;").map_err(|e| e.to_string())?;
         db.execute_batch(auth::SCHEMA).map_err(|e| e.to_string())?;
         auth::migrate(&db)?;
+        db.execute_batch(invites::SCHEMA).map_err(|e| e.to_string())?;
         // Signing secret: env, else a random one kept in DATA_DIR so sessions survive restarts.
         let secret = match s.secret {
             Some(s) => s.into_bytes(),
@@ -296,7 +297,6 @@ async fn trip_json(State(app): S, Path(id): Path<String>, headers: HeaderMap, Qu
 }
 
 pub fn router(app: Arc<App>) -> Router {
-    let web = ServeDir::new(&app.web).append_index_html_on_directories(true);
     Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/api/index.json", get(index_json))
@@ -320,7 +320,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/comments/{id}", axum::routing::delete(api::comments_delete))
         .route("/api/react", post(api::react))
         .route("/api/reactions", get(api::reactions_get))
-        .fallback_service(web)
+        .route("/api/invites", get(invites::list).post(invites::create))
+        .route("/api/invites/{*code}", axum::routing::delete(invites::stop))
+        // group invite links (/<group>/<code>), else the web pages
+        .fallback(invites::fallback)
         .with_state(app)
 }
 

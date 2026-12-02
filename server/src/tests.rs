@@ -922,3 +922,199 @@ fn older_reader_tables_get_the_contact_columns() {
     assert_eq!((l[0]["firstSignIn"].as_i64(), l[0]["lastSignIn"].as_i64(), l[0]["updated"].as_i64(), l[0]["invitedBy"].as_str()), (Some(100), Some(200), Some(100), Some("self")));
     assert!(l[1]["firstSignIn"].is_null());
 }
+
+// ---------- group invite links ----------
+
+impl T {
+    async fn new_link(&self, group: &str) -> Value {
+        let r = self.post("/api/invites", &[("authorization", &format!("Bearer {SYNC}"))], json!({"group": group})).await;
+        assert_eq!(r.status, StatusCode::CREATED, "{}", String::from_utf8_lossy(&r.body));
+        r.json()
+    }
+    /// Opens the link like a browser: returns the invite cookie it set ("" when none).
+    async fn open_link(&self, path: &str) -> (Resp, String) {
+        let r = self.get(path, &[]).await;
+        let set = r.h(header::SET_COOKIE);
+        let c = set.split(';').next().unwrap_or("").to_string();
+        (r, c)
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn group_link_lets_a_stranger_sign_up_into_the_group() {
+    let t = setup().await;
+    let sync = format!("Bearer {SYNC}");
+    assert_eq!(t.post("/api/invites", &[], json!({"group": "family"})).await.status, 401);
+    let l = t.new_link("Family").await;
+    assert_eq!(l["group"], "family");
+    let code = l["code"].as_str().unwrap().to_string();
+    assert_eq!(code.len(), 10);
+    assert_eq!(l["url"], format!("https://mini.test/a/travel/family/{code}"));
+
+    // opening the link: invite cookie for the app's own path, then on to the site
+    let (r, c) = t.open_link(&format!("/family/{code}")).await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER);
+    assert_eq!(r.h(header::LOCATION), "../");
+    let set = r.h(header::SET_COOKIE);
+    assert!(set.contains("Path=/a/travel/;") && set.contains("HttpOnly") && set.contains("Max-Age=604800"), "{set}");
+    assert_eq!(c, format!("mini_invite={code}"));
+    assert_eq!(t.open_link(&format!("/family/{code}/")).await.0.h(header::LOCATION), "../../");
+    assert_eq!(t.get("/api/me", &[("cookie", &c)]).await.json()["invite"], json!({"group": "family"}));
+    assert!(t.get("/api/me", &[]).await.json().get("invite").is_none());
+
+    // a stranger (not in guests.json, allow = invited) signs up from there
+    assert_eq!(t.post("/api/auth/start", &[("cookie", &c)], json!({"name": "Dora", "email": "dora@example.ch"})).await.status, 200);
+    let m = t.mail(0).await.expect("link sign-up gets a mail");
+    assert_eq!(m.to, "dora@example.ch");
+    let ok = t.post("/api/auth/verify", &[], json!({"email": "dora@example.ch", "code": code_of(&m)})).await;
+    assert_eq!(ok.status, 200);
+    let cookies: Vec<String> = ok.headers.get_all(header::SET_COOKIE).iter().map(|v| v.to_str().unwrap().to_string()).collect();
+    assert!(cookies.iter().any(|c| c.starts_with("mini_invite=;") && c.contains("Max-Age=0")), "invite cookie used up: {cookies:?}");
+
+    // the owner's next contact sync shows her in the group
+    let dora = t.contact("dora@example.ch").await;
+    assert_eq!((dora["group"].as_str(), dora["invitedBy"].as_str(), dora["status"].as_str()), (Some("family"), Some("link"), Some("active")));
+    let readers = t.get("/api/readers", &[("authorization", &sync)]).await.json();
+    assert_eq!(readers["readers"][0]["group"], "family");
+    let links = t.get("/api/invites", &[("authorization", &sync)]).await.json();
+    assert_eq!((links["links"][0]["signups"].as_i64(), links["links"][0]["active"].as_bool()), (Some(1), Some(true)));
+
+    // later, without the link (and with the link stopped), she can still sign in
+    t.call("DELETE", &format!("/api/invites/{code}"), &[("authorization", &sync)], Body::empty()).await;
+    let n = t.mails().len();
+    t.post("/api/auth/start", &[], json!({"name": "Dora", "email": "dora@example.ch"})).await;
+    let m = t.mail(n).await.expect("came in by link: may come back");
+    assert_eq!(t.post("/api/auth/verify", &[], json!({"email": "dora@example.ch", "code": code_of(&m)})).await.status, 200);
+    assert_eq!(t.contact("dora@example.ch").await["group"], "family");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn invite_in_the_body_works_and_a_reader_keeps_their_first_group() {
+    let t = setup().await;
+    let fam = t.new_link("family").await;
+    let alt = t.new_link("altyca").await;
+    t.post("/api/auth/start", &[], json!({"name": "Emil", "email": "emil@example.ch", "invite": fam["code"]})).await;
+    let m = t.mail(0).await.expect("invite in the body");
+    t.post("/api/auth/link", &[], json!({"token": link_of(&m)})).await;
+    assert_eq!(t.contact("emil@example.ch").await["group"], "family");
+    // the same reader through another group's link: still family
+    t.post("/api/auth/start", &[], json!({"name": "Emil", "email": "emil@example.ch", "invite": alt["code"]})).await;
+    let m = t.mail(1).await.unwrap();
+    assert_eq!(t.post("/api/auth/verify", &[], json!({"email": "emil@example.ch", "code": code_of(&m)})).await.status, 200);
+    assert_eq!(t.contact("emil@example.ch").await["group"], "family");
+    let links = t.get("/api/invites", &[("authorization", &format!("Bearer {SYNC}"))]).await.json();
+    let signups: Vec<(String, i64)> = links["links"].as_array().unwrap().iter().map(|l| (l["group"].as_str().unwrap().to_string(), l["signups"].as_i64().unwrap())).collect();
+    assert!(signups.contains(&("family".into(), 1)) && signups.contains(&("altyca".into(), 0)), "{signups:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stopped_link_lets_nobody_new_in() {
+    let t = setup().await;
+    let sync = format!("Bearer {SYNC}");
+    let l = t.new_link("altyca").await;
+    let code = l["code"].as_str().unwrap().to_string();
+    let (_, c) = t.open_link(&format!("/altyca/{code}")).await;
+
+    // started while the link worked, stopped before the code was typed: refused
+    t.post("/api/auth/start", &[("cookie", &c)], json!({"name": "Fritz", "email": "fritz@example.ch"})).await;
+    let m = t.mail(0).await.unwrap();
+    let r = t.call("DELETE", &format!("/api/invites/altyca/{code}"), &[("authorization", &sync)], Body::empty()).await;
+    assert_eq!((r.status, r.json()["active"].as_bool()), (StatusCode::OK, Some(false)));
+    assert_eq!(t.post("/api/auth/verify", &[], json!({"email": "fritz@example.ch", "code": code_of(&m)})).await.status, 401);
+
+    // opening it now clears the cookie and sends the visitor on as a stranger
+    let (r, c2) = t.open_link(&format!("/altyca/{code}")).await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER);
+    assert_eq!(c2, "mini_invite=");
+    // the old cookie no longer lets anyone in: same answer, no mail, an access request instead
+    let n = t.mails().len();
+    assert_eq!(t.post("/api/auth/start", &[("cookie", &c)], json!({"name": "Gina", "email": "gina@example.ch"})).await.status, 200);
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(t.mails().len(), n, "no mail through a stopped link");
+    let gina = t.contact("gina@example.ch").await;
+    assert_eq!((gina["status"].as_str(), gina["group"].is_null()), (Some("pending"), true));
+    assert!(t.get("/api/me", &[("cookie", &c)]).await.json().get("invite").is_none());
+
+    // unknown codes, a code under the wrong group and an unknown code to stop
+    assert_eq!(t.get("/altyca/zzzzzzzzzz", &[]).await.status, StatusCode::NOT_FOUND);
+    let fam = t.new_link("family").await;
+    assert_eq!(t.get(&format!("/altyca/{}", fam["code"].as_str().unwrap()), &[]).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(t.call("DELETE", "/api/invites/zzzzzzzzzz", &[("authorization", &sync)], Body::empty()).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(t.call("DELETE", &format!("/api/invites/{code}"), &[], Body::empty()).await.status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_removed_reader_stays_out_even_with_a_link() {
+    let t = setup().await;
+    let sync = format!("Bearer {SYNC}");
+    t.call("DELETE", "/api/readers/hans@example.ch", &[("authorization", &sync)], Body::empty()).await;
+    let l = t.new_link("family").await;
+    t.post("/api/auth/start", &[], json!({"name": "Hans", "email": "hans@example.ch", "invite": l["code"]})).await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(t.mails().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn link_names_and_codes_are_checked_and_web_files_still_load() {
+    let t = setup().await;
+    let sync = format!("Bearer {SYNC}");
+    std::fs::create_dir_all(t.app.web.join("js")).unwrap();
+    std::fs::write(t.app.web.join("js/app.js"), "ok()").unwrap();
+    std::fs::write(t.app.web.join("index.html"), "<html></html>").unwrap();
+    for (g, code) in [("api", None), ("media", None), ("js", None), ("Fam ily", None), ("-x", None), ("", None), ("family", Some("short")), ("family", Some("has space here"))] {
+        let mut b = json!({"group": g});
+        if let Some(c) = code {
+            b["code"] = json!(c);
+        }
+        assert_eq!(t.post("/api/invites", &[("authorization", &sync)], b).await.status, StatusCode::BAD_REQUEST, "{g} {code:?}");
+    }
+    let r = t.post("/api/invites", &[("authorization", &sync)], json!({"group": "family", "code": "sommer-2027"})).await;
+    assert_eq!(r.json()["path"], "family/sommer-2027");
+    assert_eq!(t.post("/api/invites", &[("authorization", &sync)], json!({"group": "altyca", "code": "sommer-2027"})).await.status, StatusCode::CONFLICT);
+    // two-part paths that are no link are the web pages as before
+    assert_eq!(t.get("/js/app.js", &[]).await.body, b"ok()");
+    assert_eq!(t.get("/", &[]).await.status, StatusCode::OK);
+    assert_eq!(t.call("POST", "/family/sommer-2027", &[], Body::empty()).await.status, StatusCode::METHOD_NOT_ALLOWED);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn contacts_carry_the_group_down_and_up() {
+    let t = setup().await;
+    let now = crate::util::now_secs();
+    let r = t.put_json("/api/sync/contacts", json!({"changes": [
+        {"email": "ida@example.ch", "name": "Ida", "group": "Friends", "updated": now - 5},
+        {"email": "jan@example.ch", "name": "Jan", "group": "no such/name", "updated": now - 5},
+        {"email": "kai@example.ch", "name": "Kai", "group": 7, "updated": now - 5},
+    ]})).await.json();
+    assert_eq!(r["results"][0]["applied"], true);
+    assert!(r["results"][1]["error"].as_str().unwrap().contains("group"));
+    assert!(r["results"][2]["error"].as_str().unwrap().contains("group"));
+    assert_eq!(t.contact("ida@example.ch").await["group"], "friends");
+    // move to another group, then take it away
+    t.put_json("/api/sync/contacts", json!({"changes": [{"email": "ida@example.ch", "group": "family", "updated": now - 3}]})).await;
+    assert_eq!(t.contact("ida@example.ch").await["group"], "family");
+    // an older change loses
+    let r = t.put_json("/api/sync/contacts", json!({"changes": [{"email": "ida@example.ch", "group": "altyca", "updated": now - 100}]})).await.json();
+    assert_eq!(r["results"][0]["applied"], false);
+    t.put_json("/api/sync/contacts", json!({"changes": [{"email": "ida@example.ch", "group": "", "updated": now - 1}]})).await;
+    assert!(t.contact("ida@example.ch").await["group"].is_null());
+    // guests.json-only addresses have no group
+    t.write("guests.json", &json!(["lea@example.ch"]).to_string());
+    assert!(t.contact("lea@example.ch").await["group"].is_null());
+}
+
+#[test]
+fn older_tables_get_the_group_columns() {
+    let db = rusqlite::Connection::open_in_memory().unwrap();
+    db.execute_batch(
+        "CREATE TABLE readers(id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, status TEXT NOT NULL, approved INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, last_seen INTEGER, invited_by TEXT NOT NULL DEFAULT 'self', first_signin INTEGER, last_signin INTEGER, updated INTEGER NOT NULL DEFAULT 0);
+         CREATE TABLE signin_codes(id INTEGER PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL, code_hash TEXT NOT NULL, link_hash TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, expires INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, mailed INTEGER NOT NULL DEFAULT 0);
+         INSERT INTO readers(email, name, status, created) VALUES ('anna@example.ch', 'Anna', 'active', 100);",
+    )
+    .unwrap();
+    crate::auth::migrate(&db).unwrap();
+    crate::auth::migrate(&db).unwrap();
+    db.execute("INSERT INTO signin_codes(email, name, code_hash, link_hash, created, expires, invite) VALUES ('a','a','h','l',1,2,'c')", []).unwrap();
+    let l = crate::contacts::list(&db, &[]).unwrap();
+    assert!(l[0]["group"].is_null());
+}

@@ -17,8 +17,8 @@ use serde_json::{json, Value};
 use sha2::Sha256;
 
 pub const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS readers(id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, status TEXT NOT NULL, approved INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, last_seen INTEGER, invited_by TEXT NOT NULL DEFAULT 'self', first_signin INTEGER, last_signin INTEGER, updated INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS signin_codes(id INTEGER PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL, code_hash TEXT NOT NULL, link_hash TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, expires INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, mailed INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS readers(id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, status TEXT NOT NULL, approved INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, last_seen INTEGER, invited_by TEXT NOT NULL DEFAULT 'self', first_signin INTEGER, last_signin INTEGER, updated INTEGER NOT NULL DEFAULT 0, grp TEXT);
+CREATE TABLE IF NOT EXISTS signin_codes(id INTEGER PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL, code_hash TEXT NOT NULL, link_hash TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, expires INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, mailed INTEGER NOT NULL DEFAULT 0, invite TEXT);
 CREATE INDEX IF NOT EXISTS signin_codes_email ON signin_codes(email, created);
 CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, reader_id INTEGER NOT NULL REFERENCES readers(id) ON DELETE CASCADE, created INTEGER NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS comments(id INTEGER PRIMARY KEY, trip TEXT NOT NULL, day TEXT NOT NULL, reader_id INTEGER NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL);
@@ -106,6 +106,14 @@ pub fn migrate(db: &rusqlite::Connection) -> Result<(), String> {
             let _ = db.execute_batch("ROLLBACK;");
             e.to_string()
         })?;
+    }
+    // group invite links (docs/api.md "Invite links"): the reader's group, the link a sign-in code came from
+    if !cols.iter().any(|c| c == "grp") {
+        db.execute_batch("ALTER TABLE readers ADD COLUMN grp TEXT;").map_err(|e| e.to_string())?;
+    }
+    let code_cols: Vec<String> = db.prepare("PRAGMA table_info(signin_codes)").and_then(|mut st| st.query_map([], |r| r.get::<_, String>(1)).map(|it| it.flatten().collect())).map_err(|e| e.to_string())?;
+    if !code_cols.is_empty() && !code_cols.iter().any(|c| c == "invite") {
+        db.execute_batch("ALTER TABLE signin_codes ADD COLUMN invite TEXT;").map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -235,9 +243,10 @@ pub fn allow_mode(app: &App) -> String {
     app.config()["guest"]["allow"].as_str().filter(|m| *m == "anyone").unwrap_or("invited").to_string()
 }
 
-/// removed: never. anyone: yes. invited: in guests.json now, or approved by the owner (having signed in
-/// before is not enough, so dropping an address from guests.json stops new sign-ins).
-fn allowed(app: &App, db: &rusqlite::Connection, email: &str) -> Allow {
+/// removed: never. anyone: yes. invited: in guests.json now, approved by the owner, or carrying a group
+/// invite link that still works (having signed in before is not enough, so dropping an address from
+/// guests.json stops new sign-ins).
+fn allowed(app: &App, db: &rusqlite::Connection, email: &str, invite: Option<&str>) -> Allow {
     let row: Option<(String, i64)> = match db.query_row("SELECT status, approved FROM readers WHERE email = ?1", [email], |r| Ok((r.get(0)?, r.get(1)?))) {
         Ok(r) => Some(r),
         Err(rusqlite::Error::QueryReturnedNoRows) => None,
@@ -252,6 +261,7 @@ fn allowed(app: &App, db: &rusqlite::Connection, email: &str) -> Allow {
         _ if allow_mode(app) == "anyone" => Allow::Yes,
         Some((_, 1)) => Allow::Yes,
         _ if invited(app, email) => Allow::Yes,
+        _ if invite.and_then(|c| crate::invites::active_group(db, c)).is_some() => Allow::Yes,
         _ => Allow::No,
     }
 }
@@ -280,8 +290,12 @@ fn cookie_path(app: &App) -> String {
 }
 
 fn cookie(app: &App, tok: &str, max_age: i64) -> String {
+    cookie_named(app, COOKIE, tok, max_age)
+}
+
+pub fn cookie_named(app: &App, name: &str, val: &str, max_age: i64) -> String {
     let secure = if app.public_url.as_deref().map(|u| u.starts_with("https:")).unwrap_or(false) { "; Secure" } else { "" };
-    format!("{COOKIE}={tok}; Path={}; Max-Age={max_age}; SameSite=Lax; HttpOnly{secure}", cookie_path(app))
+    format!("{name}={val}; Path={}; Max-Age={max_age}; SameSite=Lax; HttpOnly{secure}", cookie_path(app))
 }
 
 /// POST api/auth/start {name, email, lang?} -> always {"sent":true} for a valid request (also for addresses that may not sign in).
@@ -295,6 +309,7 @@ pub async fn start(State(app): S, headers: HeaderMap, ext: Extensions, Json(b): 
         return Err(err(400, "first name required"));
     }
     let lang = b["lang"].as_str().filter(|l| ["de", "en", "hu"].contains(l)).unwrap_or("de").to_string();
+    let invite = crate::invites::code_from(&headers, &b);
     let now = now_secs();
     let code = six_digits();
     let link_tok = hex::encode(random_bytes(24));
@@ -309,10 +324,12 @@ pub async fn start(State(app): S, headers: HeaderMap, ext: Extensions, Json(b): 
         if sent >= app.mail_per_hour {
             return Err(err(429, "too many sign-in mails right now; try again later"));
         }
-        let allow = allowed(&app, &db, &email);
+        let allow = allowed(&app, &db, &email, invite.as_deref());
+        // the link's code goes with the sign-in code, so the group is saved when the reader confirms
+        let invite = invite.filter(|c| crate::invites::active_group(&db, c).is_some());
         db.execute(
-            "INSERT INTO signin_codes(email, name, code_hash, link_hash, created, expires, mailed) VALUES (?1,?2,?3,?4,?5,?6,?7)",
-            rusqlite::params![email, name, code_hash(&app.secret, &email, &code), sha_hex(link_tok.as_bytes()), now, now + CODE_SECS, (allow == Allow::Yes) as i64],
+            "INSERT INTO signin_codes(email, name, code_hash, link_hash, created, expires, mailed, invite) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+            rusqlite::params![email, name, code_hash(&app.secret, &email, &code), sha_hex(link_tok.as_bytes()), now, now + CODE_SECS, (allow == Allow::Yes) as i64, invite],
         ).map_err(|e| err(500, &e.to_string()))?;
         if allow == Allow::No {
             // an access request the owner can approve (GET api/readers)
@@ -340,10 +357,13 @@ pub async fn start(State(app): S, headers: HeaderMap, ext: Extensions, Json(b): 
 
 /// Code or link accepted: mark used, make the reader active, open a session.
 /// `sid` is made before the db lock is taken (no file access while holding it).
-fn finish(app: &App, db: &rusqlite::Connection, email: &str, name: &str, sid: String) -> Res {
+/// `invite`: the group link the sign-in started from; while it still works the reader joins its group (a
+/// reader who has a group keeps it) and may sign in again later without the link.
+fn finish(app: &App, db: &rusqlite::Connection, email: &str, name: &str, sid: String, invite: Option<&str>) -> Res {
     let now = now_secs();
     db.execute("UPDATE signin_codes SET used = 1 WHERE email = ?1", [email]).map_err(|e| err(500, &e.to_string()))?;
-    let by = if invited(app, email) { "owner" } else { "self" };
+    let link = invite.and_then(|c| crate::invites::active_group(db, c).map(|g| (c, g)));
+    let by = if invited(app, email) { "owner" } else if link.is_some() { "link" } else { "self" };
     // the name the reader typed is a change like the owner's rename: the newer one wins (contacts sync)
     db.execute(
         "INSERT INTO readers(email, name, status, invited_by, created, last_seen, first_signin, last_signin, updated) VALUES (?1,?2,'active',?4,?3,?3,?3,?3,?3)
@@ -352,12 +372,23 @@ fn finish(app: &App, db: &rusqlite::Connection, email: &str, name: &str, sid: St
         rusqlite::params![email, name, now, by],
     ).map_err(|e| err(500, &e.to_string()))?;
     let id: i64 = db.query_row("SELECT id FROM readers WHERE email = ?1", [email], |r| r.get(0)).map_err(|e| err(500, &e.to_string()))?;
+    if let Some((code, grp)) = &link {
+        let e = |x: rusqlite::Error| err(500, &x.to_string());
+        db.execute("UPDATE readers SET approved = 1, invited_by = CASE WHEN invited_by = 'self' THEN 'link' ELSE invited_by END WHERE id = ?1", [id]).map_err(e)?;
+        if db.execute("UPDATE readers SET grp = ?1, updated = MAX(updated, ?2) WHERE id = ?3 AND (grp IS NULL OR grp = '')", rusqlite::params![grp, now, id]).map_err(e)? == 1 {
+            db.execute("UPDATE invite_links SET signups = signups + 1 WHERE code = ?1", [code]).map_err(e)?;
+        }
+    }
     let days = session_days(app);
     let exp = now + days * 86400;
     db.execute("INSERT INTO sessions(id, reader_id, created, expires) VALUES (?1,?2,?3,?4)", rusqlite::params![sid, id, now, exp]).map_err(|e| err(500, &e.to_string()))?;
     let tok = sign_session(&app.secret, &sid, exp);
     let mut r = json(json!({"token": tok, "name": name, "email": email, "expires": exp}));
-    r.headers_mut().insert(header::SET_COOKIE, cookie(app, &tok, days * 86400).parse().unwrap());
+    r.headers_mut().append(header::SET_COOKIE, cookie(app, &tok, days * 86400).parse().unwrap());
+    if invite.is_some() {
+        // used: the next person on this browser does not join the group by accident
+        r.headers_mut().append(header::SET_COOKIE, cookie_named(app, crate::invites::COOKIE, "", 0).parse().unwrap());
+    }
     Ok(r)
 }
 
@@ -380,14 +411,14 @@ fn verify_inner(app: &App, b: &Value) -> Res {
     let want = code_hash(&app.secret, &email, &code);
     let db = app.db.lock().unwrap();
     // every open code of this address counts (a second request does not void the first mail)
-    let rows: Vec<(i64, String, String, i64)> = {
-        let mut st = db.prepare("SELECT id, name, code_hash, mailed FROM signin_codes WHERE email = ?1 AND used = 0 AND expires > ?2 AND tries < ?3 ORDER BY id DESC").map_err(|e| err(500, &e.to_string()))?;
-        let v = st.query_map(rusqlite::params![email, now_secs(), TRIES_PER_CODE], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).map_err(|e| err(500, &e.to_string()))?.flatten().collect();
+    let rows: Vec<(i64, String, String, i64, Option<String>)> = {
+        let mut st = db.prepare("SELECT id, name, code_hash, mailed, invite FROM signin_codes WHERE email = ?1 AND used = 0 AND expires > ?2 AND tries < ?3 ORDER BY id DESC").map_err(|e| err(500, &e.to_string()))?;
+        let v = st.query_map(rusqlite::params![email, now_secs(), TRIES_PER_CODE], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).map_err(|e| err(500, &e.to_string()))?.flatten().collect();
         v
     };
-    let hit = rows.iter().filter(|r| ct_eq(&r.2, &want)).find(|r| r.3 == 1 && code.len() == 6).map(|r| r.1.clone());
+    let hit = rows.iter().filter(|r| ct_eq(&r.2, &want)).find(|r| r.3 == 1 && code.len() == 6).map(|r| (r.1.clone(), r.4.clone()));
     match hit {
-        Some(name) if allowed(app, &db, &email) == Allow::Yes => finish(app, &db, &email, &name, sid),
+        Some((name, invite)) if allowed(app, &db, &email, invite.as_deref()) == Allow::Yes => finish(app, &db, &email, &name, sid, invite.as_deref()),
         _ => {
             // a wrong try counts against every open code; the mailed links stay usable
             for r in &rows {
@@ -419,18 +450,18 @@ fn link_inner(app: &App, b: &Value) -> Res {
     let sid = hex::encode(random_bytes(16));
     let db = app.db.lock().unwrap();
     // wrong code tries do not touch the link: its token is long enough on its own
-    let row: Option<(String, String)> = db
+    let row: Option<(String, String, Option<String>)> = db
         .query_row(
-            "SELECT email, name FROM signin_codes WHERE link_hash = ?1 AND used = 0 AND mailed = 1 AND expires > ?2",
+            "SELECT email, name, invite FROM signin_codes WHERE link_hash = ?1 AND used = 0 AND mailed = 1 AND expires > ?2",
             rusqlite::params![sha_hex(tok.as_bytes()), now_secs()],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .ok();
-    let Some((email, name)) = row else { return Err(bad()) };
-    if allowed(app, &db, &email) != Allow::Yes {
+    let Some((email, name, invite)) = row else { return Err(bad()) };
+    if allowed(app, &db, &email, invite.as_deref()) != Allow::Yes {
         return Err(bad());
     }
-    finish(app, &db, &email, &name, sid)
+    finish(app, &db, &email, &name, sid, invite.as_deref())
 }
 
 /// GET api/me: {signedIn:true,name,email,expires} | {signedIn:false[,expired:true,name,email]} + how sign-in works.
@@ -448,10 +479,15 @@ pub async fn me(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
             |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
         ).ok()
     });
-    Ok(json(match expired {
+    let mut v = match expired {
         Some((name, email)) => json!({"signedIn": false, "expired": true, "name": name, "email": email, "allow": allow}),
         None => json!({"signedIn": false, "allow": allow}),
-    }))
+    };
+    // came through a group link that still works: the page can say anyone may sign in
+    if let Some(g) = crate::invites::code_from(&headers, &Value::Null).and_then(|c| crate::invites::active_group(&app.db.lock().unwrap(), &c)) {
+        v["invite"] = json!({"group": g});
+    }
+    Ok(json(v))
 }
 
 /// POST api/auth/signout: ends this session.
@@ -471,12 +507,12 @@ pub async fn readers_list(State(app): S, headers: HeaderMap, Query(q): Q) -> Res
     need(&app.sync_token, &headers, &q)?;
     let db = app.db.lock().unwrap();
     let mut st = db
-        .prepare("SELECT r.email, r.name, r.status, r.created, r.last_seen, (SELECT COUNT(*) FROM sessions s WHERE s.reader_id = r.id AND s.expires > ?1), r.invited_by, r.first_signin, r.last_signin, r.updated FROM readers r ORDER BY r.created")
+        .prepare("SELECT r.email, r.name, r.status, r.created, r.last_seen, (SELECT COUNT(*) FROM sessions s WHERE s.reader_id = r.id AND s.expires > ?1), r.invited_by, r.first_signin, r.last_signin, r.updated, r.grp FROM readers r ORDER BY r.created")
         .map_err(|e| err(500, &e.to_string()))?;
     let rows: Vec<Value> = st
         .query_map([now_secs()], |r| {
             Ok(json!({"email": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "status": r.get::<_, String>(2)?, "created": r.get::<_, i64>(3)?, "lastSeen": r.get::<_, Option<i64>>(4)?, "sessions": r.get::<_, i64>(5)?,
-                "invitedBy": r.get::<_, String>(6)?, "firstSignIn": r.get::<_, Option<i64>>(7)?, "lastSignIn": r.get::<_, Option<i64>>(8)?, "updated": r.get::<_, i64>(9)?}))
+                "invitedBy": r.get::<_, String>(6)?, "firstSignIn": r.get::<_, Option<i64>>(7)?, "lastSignIn": r.get::<_, Option<i64>>(8)?, "updated": r.get::<_, i64>(9)?, "group": r.get::<_, Option<String>>(10)?}))
         })
         .map_err(|e| err(500, &e.to_string()))?
         .flatten()
