@@ -118,7 +118,7 @@
       lastIn: (c, a) => `Zuletzt in ${c} · ${a}`, localTime: (tm, w) => `Ortszeit ${tm}${w ? ' · ' + w : ''}`, backSince: d => `Zurück seit ${d}`, nDaysS: n => `${n} Tage`, nowHome: 'Jetzt wieder in Zürich',
       tapDay: 'Tippe auf einen Tag', seeAll: 'Alle ansehen', chipAll: n => `1 / ${n} · Alle Fotos`, sunS: 'Sonne', details: 'Details', lSun: 'Sonne', lWay: 'Weg', lSpend: 'Ausgaben', lCo2: 'CO₂', onMap: 'Auf der Karte',
       commentBtn: 'Kommentieren', comments: 'Kommentare', you: 'du', and: 'und', others: n => `${n} andere`, newest: 'Neuester Tag', auto: 'Automatisch', neu: 'neu', hide: 'Schliessen',
-      tooMany: 'Zu viele Versuche. Bitte warte eine Stunde und versuch es dann nochmals.', linkOld: 'Dieser Link ist abgelaufen oder wurde schon benutzt. Lass dir einen neuen schicken.',
+      tooMany: 'Zu viele Versuche. Bitte warte eine Stunde und versuch es dann nochmals.', linkOld: 'Dieser Link ist abgelaufen oder wurde schon benutzt. Lass dir einen neuen schicken.', noTrip: n => `Hallo ${n}. Hier gibt es für dich noch keine Reise. Schau bald wieder vorbei.`,
       codeWrong: 'Der Code stimmt nicht oder ist abgelaufen.', offline: 'Keine Verbindung. Bitte versuch es nochmals.', mailBad: 'Diese E-Mail-Adresse sieht nicht vollständig aus.',
       sendFail: 'Das hat nicht geklappt. Bitte versuch es nochmals.', heartsN: n => `${n} ${n === 1 ? 'Herz' : 'Herzen'}`,
       lang_de: 'Deutsch', lang_en: 'English', lang_hu: 'Magyar', ln: { de: { de: 'Deutsch', en: 'Englisch', hu: 'Ungarisch' }, en: { de: 'German', en: 'English', hu: 'Hungarian' }, hu: { de: 'Német', en: 'Angol', hu: 'Magyar' } },
@@ -131,7 +131,7 @@
       lastIn: (c, a) => `Last seen in ${c} · ${a}`, localTime: (tm, w) => `Local time ${tm}${w ? ' · ' + w : ''}`, backSince: d => `Back since ${d}`, nDaysS: n => `${n} days`, nowHome: 'Now back in Zurich',
       tapDay: 'Tap a day', seeAll: 'See all', chipAll: n => `1 / ${n} · All photos`, sunS: 'Sun', details: 'Details', lSun: 'Sun', lWay: 'Route', lSpend: 'Spending', lCo2: 'CO₂', onMap: 'On the map',
       commentBtn: 'Comment', comments: 'Comments', you: 'you', and: 'and', others: n => `${n} others`, newest: 'Latest day', auto: 'Automatic', neu: 'new', hide: 'Close',
-      tooMany: 'Too many tries. Please wait an hour and try again.', linkOld: 'This link has expired or was already used. Ask for a new one.',
+      tooMany: 'Too many tries. Please wait an hour and try again.', linkOld: 'This link has expired or was already used. Ask for a new one.', noTrip: n => `Hello ${n}. There is no trip for you here yet. Come back soon.`,
       codeWrong: 'That code is wrong or has expired.', offline: 'No connection. Please try again.', mailBad: 'This e-mail address does not look complete.',
       sendFail: 'That did not work. Please try again.', heartsN: n => `${n} ${n === 1 ? 'heart' : 'hearts'}`,
     },
@@ -1990,6 +1990,13 @@
     else if (!lan.hidden) { lan.classList.add('leave'); lan._t = setTimeout(() => { lan.hidden = true; lan.classList.remove('leave'); }, reduced() ? 0 : 400); }
     ownerBar();
     if (st) { started = false; stopReplay(); teaser(); authInit(); ourTime(); return; }
+    /* FERN-36: a reader with nothing to show (no trip yet, or the browser did not send the session) gets a line on the
+       landing instead of a page that stops at an error */
+    if (!TRIP && !PLAN) {
+      clearTimeout(lan._t); lan.classList.remove('leave'); lan.hidden = false; document.body.classList.add('stranger');
+      const a = $('#auth'); if (a) a.innerHTML = `<p class="muted" role="status">${esc(uiT('noTrip', myName()))}</p>`;
+      return;
+    }
     if (!started) {
       started = true; if (haloLayer) { haloLayer.remove(); haloLayer = null; }
       setSnap('mid', { refocus: false });
