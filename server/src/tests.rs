@@ -1362,3 +1362,17 @@ fn sign_in_mail_preview() {
         std::fs::write(format!("{dir}/signin-{lang}.html"), h).unwrap();
     }
 }
+
+#[test]
+fn trusted_proxy_ranges() {
+    use crate::util::{in_net, parse_net};
+    let n = parse_net("10.213.0.0/16").unwrap();
+    assert!(in_net(&"10.213.4.1".parse().unwrap(), &n));
+    assert!(!in_net(&"10.214.0.1".parse().unwrap(), &n));
+    assert!(!in_net(&"::1".parse().unwrap(), &n));
+    let one = parse_net("10.213.4.1").unwrap();
+    assert_eq!(one.1, 32);
+    assert!(in_net(&"10.213.4.1".parse().unwrap(), &one) && !in_net(&"10.213.4.2".parse().unwrap(), &one));
+    assert!(parse_net("10.0.0.0/33").is_none() && parse_net("nonsense").is_none());
+    assert!(in_net(&"fd00::5".parse().unwrap(), &parse_net("fd00::/8").unwrap()));
+}

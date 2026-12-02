@@ -42,7 +42,7 @@ The sync token cannot post GPS points and the GPS token cannot sync.
 | `MINI_PUBLIC_URL` | base URL used in the mailed link and the cookie path, e.g. `https://publish.severin.io/a/travel/` | required with `MINI_SMTP_URL` (the server will not start without it); log mode only: `http://<Host header>/` |
 | `MINI_MAIL_PER_HOUR` | sign-in mails per hour for the whole server | `100` |
 | `MINI_IP_PER_HOUR` | sign-in attempts per client address per hour (every `start`, every failed `verify` / `link`); IPv6 counts per /64 | `30` |
-| `MINI_TRUSTED_PROXIES` | comma list of proxy IPs whose `X-Forwarded-For` is believed (loopback always is); the client is the right-most entry that is not a trusted proxy, else the TCP peer | none |
+| `MINI_TRUSTED_PROXIES` | comma list of proxy addresses or ranges (`10.213.0.0/16`) whose `X-Forwarded-For` is believed (loopback always is); the client is the right-most entry that is not a trusted proxy, else the TCP peer. On orch publish: `10.213.0.0/16` (the app's network gateway; publish passes exactly the visitor) | none |
 | `MINI_MAX_FILE_MB`, `MINI_MAX_VIDEO_MB` | upload limits (video = `.mp4 .mov .m4v .webm`) | `25`, `500` |
 | `MINI_WEATHER_URL` | weather URL template with `{lat}` `{lon}` (open-meteo `current` format) | open-meteo forecast |
 | `MINI_WEATHER_MIN_SECS` | minimum seconds between weather fetches | `600` |

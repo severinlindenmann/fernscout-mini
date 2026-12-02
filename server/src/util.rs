@@ -139,3 +139,24 @@ pub fn merge_jsonl(existing: &str, incoming: &str) -> (String, usize) {
     }
     (out, added)
 }
+
+/// "10.213.0.0/16" or a plain address (a /32 or /128): for MINI_TRUSTED_PROXIES.
+pub fn parse_net(s: &str) -> Option<(std::net::IpAddr, u8)> {
+    let (a, n) = match s.split_once('/') { Some((a, n)) => (a, Some(n)), None => (s, None) };
+    let ip: std::net::IpAddr = a.parse().ok()?;
+    let max = if ip.is_ipv4() { 32 } else { 128 };
+    let bits = match n { Some(n) => n.parse::<u8>().ok().filter(|b| *b <= max)?, None => max };
+    Some((ip, bits))
+}
+
+/// Whether `ip` lies in the range (same family only).
+pub fn in_net(ip: &std::net::IpAddr, net: &(std::net::IpAddr, u8)) -> bool {
+    use std::net::IpAddr::*;
+    let (a, b, bits) = match (ip, net.0) {
+        (V4(x), V4(y)) => (u32::from(*x) as u128, u32::from(y) as u128, 32u32),
+        (V6(x), V6(y)) => (u128::from(*x), u128::from(y), 128u32),
+        _ => return false,
+    };
+    let keep = net.1 as u32;
+    keep == 0 || (a >> (bits - keep)) == (b >> (bits - keep))
+}

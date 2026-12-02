@@ -27,11 +27,11 @@ CREATE TABLE IF NOT EXISTS reactions(trip TEXT NOT NULL, day TEXT NOT NULL, read
 ";
 
 /// Client address for the per-IP limit. X-Forwarded-For is read only when the TCP peer is a trusted proxy
-/// (loopback or MINI_TRUSTED_PROXIES); then the right-most entry that is not a trusted proxy counts.
+/// (loopback or MINI_TRUSTED_PROXIES: addresses or ranges like 10.213.0.0/16); then the right-most entry that is not a trusted proxy counts.
 /// IPv6 addresses count per /64, so one host cannot rotate through its own range.
 pub(crate) fn client_ip(app: &App, h: &HeaderMap, ext: &Extensions) -> String {
     use std::net::IpAddr;
-    let trusted = |ip: &IpAddr| ip.is_loopback() || app.trusted_proxies.contains(ip);
+    let trusted = |ip: &IpAddr| ip.is_loopback() || app.trusted_proxies.iter().any(|n| crate::util::in_net(ip, n));
     // no peer address only happens in-process (tests); treat like a local proxy
     let peer: Option<IpAddr> = ext.get::<axum::extract::ConnectInfo<std::net::SocketAddr>>().map(|c| c.0.ip());
     let mut ip = peer;

@@ -49,7 +49,7 @@ pub struct App {
     pub public_url: Option<String>,
     pub mail_per_hour: i64,
     pub ip_per_hour: i64,
-    pub trusted_proxies: Vec<std::net::IpAddr>,
+    pub trusted_proxies: Vec<(std::net::IpAddr, u8)>,
     pub mailer: mail::Mailer,
     pub db: Mutex<rusqlite::Connection>,
     pub trips: RwLock<HashMap<String, Arc<content::TripData>>>,
@@ -82,7 +82,7 @@ pub struct Settings {
     pub public_url: Option<String>,
     pub mail_per_hour: i64,
     pub ip_per_hour: i64,
-    pub trusted_proxies: Vec<std::net::IpAddr>,
+    pub trusted_proxies: Vec<(std::net::IpAddr, u8)>,
 }
 
 impl Default for Settings {
@@ -122,7 +122,7 @@ impl Settings {
             public_url: env("MINI_PUBLIC_URL"),
             mail_per_hour: num("MINI_MAIL_PER_HOUR", 100),
             ip_per_hour: num("MINI_IP_PER_HOUR", 30),
-            trusted_proxies: env("MINI_TRUSTED_PROXIES").map(|v| v.split(',').filter_map(|p| p.trim().parse().ok()).collect()).unwrap_or_default(),
+            trusted_proxies: env("MINI_TRUSTED_PROXIES").map(|v| v.split(',').filter_map(|p| util::parse_net(p.trim())).collect()).unwrap_or_default(),
         }
     }
 }
