@@ -5,7 +5,7 @@
 //! of mails per hour, and the same answer for known and unknown addresses.
 //! Who may sign in: config.json guest.allow = "invited" (default: guests.json or approved readers) | "anyone".
 use crate::api::{json, need};
-use crate::mail::{signin_text, Mail};
+use crate::mail::{signin_html, signin_text, Mail};
 use crate::util::{ct_eq, now_secs, random_bytes, sha_hex};
 use crate::{err, App, Res, Q, S};
 use axum::extract::{Path, Query, State};
@@ -344,10 +344,11 @@ pub async fn start(State(app): S, headers: HeaderMap, ext: Extensions, Json(b): 
         let title = app.config()["title"].as_str().unwrap_or("fernscout-mini").to_string();
         let link = format!("{}?signin={link_tok}", link_base(&app, &headers));
         let (subject, body) = signin_text(&lang, &title, &name, &code, &link);
+        let html = Some(signin_html(&lang, &title, &name, &code, &link));
         let a = app.clone();
         // in the background: the answer takes the same time whether or not a mail goes out
         tokio::task::spawn_blocking(move || {
-            if let Err(e) = a.mailer.send(Mail { to: email, subject, body }) {
+            if let Err(e) = a.mailer.send(Mail { to: email, subject, body, html, ..Default::default() }) {
                 eprintln!("sign-in mail failed: {e}");
             }
         });

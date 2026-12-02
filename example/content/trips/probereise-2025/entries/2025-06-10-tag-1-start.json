@@ -1,0 +1,17 @@
+{
+ "title": "Start",
+ "date": "2025-06-10",
+ "time": "12:00",
+ "timezone": "Europe/Zurich",
+ "location": "Bern",
+ "country": "Schweiz",
+ "countryCode": "CH",
+ "coordinates": {
+  "lat": 46.948,
+  "lng": 7.447
+ },
+ "content": "Beispieltext fuer Start.",
+ "media": [],
+ "transportMode": "train",
+ "status": "published"
+}

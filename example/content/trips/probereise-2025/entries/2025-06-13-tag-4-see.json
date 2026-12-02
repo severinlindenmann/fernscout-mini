@@ -1,0 +1,17 @@
+{
+ "title": "Am See",
+ "date": "2025-06-13",
+ "time": "12:00",
+ "timezone": "Europe/Zurich",
+ "location": "Lugano",
+ "country": "Schweiz",
+ "countryCode": "CH",
+ "coordinates": {
+  "lat": 46.004,
+  "lng": 8.951
+ },
+ "content": "Beispieltext fuer Am See.",
+ "media": [],
+ "transportMode": "train",
+ "status": "published"
+}

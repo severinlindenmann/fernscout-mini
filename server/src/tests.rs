@@ -205,7 +205,8 @@ async fn guest_only_trip_is_404_for_public() {
     let s = std::fs::read_to_string(&p).unwrap().replace("\"public\"", "\"guest\"");
     std::fs::write(&p, s).unwrap();
     assert_eq!(t.get(&format!("/api/trips/{TRIP}.json"), &[]).await.status, 404);
-    assert_eq!(t.get("/api/index.json", &[]).await.json()["trips"].as_array().unwrap().len(), 0);
+    let ids: Vec<Value> = t.get("/api/index.json", &[]).await.json()["trips"].as_array().unwrap().iter().map(|r| r["id"].clone()).collect();
+    assert!(!ids.contains(&json!(TRIP)), "guest-only trip missing from the visitor's list: {ids:?}");
     let tok = t.sign_in("Anna", "anna@example.com").await;
     assert_eq!(t.get(&format!("/api/trips/{TRIP}.json"), &[("cookie", &cookie(&tok))]).await.status, 200);
 }
@@ -704,10 +705,10 @@ async fn comments_and_reactions() {
 
     // reactions toggle per reader
     let r = t.post("/api/react", &[("cookie", &anna)], json!({"trip": TRIP, "day": day})).await.json();
-    assert_eq!(r, json!({"day": day, "heart": 1, "mine": true}));
+    assert_eq!(r, json!({"day": day, "heart": 1, "mine": true, "names": ["Anna"]}));
     t.post("/api/react", &[("cookie", &bela)], json!({"trip": TRIP, "day": day})).await;
     let all = t.get(&format!("/api/reactions?trip={TRIP}"), &[("cookie", &anna)]).await.json();
-    assert_eq!(all[day], json!({"heart": 2, "mine": true}));
+    assert_eq!(all[day], json!({"heart": 2, "mine": true, "names": ["Anna", "Béla"]}));
     let r = t.post("/api/react", &[("cookie", &anna)], json!({"trip": TRIP, "day": day})).await.json();
     assert_eq!(r["heart"], 1);
     assert_eq!(r["mine"], false);
@@ -725,6 +726,196 @@ async fn comments_and_reactions() {
     t.set_config(|c| c["guest"] = json!({"comments": false, "reactions": false}));
     assert_eq!(t.post("/api/comments", &[("cookie", &anna)], json!({"trip": TRIP, "day": day, "text": "x"})).await.status, 403);
     assert_eq!(t.post("/api/react", &[("cookie", &anna)], json!({"trip": TRIP, "day": day})).await.status, 403);
+}
+
+// ---------- plan, figures, routes, photo hearts (FERN-27) ----------
+
+const OLD: &str = "probereise-2025";
+const BELLINZONA: [f64; 2] = [46.195, 9.024]; // the guest-only day of the earlier example trip
+
+fn set_json(t: &T, rel: &str, f: impl FnOnce(&mut Value)) {
+    let p = t.app.content.join(rel);
+    let mut v: Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+    f(&mut v);
+    std::fs::write(&p, v.to_string()).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn plan_is_guest_only_unless_made_public() {
+    let t = setup().await;
+    // the example plan has no visibility and config says guest: readers only
+    assert_eq!(t.get("/api/index.json", &[]).await.json()["plan"], false);
+    let p = t.get("/api/plan.json", &[]).await;
+    assert_eq!(p.status, 404);
+    assert!(!String::from_utf8_lossy(&p.body).contains("Lyon"));
+    let anna = cookie(&t.sign_in("Anna", "anna@example.com").await);
+    assert_eq!(t.get("/api/index.json", &[("cookie", &anna)]).await.json()["plan"], true);
+    let g = t.get("/api/plan.json", &[("cookie", &anna)]).await;
+    assert_eq!(g.status, 200);
+    assert!(g.h(header::CACHE_CONTROL).contains("private"));
+    let gj = g.json();
+    assert_eq!(gj["vis"], "guest");
+    assert_eq!(gj["stops"].as_array().unwrap().len(), 6);
+    assert_eq!(gj["options"].as_array().unwrap().len(), 2);
+    assert_eq!(gj["stops"][0], json!({"c": "FR", "n": "Lyon", "lat": 45.76, "lon": 4.84, "d": 3, "from": "03-01", "to": "03-03", "tx": 13.1, "tn": 3.2, "rain": 30, "sun": 5.6}));
+    assert!(!String::from_utf8_lossy(&g.body).contains("_comment"), "only the known fields go out");
+
+    // made public: visitors get it, without the stops and options that stay guest-only
+    set_json(&t, "plan.json", |v| v["visibility"] = json!("public"));
+    let p = t.get("/api/plan.json", &[]).await;
+    assert_eq!(p.status, 200);
+    assert_eq!(p.h(header::CACHE_CONTROL), "no-cache");
+    let pj = p.json();
+    assert_eq!(pj["vis"], "public");
+    assert_eq!(pj["stops"].as_array().unwrap().len(), 5);
+    assert_eq!(pj["options"].as_array().unwrap().len(), 1);
+    let body = String::from_utf8_lossy(&p.body);
+    assert!(!body.contains("Rom\"") && !body.contains("Sardinien") && !body.contains("visibility"), "{body}");
+    assert_eq!(t.get("/api/index.json", &[]).await.json()["plan"], true);
+    assert_eq!(t.get("/api/plan.json", &[("cookie", &anna)]).await.json()["stops"].as_array().unwrap().len(), 6);
+
+    // a typo is guest, as for trips
+    set_json(&t, "plan.json", |v| v["visibility"] = json!("Public"));
+    assert_eq!(t.get("/api/plan.json", &[]).await.status, 404);
+    assert_eq!(t.get("/api/index.json", &[]).await.json()["plan"], false);
+
+    // a bare list of stops works; a missing or broken file is no plan
+    t.write("plan.json", &json!([{"n": "A", "lat": 1.0, "lon": 2.0}, {"n": "no position"}]).to_string());
+    let g = t.get("/api/plan.json", &[("cookie", &anna)]).await.json();
+    assert_eq!(g["stops"], json!([{"n": "A", "lat": 1.0, "lon": 2.0}]));
+    assert_eq!(g["options"], json!([]));
+    t.write("plan.json", "{not json");
+    assert_eq!(t.get("/api/plan.json", &[("cookie", &anna)]).await.status, 404);
+    assert_eq!(t.get("/api/index.json", &[("cookie", &anna)]).await.json()["plan"], false);
+    std::fs::remove_file(t.app.content.join("plan.json")).unwrap();
+    assert_eq!(t.get("/api/plan.json", &[("cookie", &anna)]).await.status, 404);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn plan_json_syncs() {
+    let t = setup().await;
+    let auth = format!("Bearer {SYNC}");
+    let m = t.get("/api/sync/manifest", &[("authorization", &auth)]).await.json();
+    assert!(m["files"].as_array().unwrap().iter().any(|f| f["path"] == "plan.json"));
+    let r = t.call("PUT", "/api/sync/file/plan.json", &[("authorization", &auth)], json!({"visibility": "public", "stops": [{"n": "Neu", "lat": 1, "lon": 2}]}).to_string()).await;
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    assert_eq!(t.get("/api/plan.json", &[]).await.json()["stops"][0]["n"], "Neu", "a synced plan shows at once");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn figures_follow_the_trip() {
+    let t = setup().await;
+    let tj = t.get(&format!("/api/trips/{TRIP}.json"), &[]).await.json();
+    let f = tj["figures"].as_str().unwrap().to_string();
+    assert!(f.starts_with(&format!("figures/{TRIP}.svg?v=")), "{f}");
+    let r = t.get(&format!("/{f}"), &[]).await;
+    assert_eq!(r.status, 200);
+    assert_eq!(r.h(header::CONTENT_TYPE), "image/svg+xml");
+    assert_eq!(r.h(header::CACHE_CONTROL), "public, max-age=31536000, immutable");
+    assert!(r.h(header::CONTENT_SECURITY_POLICY).contains("sandbox"));
+    assert_eq!(r.h(header::X_CONTENT_TYPE_OPTIONS), "nosniff");
+    assert!(String::from_utf8_lossy(&r.body).starts_with("<svg"));
+    let etag = r.h(header::ETAG);
+    assert_eq!(t.get(&format!("/figures/{TRIP}.svg"), &[("if-none-match", &etag)]).await.status, 304);
+    // a trip without its own drawing gets the default party
+    let old = t.get(&format!("/api/trips/{OLD}.json"), &[]).await.json();
+    assert!(old["figures"].as_str().unwrap().starts_with("figures/party-default.svg?v="));
+    assert_eq!(t.get("/figures/party-default.svg", &[]).await.status, 200);
+    // trip.json can name a drawing shared with another trip
+    set_json(&t, &format!("trips/{OLD}/trip.json"), |v| v["figures"] = json!("beispielreise-2026.svg"));
+    assert!(t.get(&format!("/api/trips/{OLD}.json"), &[]).await.json()["figures"].as_str().unwrap().starts_with(&format!("figures/{TRIP}.svg?v=")));
+    set_json(&t, &format!("trips/{OLD}/trip.json"), |v| v["figures"] = json!("../config.json"));
+    assert!(t.get(&format!("/api/trips/{OLD}.json"), &[]).await.json()["figures"].as_str().unwrap().starts_with("figures/party-default.svg"), "a bad name falls back");
+
+    // only .svg, only plain names, only files a trip shows
+    t.write("figures/someone.json", "{\"secret\": 1}");
+    t.write("figures/unused.svg", "<svg/>");
+    for u in ["/figures/someone.json", "/figures/unused.svg", "/figures/nope.svg", "/figures/..%2fconfig.json", "/figures/.hidden.svg", "/figures/"] {
+        let r = t.get(u, &[]).await;
+        assert_eq!(r.status, 404, "{u}");
+        assert!(!String::from_utf8_lossy(&r.body).contains("secret"), "{u}");
+    }
+
+    // a guest-only trip: its drawing is for readers only, with the same 404 as a missing file
+    set_json(&t, &format!("trips/{OLD}/trip.json"), |v| { v.as_object_mut().unwrap().remove("figures"); });
+    set_json(&t, &format!("trips/{TRIP}/trip.json"), |v| v["visibility"] = json!("guest"));
+    let r = t.get(&format!("/figures/{TRIP}.svg"), &[]).await;
+    assert_eq!(r.status, 404);
+    assert_eq!(r.body, t.get("/figures/nope.svg", &[]).await.body);
+    let anna = cookie(&t.sign_in("Anna", "anna@example.com").await);
+    let g = t.get(&format!("/figures/{TRIP}.svg?v=x"), &[("cookie", &anna)]).await;
+    assert_eq!(g.status, 200);
+    assert!(g.h(header::CACHE_CONTROL).starts_with("private"));
+    assert_eq!(t.get("/figures/unused.svg", &[("cookie", &anna)]).await.status, 404, "readers too get only what a trip shows");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn routes_in_the_index_follow_the_visitor_rule() {
+    let t = setup().await;
+    let row = |v: &Value, id: &str| v["trips"].as_array().unwrap().iter().find(|r| r["id"] == id).cloned().unwrap();
+    let pubi = t.get("/api/index.json", &[]).await.json();
+    let old = row(&pubi, OLD);
+    let route: Vec<[f64; 2]> = serde_json::from_value(old["route"].clone()).unwrap();
+    assert_eq!(route, vec![[46.948, 7.447], [46.636, 8.594], [46.004, 8.951]], "public days only, in date order");
+    assert!(!pubi.to_string().contains("9.024"), "nothing of the guest day");
+    let cur = row(&pubi, TRIP);
+    let r: Vec<[f64; 2]> = serde_json::from_value(cur["route"].clone()).unwrap();
+    assert!(r.len() >= 2 && r.len() <= crate::content::ROUTE_MAX, "{r:?}");
+
+    let anna = cookie(&t.sign_in("Anna", "anna@example.com").await);
+    let gi = t.get("/api/index.json", &[("cookie", &anna)]).await.json();
+    let route: Vec<[f64; 2]> = serde_json::from_value(row(&gi, OLD)["route"].clone()).unwrap();
+    assert!(route.contains(&BELLINZONA), "readers get the whole line: {route:?}");
+
+    // a long track is thinned to a short line
+    let pts: Vec<Value> = (0..5000).map(|i| { let a = i as f64 / 300.0; json!([46.0 + a.sin(), 7.0 + a.cos() + a / 10.0]) }).collect();
+    t.write(&format!("trips/{OLD}/track.json"), &json!({"segments": [{"day": "2025-06-11", "mode": "car", "points": pts}]}).to_string());
+    let gi = t.get("/api/index.json", &[]).await.json();
+    let route = row(&gi, OLD)["route"].as_array().unwrap().len();
+    assert!((3..=crate::content::ROUTE_MAX).contains(&route), "{route}");
+    // a trip with one place has no line
+    for e in ["2025-06-11-tag-2-pass", "2025-06-13-tag-4-see"] {
+        set_json(&t, &format!("trips/{OLD}/entries/{e}.json"), |v| v["visibility"] = json!("guest"));
+    }
+    std::fs::remove_file(t.app.content.join(format!("trips/{OLD}/track.json"))).unwrap();
+    assert!(row(&t.get("/api/index.json", &[]).await.json(), OLD).get("route").is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn photo_hearts_with_names() {
+    let t = setup().await;
+    let day = "2026-11-02-tag-2-am-see";
+    let anna = cookie(&t.sign_in("Anna", "anna@example.com").await);
+    let bela = cookie(&t.sign_in("Béla", "bela@example.com").await);
+    let r = t.post("/api/react", &[("cookie", &anna)], json!({"trip": TRIP, "day": day, "photo": "p0.jpg"})).await;
+    assert_eq!(r.json(), json!({"day": day, "photo": "p0.jpg", "heart": 1, "mine": true, "names": ["Anna"]}));
+    t.post("/api/react", &[("cookie", &bela)], json!({"trip": TRIP, "day": day, "photo": "p0.jpg"})).await;
+    t.post("/api/react", &[("cookie", &bela)], json!({"trip": TRIP, "day": day})).await;
+    let all = t.get(&format!("/api/reactions?trip={TRIP}"), &[("cookie", &anna)]).await.json();
+    assert_eq!(all[format!("{day}/p0.jpg")], json!({"heart": 2, "mine": true, "names": ["Anna", "Béla"]}));
+    assert_eq!(all[day], json!({"heart": 1, "mine": false, "names": ["Béla"]}), "the day's heart is its own");
+    // only photos of that day
+    for bad in ["nope.jpg", "cover.jpg", "../p0.jpg", "p0.jpg/x"] {
+        assert_eq!(t.post("/api/react", &[("cookie", &anna)], json!({"trip": TRIP, "day": day, "photo": bad})).await.status, 404, "{bad}");
+    }
+    assert_eq!(t.post("/api/react", &[], json!({"trip": TRIP, "day": day, "photo": "p0.jpg"})).await.status, 401);
+    let inbox = t.get("/api/sync/inbox", &[("authorization", &format!("Bearer {SYNC}"))]).await.json();
+    let rx = inbox["reactions"].as_array().unwrap();
+    assert!(rx.iter().any(|x| x["day"] == day && x["photo"] == "p0.jpg" && x["name"] == "Béla"));
+    assert!(rx.iter().any(|x| x["day"] == day && x["photo"].is_null()));
+    // untoggle
+    let r = t.post("/api/react", &[("cookie", &anna)], json!({"trip": TRIP, "day": day, "photo": "p0.jpg"})).await.json();
+    assert_eq!((r["heart"].clone(), r["mine"].clone(), r["names"].clone()), (json!(1), json!(false), json!(["Béla"])));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn small_photo_copies_for_pins() {
+    let t = setup().await;
+    let r = t.get(&format!("/media/{TRIP}/tag-1-ankunft/cover.jpg?w=320"), &[]).await;
+    assert_eq!(r.status, 200);
+    let img = image::load_from_memory(&r.body).unwrap();
+    assert!(img.width() <= 320, "{}", img.width());
+    assert_eq!(t.get(&format!("/media/{TRIP}/tag-1-ankunft/cover.jpg?w=100"), &[]).await.status, 400);
 }
 
 // ---------- self-test used by the container health check ----------
@@ -1139,4 +1330,30 @@ async fn guessing_link_codes_hits_the_per_network_limit() {
     // the guesses did not use up this network's sign-in tries
     t.write("guests.json", &json!(["mia@example.ch"]).to_string());
     assert_eq!(t.post("/api/auth/start", &[], json!({"name": "Mia", "email": "mia@example.ch"})).await.status, 200);
+}
+
+#[tokio::test]
+async fn sign_in_mail_has_html_with_code_button_and_escaped_name() {
+    let t = setup().await;
+    t.write("guests.json", &json!(["eva@example.org"]).to_string());
+    assert_eq!(t.post("/api/auth/start", &[], json!({"name": "Eva <b>", "email": "eva@example.org", "lang": "en"})).await.status, 200);
+    let m = t.mail(0).await.expect("mail sent");
+    let h = m.html.as_deref().expect("html part");
+    let code = code_of(&m);
+    assert!(h.contains(&format!(">{code}</td>")), "code shown as one word (copies cleanly)");
+    let link = link_of(&m);
+    assert!(h.contains(&format!("?signin={link}\" class=\"btn\"")), "button links to the sign-in link");
+    assert!(h.contains("Sign in") && h.contains("Hi Eva &lt;b&gt;"), "English text, name escaped");
+    assert!(!h.contains("Eva <b>"));
+    assert!(m.body.contains(&code), "plain-text part kept");
+}
+
+/// MAIL_PREVIEW=<folder>: writes the sign-in mail as HTML in every language, for a look in a browser.
+#[test]
+fn sign_in_mail_preview() {
+    let Ok(dir) = std::env::var("MAIL_PREVIEW") else { return };
+    for lang in ["de", "en", "hu"] {
+        let h = crate::mail::signin_html(lang, "Beispielreise", "Severin", "482915", "https://publish.example/a/travel/~3f2a9c/?signin=Xy7pQ2mN8vT4kL1s");
+        std::fs::write(format!("{dir}/signin-{lang}.html"), h).unwrap();
+    }
 }
