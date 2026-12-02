@@ -379,12 +379,16 @@ never calls the weather service; the page's weather tab, its "Jetzt" line and it
 - The place: the `api/now` position (delayed, snapped, never inside `hideAround`) while the live trip runs
   and that position is not older than the trip's last placed day (`"from": "fix"`); else the last placed day
   of the live trip (`"from": "diary"`). The live trip is the running one, else the newest that has started.
-- `forecast` is the weather service's answer as is (open-meteo: `current`, 6 days of `hourly` and `daily`,
-  `utc_offset_seconds` of the place). `t` is when it was fetched.
-- Fetched only when a reader asks and the kept one is older than `MINI_FORECAST_MIN_SECS` (30 min): many
-  readers cost one call. One fetch at a time; after a failed one the server waits a minute before the next.
+- The place is decided on every request, so a change to `live.enabled`, `hideAround` or `precision` counts at
+  once. `lat`/`lon` in the answer are always that place, never the one kept in the file.
+- `forecast` is the weather service's answer (open-meteo: `current`, 6 days of `hourly` and `daily`,
+  `utc_offset_seconds` of the place) without its own `latitude`, `longitude` and `elevation`. `t` is when it
+  was fetched.
+- Fetched only when a reader asks and the kept one is older than `MINI_FORECAST_MIN_SECS` (30 min) or more than
+  10 km from the place: many readers cost one call. One fetch at a time; after a failed one the server waits a
+  minute before the next.
 - When the weather service does not answer, the kept forecast is served with `"stale": true` while it is under
-  a day old; otherwise `{"forecast": null}` (the page then shows the diary's weather).
+  a day old and within 10 km; otherwise `{"forecast": null}` (the page then shows the diary's weather).
 
 ## Phone
 

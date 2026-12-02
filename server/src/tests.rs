@@ -506,20 +506,37 @@ async fn weather_forecast_follows_the_delayed_position_on_a_running_trip() {
     t.write(&tp, &trip.to_string());
     let now = crate::util::now_secs();
     t.write(&format!("gps/{}.jsonl", crate::util::year_month(now)), &format!("[{}, 47.123, 8.456]\n[{}, 48.0, 9.0]\n", now - 7 * 3600, now - 60));
+    let file = || serde_json::from_slice::<Value>(&std::fs::read(t.app.content.join("weather/forecast.json")).unwrap()).unwrap();
     let r = t.get("/api/weather", &[("cookie", &c)]).await.json();
     assert_eq!((r["from"].as_str(), r["lat"].as_f64(), r["lon"].as_f64()), (Some("fix"), Some(47.123), Some(8.456)), "the point 6 h ago, never the live one: {r}");
-    assert_eq!(r["forecast"]["latitude"], "47.123", "asked the weather service for that point");
-    // a town-precision config: the weather service only ever hears the ~2 km grid point
-    std::fs::remove_file(t.app.content.join("weather/forecast.json")).unwrap();
+    assert_eq!(file()["forecast"]["latitude"], "47.123", "asked the weather service for that point");
+    assert!(r["forecast"]["latitude"].is_null() && r["forecast"]["elevation"].is_null(), "the service's own coordinates stay on the server");
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    // town precision from now on: the cached forecast (same place within 10 km) is served, under the ~2 km point
     t.set_config(|c| c["live"]["precision"] = json!("town"));
     let r = t.get("/api/weather", &[("cookie", &c)]).await.json();
-    assert_eq!((r["lat"].as_f64(), r["forecast"]["latitude"].as_str()), (Some(47.12), Some("47.120")));
-    // inside a hideAround circle: the last placed day instead
+    assert_eq!((r["lat"].as_f64(), r["lon"].as_f64(), r["forecast"]["current"]["weather_code"].as_i64()), (Some(47.12), Some(8.46), Some(3)));
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    // a new forecast is asked for the ~2 km point only
     std::fs::remove_file(t.app.content.join("weather/forecast.json")).unwrap();
+    t.get("/api/weather", &[("cookie", &c)]).await;
+    assert_eq!(file()["forecast"]["latitude"], "47.120");
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    // a hideAround circle added while the fix's forecast is cached: at once the last placed day, never the fix
     t.set_config(|c| c["live"]["hideAround"] = json!([{"lat": 47.12, "lon": 8.46, "radiusM": 5000}]));
     let r = t.get("/api/weather", &[("cookie", &c)]).await.json();
-    assert_eq!((r["from"].as_str(), r["lat"].as_f64()), (Some("diary"), Some(46.95)));
-    assert_eq!(calls.load(Ordering::SeqCst), 3);
+    assert_eq!((r["from"].as_str(), r["lat"].as_f64(), r["lon"].as_f64()), (Some("diary"), Some(46.95), Some(7.45)));
+    assert_eq!(calls.load(Ordering::SeqCst), 3, "more than 10 km away: fetched for the new place");
+    // live turned off, the weather service down: no forecast of the hidden place under the diary's name
+    t.set_config(|c| { c["live"] = json!({"enabled": false}); });
+    let mut fixf = file();
+    fixf["lat"] = json!(47.123);
+    fixf["lon"] = json!(8.456);
+    fixf["t"] = json!(crate::util::now_secs());
+    t.write("weather/forecast.json", &fixf.to_string());
+    let r = t.get("/api/weather", &[("cookie", &c)]).await.json();
+    assert_eq!(r["lat"], 46.95);
+    assert_eq!(calls.load(Ordering::SeqCst), 4);
 }
 
 #[tokio::test(flavor = "multi_thread")]

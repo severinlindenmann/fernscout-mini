@@ -429,15 +429,29 @@ fn read_forecast(app: &App) -> Option<Value> {
 }
 
 /// GET api/weather (reader): the forecast for the place readers see, from weather/forecast.json. Fetched from
-/// the weather service at most every MINI_FORECAST_MIN_SECS (30 min) and only when a reader asks; the reader's
-/// browser never calls the weather service. The file syncs with `mini sync` (the newer `t` wins).
+/// the weather service only when a reader asks, at most every MINI_FORECAST_MIN_SECS (30 min) while the place
+/// stays within 10 km; the reader's browser never calls the weather service. The file syncs with `mini sync`
+/// (the newer `t` wins). The answer always names the place readers may see now (decided on every request, so a
+/// change to live.enabled, hideAround or precision counts at once), never the place kept in the file, and the
+/// weather service's own coordinates are left out.
 pub async fn weather(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
     crate::auth::need_reader(&app, &headers, &q)?;
-    let fresh = |v: &Value| now_secs() - v["t"].as_i64().unwrap_or(0) < app.forecast_min_secs;
+    let a = app.clone();
+    let Some((lat, lon, from)) = tokio::task::spawn_blocking(move || reader_place(&a)).await.map_err(|_| err(500, "join"))? else { return Ok(json(json!({"forecast": null}))) };
+    let near = |v: &Value| matches!((v["lat"].as_f64(), v["lon"].as_f64()), (Some(a), Some(b)) if haversine_m((a, b), (lat, lon)) <= 10_000.0);
+    let fresh = |v: &Value| near(v) && now_secs() - v["t"].as_i64().unwrap_or(0) < app.forecast_min_secs;
     let answer = |v: Option<Value>| {
         Ok(json(match v {
             // stale but under a day old: better than nothing when the weather service does not answer
-            Some(v) if now_secs() - v["t"].as_i64().unwrap_or(0) < 86400 => json!({"t": v["t"], "lat": v["lat"], "lon": v["lon"], "from": v["from"], "stale": !fresh(&v), "forecast": v["forecast"]}),
+            Some(v) if near(&v) && now_secs() - v["t"].as_i64().unwrap_or(0) < 86400 => {
+                let mut f = v["forecast"].clone();
+                if let Some(o) = f.as_object_mut() {
+                    for k in ["latitude", "longitude", "elevation"] {
+                        o.remove(k);
+                    }
+                }
+                json!({"t": v["t"], "lat": lat, "lon": lon, "from": from, "stale": !fresh(&v), "forecast": f})
+            }
             _ => json!({"forecast": null}),
         }))
     };
@@ -450,8 +464,6 @@ pub async fn weather(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
     if have.as_ref().map(fresh).unwrap_or(false) || now_secs() - *failed < 60 {
         return answer(have);
     }
-    let a = app.clone();
-    let Some((lat, lon, from)) = tokio::task::spawn_blocking(move || reader_place(&a)).await.map_err(|_| err(500, "join"))? else { return answer(have) };
     let url = app.forecast_url.replace("{lat}", &format!("{lat:.3}")).replace("{lon}", &format!("{lon:.3}"));
     let got = tokio::task::spawn_blocking(move || {
         ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(8)).build().get(&url).call().map_err(|e| e.to_string())?.into_json::<Value>().map_err(|e| e.to_string())
