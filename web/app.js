@@ -892,7 +892,7 @@
       `<button type="button" class="dnav" id="dShare" aria-label="Diesen Tag teilen">${I('share-2', 20, 2)}</button>` +
       arrow('dPrev', 'chevron-left', t('prevDay'), openIdx <= 0) + arrow('dNext', 'chevron-right', t('nextDay'), openIdx >= n - 1);
     /* r7.1: share one day (the link opens that day; readers still sign in) */
-    $('#dShare').onclick = async () => { const url = location.href.replace(/[?#].*$/, '') + '#' + TRIP.id + '/' + e.date /* FERN-36: location.origin is 'null' in the publish sandbox */, tt = `${fd(e.date)} · ${plain(e.title || '')}`;
+    $('#dShare').onclick = async () => { const url = location.origin + location.pathname + '#' + TRIP.id + '/' + e.date, tt = `${fd(e.date)} · ${plain(e.title || '')}`;
       try { if (navigator.share) { await navigator.share({ title: tt, url }); return; } await navigator.clipboard.writeText(url); shareNote('Link kopiert'); } catch (x) { /* cancelled */ } };
     $('#dBack').onclick = () => toggleRow(openIdx); $('#dPrev').onclick = () => toggleRow(openIdx - 1); $('#dNext').onclick = () => toggleRow(openIdx + 1);
   }
