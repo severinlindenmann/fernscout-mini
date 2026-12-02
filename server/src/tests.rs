@@ -954,11 +954,11 @@ async fn group_link_lets_a_stranger_sign_up_into_the_group() {
     // opening the link: invite cookie for the app's own path, then on to the site
     let (r, c) = t.open_link(&format!("/family/{code}")).await;
     assert_eq!(r.status, StatusCode::SEE_OTHER);
-    assert_eq!(r.h(header::LOCATION), "../");
+    assert_eq!(r.h(header::LOCATION), format!("../?invite={code}"), "the code also in the address (publish sandbox: no cookies)");
     let set = r.h(header::SET_COOKIE);
     assert!(set.contains("Path=/a/travel/;") && set.contains("HttpOnly") && set.contains("Max-Age=604800"), "{set}");
     assert_eq!(c, format!("mini_invite={code}"));
-    assert_eq!(t.open_link(&format!("/family/{code}/")).await.0.h(header::LOCATION), "../../");
+    assert_eq!(t.open_link(&format!("/family/{code}/")).await.0.h(header::LOCATION), format!("../../?invite={code}"));
     assert_eq!(t.get("/api/me", &[("cookie", &c)]).await.json()["invite"], json!({"group": "family"}));
     assert!(t.get("/api/me", &[]).await.json().get("invite").is_none());
 
@@ -967,6 +967,10 @@ async fn group_link_lets_a_stranger_sign_up_into_the_group() {
     let m = t.mail(0).await.expect("link sign-up gets a mail");
     assert_eq!(m.to, "dora@example.ch");
     let ok = t.post("/api/auth/verify", &[], json!({"email": "dora@example.ch", "code": code_of(&m)})).await;
+    // inside the publish sandbox the page sends no cookie, only the code from ?invite= in the body
+    let n = t.mails().len();
+    assert_eq!(t.post("/api/auth/start", &[], json!({"name": "Sami", "email": "sami@example.ch", "invite": code})).await.status, 200);
+    assert_eq!(t.mail(n).await.expect("sign-up with the code in the body gets a mail").to, "sami@example.ch");
     assert_eq!(ok.status, 200);
     let cookies: Vec<String> = ok.headers.get_all(header::SET_COOKIE).iter().map(|v| v.to_str().unwrap().to_string()).collect();
     assert!(cookies.iter().any(|c| c.starts_with("mini_invite=;") && c.contains("Max-Age=0")), "invite cookie used up: {cookies:?}");
@@ -1026,6 +1030,7 @@ async fn a_stopped_link_lets_nobody_new_in() {
     let (r, c2) = t.open_link(&format!("/altyca/{code}")).await;
     assert_eq!(r.status, StatusCode::SEE_OTHER);
     assert_eq!(c2, "mini_invite=");
+    assert_eq!(r.h(header::LOCATION), "../", "a stopped link passes no code on");
     // the old cookie no longer lets anyone in: same answer, no mail, an access request instead
     let n = t.mails().len();
     assert_eq!(t.post("/api/auth/start", &[("cookie", &c)], json!({"name": "Gina", "email": "gina@example.ch"})).await.status, 200);
