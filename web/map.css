@@ -184,4 +184,6 @@ body.replaying .head.figs .party svg{animation:figwalk .42s ease-in-out infinite
 /* r7.2: figures a little larger; when the photo pin stands in for the head, the figures stand on the pin */
 .head.figs .party svg{height:56px}
 .head.figs.merged .pulse,.head.figs.merged .disc{visibility:hidden}
-.head.figs.merged .party{bottom:34px}
+/* FERN-37: the merged photo pin is 48 px and centred on the head (34 px): its top is 24 px above the centre, the head's bottom 17 px below it,
+   so the feet stand 6 px above the pin (24 + 17 + 6) and never on it or on its place label to the right */
+.head.figs.merged .party{bottom:47px}
