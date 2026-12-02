@@ -156,8 +156,10 @@ pub async fn fallback(State(app): S, req: Request<Body>) -> Response {
                 }
                 if let Some((_, stopped)) = known.filter(|(grp, _)| *grp == g) {
                     // relative, so it works behind any path prefix (orch publish, Kiri ~id addresses)
-                    let to = if path.ends_with('/') { "../../" } else { "../" };
-                    let mut r = (StatusCode::SEE_OTHER, [(header::LOCATION, to), (header::CACHE_CONTROL, "no-store")]).into_response();
+                    // ?invite= too: inside the publish sandbox the page sends no cookies, it passes the code itself
+                    let up = if path.ends_with('/') { "../../" } else { "../" };
+                    let to = if stopped.is_none() { format!("{up}?invite={c}") } else { up.to_string() };
+                    let mut r = (StatusCode::SEE_OTHER, [(header::LOCATION, to), (header::CACHE_CONTROL, "no-store".to_string())]).into_response();
                     let cookie = if stopped.is_none() {
                         crate::auth::cookie_named(&app, COOKIE, &c, COOKIE_DAYS * 86400)
                     } else {
