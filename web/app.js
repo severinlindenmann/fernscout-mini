@@ -256,7 +256,8 @@
     if (tr.id !== LIVE) return tr;
     const e = tr.entries.slice();
     if (e.some(x => x.cc && x.cc !== 'CH')) while (e.length > 1 && e[e.length - 1].cc === 'CH') e.pop();
-    return { ...tr, entries: e, track: null, to: e[e.length - 1].date };
+    /* a trip whose planned end is still ahead keeps running after its last diary day (the phone's position is newer) */
+    return { ...tr, entries: e, track: null, to: tr.to && tr.to >= TODAY ? tr.to : e[e.length - 1].date };
   }
   let OPTS = [], pastLayer = null, TRIP = null, LIVET = null, thread = null, dots = null, planLayer = null, pinLayer = null, haloLayer = null;
   let PV = null, NOWPOS = null, NOWT = 0, phoneMark = null, buildTicks = () => {};
