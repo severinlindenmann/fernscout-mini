@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS reactions(trip TEXT NOT NULL, day TEXT NOT NULL, read
 /// Client address for the per-IP limit. X-Forwarded-For is read only when the TCP peer is a trusted proxy
 /// (loopback or MINI_TRUSTED_PROXIES); then the right-most entry that is not a trusted proxy counts.
 /// IPv6 addresses count per /64, so one host cannot rotate through its own range.
-fn client_ip(app: &App, h: &HeaderMap, ext: &Extensions) -> String {
+pub(crate) fn client_ip(app: &App, h: &HeaderMap, ext: &Extensions) -> String {
     use std::net::IpAddr;
     let trusted = |ip: &IpAddr| ip.is_loopback() || app.trusted_proxies.contains(ip);
     // no peer address only happens in-process (tests); treat like a local proxy
@@ -54,7 +54,7 @@ fn client_ip(app: &App, h: &HeaderMap, ext: &Extensions) -> String {
 }
 
 /// 429 when this IP made MINI_IP_PER_HOUR sign-in attempts (starts plus failed verifies/links) in the last hour.
-fn ip_check(app: &App, ip: &str) -> Result<(), crate::E> {
+pub(crate) fn ip_check(app: &App, ip: &str) -> Result<(), crate::E> {
     let now = now_secs();
     let m = app.ip_hits.lock().unwrap();
     let n = m.get(ip).map(|v| v.iter().filter(|t| **t > now - 3600).count()).unwrap_or(0);
@@ -66,7 +66,7 @@ fn ip_check(app: &App, ip: &str) -> Result<(), crate::E> {
 
 const MAX_IPS: usize = 20_000;
 
-fn ip_hit(app: &App, ip: &str) {
+pub(crate) fn ip_hit(app: &App, ip: &str) {
     let now = now_secs();
     let mut m = app.ip_hits.lock().unwrap();
     if !m.contains_key(ip) && m.len() >= MAX_IPS {
@@ -465,7 +465,7 @@ fn link_inner(app: &App, b: &Value) -> Res {
 }
 
 /// GET api/me: {signedIn:true,name,email,expires} | {signedIn:false[,expired:true,name,email]} + how sign-in works.
-pub async fn me(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
+pub async fn me(State(app): S, headers: HeaderMap, ext: Extensions, Query(q): Q) -> Res {
     let allow = allow_mode(&app);
     if let Some(r) = reader(&app, &headers, &q) {
         return Ok(json(json!({"signedIn": true, "name": r.name, "email": r.email, "allow": allow})));
@@ -484,8 +484,16 @@ pub async fn me(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
         None => json!({"signedIn": false, "allow": allow}),
     };
     // came through a group link that still works: the page can say anyone may sign in
-    if let Some(g) = crate::invites::code_from(&headers, &Value::Null).and_then(|c| crate::invites::active_group(&app.db.lock().unwrap(), &c)) {
-        v["invite"] = json!({"group": g});
+    // (a wrong code counts like a failed sign-in, so this cannot be used to guess codes)
+    if let Some(c) = crate::invites::code_from(&headers, &Value::Null) {
+        let ip = client_ip(&app, &headers, &ext);
+        if ip_check(&app, &ip).is_ok() {
+            let g = crate::invites::active_group(&app.db.lock().unwrap(), &c);
+            match g {
+                Some(g) => v["invite"] = json!({"group": g}),
+                None => ip_hit(&app, &ip),
+            }
+        }
     }
     Ok(json(v))
 }

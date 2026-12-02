@@ -178,6 +178,29 @@ impl Client {
         r.into_json().map_err(|e| NetError::Retry(format!("bad answer: {e}")))
     }
 
+    /// GET api/invites: every group invite link (docs/api.md, "Invite links").
+    pub fn invites(&self) -> Result<Vec<Value>, NetError> {
+        let r = self.agent.get(&self.url("api/invites")).set("Authorization", &self.auth()).call().map_err(map_err).and_then(no_redirect)?;
+        let v: Value = r.into_json().map_err(|e| NetError::Retry(format!("bad answer: {e}")))?;
+        v["links"].as_array().cloned().ok_or_else(|| NetError::Refused(200, "the answer has no links list".into()))
+    }
+
+    /// POST api/invites {group, code?}: a new link.
+    pub fn invite_new(&self, group: &str, code: Option<&str>) -> Result<Value, NetError> {
+        let mut b = serde_json::json!({"group": group});
+        if let Some(c) = code {
+            b["code"] = serde_json::json!(c);
+        }
+        let r = self.agent.post(&self.url("api/invites")).set("Authorization", &self.auth()).send_json(b).map_err(map_err).and_then(no_redirect)?;
+        r.into_json().map_err(|e| NetError::Retry(format!("bad answer: {e}")))
+    }
+
+    /// DELETE api/invites/<code>: stop a link.
+    pub fn invite_stop(&self, code: &str) -> Result<Value, NetError> {
+        let r = self.agent.delete(&self.url(&format!("api/invites/{}", encode_path(code)))).set("Authorization", &self.auth()).call().map_err(map_err).and_then(no_redirect)?;
+        r.into_json().map_err(|e| NetError::Retry(format!("bad answer: {e}")))
+    }
+
     pub fn inbox(&self) -> Result<Value, NetError> {
         let r = self.agent.get(&self.url("api/sync/inbox")).set("Authorization", &self.auth()).call().map_err(map_err).and_then(no_redirect)?;
         r.into_json().map_err(|e| NetError::Retry(format!("bad inbox: {e}")))

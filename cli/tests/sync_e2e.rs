@@ -49,10 +49,27 @@ struct Srv {
     puts: Arc<AtomicUsize>,
 }
 
+fn settings() -> Settings {
+    Settings { sync_token: Some(SYNC.into()), gps_token: Some(GPS.into()), secret: Some("test".into()), weather_url: "http://127.0.0.1:9/{lat}/{lon}".into(), weather_min_secs: 100000, ..Settings::default() }
+}
+
 fn start_server() -> Srv {
     let data = scratch("server");
-    let s = Settings { sync_token: Some(SYNC.into()), gps_token: Some(GPS.into()), secret: Some("test".into()), weather_url: "http://127.0.0.1:9/{lat}/{lon}".into(), weather_min_secs: 100000, ..Settings::default() };
-    let app = Arc::new(App::new(data.clone(), web(), s).unwrap());
+    let app = Arc::new(App::new(data.clone(), web(), settings()).unwrap());
+    serve(app, data)
+}
+
+/// The same, with sign-in mails kept in memory (the tests read the code from them).
+fn start_server_with_mail() -> Srv {
+    let data = scratch("server");
+    let (content, cache) = (data.join("content"), data.join("cache"));
+    std::fs::create_dir_all(&content).unwrap();
+    let db = rusqlite::Connection::open(data.join("mini.sqlite")).unwrap();
+    let app = Arc::new(App::with_db(data.clone(), web(), content, cache, db, settings(), server::mail::Mailer::Memory(std::sync::Mutex::new(vec![]))).unwrap());
+    serve(app, data)
+}
+
+fn serve(app: Arc<App>, data: PathBuf) -> Srv {
     let (fail_after, puts) = (Arc::new(AtomicUsize::new(usize::MAX)), Arc::new(AtomicUsize::new(0)));
     let (tx, rx) = std::sync::mpsc::channel();
     let (a2, f2, p2) = (app.clone(), fail_after.clone(), puts.clone());
@@ -686,4 +703,86 @@ fn contacts_rename_never_approves_or_unblocks_and_typos_are_not_sent() {
     // both odd entries stay in the file as they were
     let raw = std::fs::read_to_string(dir.join("private/contacts.json")).unwrap();
     assert!(raw.contains("\"blocked\"") && raw.contains("Twice"));
+}
+
+// ---------- group invite links ----------
+
+/// The sign-in code of mail number `n` (sending runs in the background).
+fn mailed_code(srv: &Srv, n: usize) -> Option<String> {
+    for _ in 0..100 {
+        if let server::mail::Mailer::Memory(v) = &srv.app.mailer {
+            if let Some(m) = v.lock().unwrap().get(n) {
+                return Some(m.subject.rsplit(' ').next().unwrap().to_string());
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    None
+}
+
+/// A stranger opens the invite link in a browser and signs up: returns the invite cookie the link set.
+fn sign_up_through(srv: &Srv, link: &str, name: &str, email: &str, mail_no: usize) -> Option<String> {
+    let agent = ureq::AgentBuilder::new().redirects(0).build();
+    let r = agent.get(link).call().unwrap();
+    assert_eq!(r.status(), 303);
+    let cookie = r.header("set-cookie").unwrap().split(';').next().unwrap().to_string();
+    assert_eq!(r.header("location"), Some("../"));
+    agent.post(&format!("{}api/auth/start", srv.url)).set("cookie", &cookie).send_json(json!({"name": name, "email": email})).unwrap();
+    let code = mailed_code(srv, mail_no)?;
+    let ok = agent.post(&format!("{}api/auth/verify", srv.url)).send_json(json!({"email": email, "code": code})).unwrap();
+    assert_eq!(ok.status(), 200);
+    Some(cookie)
+}
+
+#[test]
+fn a_group_link_from_the_cli_puts_the_new_reader_in_that_group_in_the_next_sync() {
+    let srv = start_server_with_mail();
+    let dir = scratch("laptop");
+    copy_dir(&example(), &dir);
+    let c = Client::new(&srv.url, SYNC);
+    // guest.allow stays "invited": only the link lets a stranger in
+    assert_eq!(c.contacts().unwrap().len(), 0);
+
+    // the owner: mini invite new family
+    let out = mini::invites::new(&c, "family", None, false).unwrap();
+    assert_eq!(out[0], "New invite link for family:");
+    let link = out[1].trim().to_string();
+    assert!(link.starts_with(&format!("{}family/", srv.url)), "{link}");
+    let out = mini::invites::new(&c, "altyca", Some("altyca-2027"), false).unwrap();
+    assert_eq!(out[1].trim(), format!("{}altyca/altyca-2027", srv.url));
+    assert!(mini::invites::new(&c, "api", None, false).unwrap_err().contains("path of the site"));
+
+    // a new reader signs up through it
+    sign_up_through(&srv, &link, "Dora", "dora@example.ch", 0).expect("the link lets her in");
+
+    // the next contact sync shows her e-mail under that group
+    let r = run(&c, &dir);
+    assert!(r.contacts.as_ref().unwrap().written, "{:?}", r.lines(false));
+    let dora = find(&dir, "dora@example.ch");
+    assert_eq!((dora["group"].as_str(), dora["invitedBy"].as_str(), dora["status"].as_str(), dora["name"].as_str()), (Some("family"), Some("link"), Some("active"), Some("Dora")));
+    let list = mini::invites::list(&c, false).unwrap();
+    assert!(list.iter().any(|l| l.starts_with("family  1 signed up") && l.contains("active")), "{list:?}");
+
+    // the owner moves her to another group in the file; --contacts-up sends it
+    age_server(&srv);
+    let mut people_now = people(&dir);
+    people_now.iter_mut().find(|p| p["email"] == "dora@example.ch").unwrap()["group"] = json!("altyca");
+    save_people(&dir, people_now);
+    let r = run(&c, &dir);
+    assert_eq!(r.contacts.as_ref().unwrap().unsent, 1, "a group change waits for --contacts-up");
+    assert_eq!(srv_find(&srv, "dora@example.ch")["group"], "family");
+    let r = run_with(&c, &dir, true);
+    assert_eq!(r.contacts.as_ref().unwrap().changed_up, ["dora@example.ch"]);
+    assert_eq!(srv_find(&srv, "dora@example.ch")["group"], "altyca");
+    assert_eq!(find(&dir, "dora@example.ch")["group"], "altyca");
+
+    // mini invite stop family: nobody new gets in through it
+    let out = mini::invites::stop(&c, "family", false).unwrap();
+    assert!(out[0].starts_with("Stopped: family/") && out[0].contains("1 signed up"), "{out:?}");
+    assert!(mini::invites::list(&c, false).unwrap().iter().any(|l| l.starts_with("family") && l.contains("stopped")));
+    assert!(sign_up_through(&srv, &link, "Eve", "eve@example.ch", 1).is_none(), "no mail through a stopped link");
+    run(&c, &dir);
+    let eve = find(&dir, "eve@example.ch");
+    assert_eq!((eve["status"].as_str(), eve["group"].is_null()), (Some("pending"), true));
+    assert_eq!(mini::invites::stop(&c, "family/zzzzzzzzzz", false).unwrap_err(), "no such link");
 }

@@ -40,6 +40,7 @@ fn link_group(app: &App, s: &str) -> Result<String, crate::E> {
     Ok(g)
 }
 
+/// A code as it may appear in a link (random ones have 10 characters).
 fn norm_code(s: &str) -> Option<String> {
     let c = s.trim().to_lowercase();
     (c.len() >= 6 && c.len() <= 40 && c.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')).then_some(c)
@@ -93,7 +94,8 @@ pub async fn create(State(app): S, headers: HeaderMap, Query(q): Q, Json(b): Jso
     need(&app.sync_token, &headers, &q)?;
     let grp = link_group(&app, b["group"].as_str().unwrap_or(""))?;
     let code = match b["code"].as_str() {
-        Some(c) => norm_code(c).ok_or_else(|| err(400, "code: 6-40 letters a-z, digits and -"))?,
+        // an own code must be hard to guess too: a link is a key to the site
+        Some(c) => norm_code(c).filter(|c| c.len() >= 8 && c.chars().any(|x| x.is_ascii_digit()) && c.chars().any(|x| x.is_ascii_lowercase())).ok_or_else(|| err(400, "code: 8-40 letters a-z, digits and -, with at least one letter and one digit"))?,
         None => new_code(),
     };
     let now = now_secs();
@@ -134,10 +136,18 @@ pub async fn fallback(State(app): S, req: Request<Body>) -> Response {
         let parts: Vec<&str> = path.trim_start_matches('/').trim_end_matches('/').split('/').collect();
         if parts.len() == 2 {
             if let (Some(g), Some(c)) = (norm_group(parts[0]), norm_code(parts[1])) {
-                let known: Option<(String, Option<i64>)> = {
+                // a wrong code counts like a failed sign-in per network, so links cannot be guessed; over the
+                // limit every path is just a web file (a 404 for a link)
+                let ip = crate::auth::client_ip(&app, req.headers(), req.extensions());
+                let known: Option<(String, Option<i64>)> = if crate::auth::ip_check(&app, &ip).is_ok() {
                     let db = app.db.lock().unwrap();
                     db.query_row("SELECT grp, stopped FROM invite_links WHERE code = ?1", [&c], |r| Ok((r.get(0)?, r.get(1)?))).ok()
+                } else {
+                    None
                 };
+                if known.as_ref().map(|(grp, _)| *grp != g).unwrap_or(true) && !app.web.join(&g).exists() {
+                    crate::auth::ip_hit(&app, &ip);
+                }
                 if let Some((_, stopped)) = known.filter(|(grp, _)| *grp == g) {
                     // relative, so it works behind any path prefix (orch publish, Kiri ~id addresses)
                     let to = if path.ends_with('/') { "../../" } else { "../" };

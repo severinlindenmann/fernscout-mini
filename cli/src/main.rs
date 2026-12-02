@@ -15,7 +15,13 @@ const HELP: &str = "mini: fernscout-mini on the laptop
   mini sync            send new and changed files, delete removed ones, bring GPS, weather and comments back
   mini sync --dry-run  only show what would be sent
   mini sync --contacts-up
-                       also send the changes in private/contacts.json (new people, names, blocks)
+                       also send the changes in private/contacts.json (new people, names, groups, blocks)
+  mini invite new <group>
+                       make an invite link for a group, e.g. <site>/family/k7m2qx9p: whoever opens it may sign
+                       in and is saved in that group (mini sync shows it in private/contacts.json)
+  mini invite list     every link with its group, how many signed up through it, active or stopped
+  mini invite stop <group/code | code | group>
+                       stop a link (a bare group: all its links); who signed up through it stays in
 
 Options
   --dir <folder>       the content folder (default: this folder)
@@ -29,6 +35,7 @@ Options
   --port <n>           preview: port (default 8780, the next free one above it)
   --web <folder>       preview: the web pages (default: server/web of this repo)
   --open               preview: open it in the browser
+  --code <code>        invite new: your own code instead of a random one (8-40 of a-z, 0-9, -; a letter and a digit)
 
 The token is never written to a file; MINI_TOKEN in the environment is used instead of the Keychain when set.";
 
@@ -38,7 +45,7 @@ struct Args {
     flags: std::collections::HashMap<String, String>,
 }
 
-const VALUE_FLAGS: [&str; 5] = ["dir", "url", "lang", "port", "web"];
+const VALUE_FLAGS: [&str; 6] = ["dir", "url", "lang", "port", "web", "code"];
 
 fn parse() -> Result<Args, String> {
     let mut it = std::env::args().skip(1);
@@ -93,6 +100,7 @@ fn main() {
         "logout" => logout(&a),
         "preview" => run_preview(&a),
         "sync" => run_sync(&a),
+        "invite" | "invites" => run_invite(&a),
         c => fail(&format!("unknown command {c} (mini help)")),
     };
     std::process::exit(code);
@@ -262,6 +270,29 @@ fn run_sync(a: &Args) -> i32 {
         2
     } else {
         0
+    }
+}
+
+fn run_invite(a: &Args) -> i32 {
+    let lang_de = de(a);
+    let sub = a.pos.first().map(String::as_str).unwrap_or("list");
+    let arg = a.pos.get(1).map(String::as_str);
+    let r = match (sub, arg) {
+        ("new" | "add", Some(g)) => mini::invites::new(&client_for(a), g, a.flags.get("code").map(String::as_str), lang_de),
+        ("new" | "add", None) => fail("which group? mini invite new family"),
+        ("list" | "ls", _) => mini::invites::list(&client_for(a), lang_de),
+        ("stop", Some(w)) => mini::invites::stop(&client_for(a), w, lang_de),
+        ("stop", None) => fail("which link? mini invite stop family/<code> (mini invite list shows them)"),
+        (s, _) => fail(&format!("unknown: mini invite {s} (new, list, stop)")),
+    };
+    match r {
+        Ok(lines) => {
+            for l in lines {
+                println!("{l}");
+            }
+            0
+        }
+        Err(e) => fail(&e),
     }
 }
 

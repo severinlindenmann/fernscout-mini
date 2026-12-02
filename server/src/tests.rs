@@ -1068,6 +1068,9 @@ async fn link_names_and_codes_are_checked_and_web_files_still_load() {
         }
         assert_eq!(t.post("/api/invites", &[("authorization", &sync)], b).await.status, StatusCode::BAD_REQUEST, "{g} {code:?}");
     }
+    for weak in ["sommerxx", "12345678", "abc-1"] {
+        assert_eq!(t.post("/api/invites", &[("authorization", &sync)], json!({"group": "family", "code": weak})).await.status, StatusCode::BAD_REQUEST, "{weak}");
+    }
     let r = t.post("/api/invites", &[("authorization", &sync)], json!({"group": "family", "code": "sommer-2027"})).await;
     assert_eq!(r.json()["path"], "family/sommer-2027");
     assert_eq!(t.post("/api/invites", &[("authorization", &sync)], json!({"group": "altyca", "code": "sommer-2027"})).await.status, StatusCode::CONFLICT);
@@ -1117,4 +1120,20 @@ fn older_tables_get_the_group_columns() {
     db.execute("INSERT INTO signin_codes(email, name, code_hash, link_hash, created, expires, invite) VALUES ('a','a','h','l',1,2,'c')", []).unwrap();
     let l = crate::contacts::list(&db, &[]).unwrap();
     assert!(l[0]["group"].is_null());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn guessing_link_codes_hits_the_per_network_limit() {
+    let t = setup_with(|s| s.ip_per_hour = 5).await;
+    let l = t.new_link("family").await;
+    let good = format!("/family/{}", l["code"].as_str().unwrap());
+    for i in 0..5 {
+        assert_eq!(t.get(&format!("/family/guess{i:05}"), &[]).await.status, StatusCode::NOT_FOUND);
+    }
+    // the right link now looks like any unknown path, and /api/me says nothing either
+    assert_eq!(t.get(&good, &[]).await.status, StatusCode::NOT_FOUND);
+    let c = format!("mini_invite={}", l["code"].as_str().unwrap());
+    assert!(t.get("/api/me", &[("cookie", &c)]).await.json().get("invite").is_none());
+    // from another network it still works
+    assert_eq!(t.get(&good, &[("x-forwarded-for", "203.0.113.9")]).await.status, StatusCode::SEE_OTHER);
 }

@@ -1,14 +1,15 @@
 //! The readers of the site as a private contact list on the laptop: `<content>/private/contacts.json`.
 //!
 //! Every `mini sync` brings the server's list down (docs/api.md, "Contacts"). Changes made in the file (a new
-//! person, a new name, `"status": "removed"` to block, `"active"` to let in again, or a person taken out) go up
+//! person, a new name, a group, `"status": "removed"` to block, `"active"` to let in again, or a person taken out) go up
 //! only with `mini sync --contacts-up`, or with `"contacts": {"syncUp": true}` in config.json; blocking and
 //! taking out always need `--contacts-up`. For one person the newer change wins: the server's last change to
 //! them (a sign-in under another name, an access request) against the time the file was saved; a block always
 //! holds.
 //!
-//! The file is one JSON object, sorted by e-mail, the same bytes for the same list. Fields you add to a person
-//! (`"group": "family"`) are kept. `private/` is never uploaded, never served and never shown in the preview;
+//! `group` is the reader's group: set by the invite link they signed up through (`mini invite`), or by you
+//! (a-z, 0-9 and -, e.g. "family"; "" or null for none). The file is one JSON object, sorted by e-mail, the
+//! same bytes for the same list. Fields you add to a person (`"phone": "..."`) are kept. `private/` is never uploaded, never served and never shown in the preview;
 //! mini writes `private/.gitignore` so it stays out of git too.
 //!
 //! What the last sync saw on the server is kept in `private/.contacts-state.json`, so a change in the file can be
@@ -108,15 +109,16 @@ impl Report {
     }
 }
 
-/// What the owner can change about a person: (name, status).
+/// What the owner can change about a person: (name, status, group; "" = no group).
 #[derive(Clone, Debug, PartialEq)]
 struct Editable {
     name: String,
     status: String,
+    group: String,
 }
 
 fn editable(v: &Value) -> Editable {
-    Editable { name: v["name"].as_str().unwrap_or("").trim().to_string(), status: v["status"].as_str().unwrap_or("active").to_string() }
+    Editable { name: v["name"].as_str().unwrap_or("").trim().to_string(), status: v["status"].as_str().unwrap_or("active").to_string(), group: v["group"].as_str().unwrap_or("").trim().to_lowercase() }
 }
 
 #[derive(Clone, Debug)]
@@ -153,6 +155,9 @@ impl Change {
                 }
                 if let Some(st) = self.status_change() {
                     v["status"] = json!(st);
+                }
+                if self.before.as_ref().map(|b| b.group != e.group).unwrap_or(!e.group.is_empty()) {
+                    v["group"] = json!(e.group);
                 }
             }
         }
@@ -237,11 +242,11 @@ fn read_state(content: &Path, url: &str) -> State {
 }
 
 fn write_state(content: &Path, url: &str, s: &State) -> Result<(), String> {
-    let base: Map<String, Value> = s.base.iter().map(|(k, e)| (k.clone(), json!({"name": e.name, "status": e.status}))).collect();
+    let base: Map<String, Value> = s.base.iter().map(|(k, e)| (k.clone(), json!({"name": e.name, "status": e.status, "group": e.group}))).collect();
     let pending: Map<String, Value> = s
         .pending
         .iter()
-        .map(|(k, (to, ts))| (k.clone(), match to { Some(e) => json!({"name": e.name, "status": e.status, "ts": ts}), None => json!({"removed": true, "ts": ts}) }))
+        .map(|(k, (to, ts))| (k.clone(), match to { Some(e) => json!({"name": e.name, "status": e.status, "group": e.group, "ts": ts}), None => json!({"removed": true, "ts": ts}) }))
         .collect();
     let v = json!({"url": url, "base": base, "pending": pending});
     let f = state_file(content);
@@ -271,12 +276,14 @@ fn person(server: Option<&Value>, mine: Option<&Value>, show: Option<&Editable>,
         }
         o.insert("name".into(), s["name"].clone());
         o.insert("status".into(), s["status"].clone());
+        o.insert("group".into(), s["group"].as_str().filter(|g| !g.is_empty()).map(|g| json!(g)).unwrap_or(Value::Null));
     } else {
         o.insert("invitedBy".into(), json!("owner"));
     }
     if let Some(e) = show {
         o.insert("name".into(), json!(e.name));
         o.insert("status".into(), json!(e.status));
+        o.insert("group".into(), if e.group.is_empty() { Value::Null } else { json!(e.group) });
     }
     o.insert("source".into(), json!(source));
     Value::Object(o)
@@ -515,9 +522,10 @@ mod tests {
     #[test]
     fn person_keeps_own_fields_and_takes_server_ones() {
         let s = json!({"email": "anna@example.ch", "name": "Anna", "status": "active", "invitedBy": "owner", "firstSignIn": 1, "lastSignIn": 2, "lastSeen": 3, "updated": 2});
-        let mine = json!({"email": "anna@example.ch", "name": "Anna", "group": "family", "status": "active", "lastSeen": 0});
+        let mine = json!({"email": "anna@example.ch", "name": "Anna", "phone": "x", "group": "family", "status": "active", "lastSeen": 0});
         let p = person(Some(&s), Some(&mine), None, "server");
-        assert_eq!(p["group"], "family");
+        assert_eq!(p["phone"], "x");
+        assert!(p["group"].is_null(), "the group is the server's");
         assert_eq!(p["lastSeen"], 3);
         assert_eq!(p["source"], "server");
         assert!(p.get("updated").is_none());

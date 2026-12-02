@@ -75,11 +75,13 @@ bytes for the same list.
 - `status`: `active` (may sign in), `pending` (asked for access, not invited), `removed` (blocked).
 - `source`: `server` (as on the server), `guests.json` (on the invite list, never signed in), `local` (added in
   the file, not sent yet), `edited` (changed in the file, not sent yet).
-- `invitedBy`: `owner` (you added or approved them, or they are in `guests.json`) or `self` (they asked).
-- Times are Unix seconds. Fields you add yourself (`"group"`, `"note"` …) are kept on every sync.
+- `invitedBy`: `owner` (you added or approved them, or they are in `guests.json`), `link` (they signed up
+  through a group invite link, see below) or `self` (they asked).
+- `group`: the group of the invite link they signed up through, or the one you gave them (`null`: none).
+- Times are Unix seconds. Fields you add yourself (`"note"`, `"phone"` …) are kept on every sync.
 
 **Changing it.** Add a person (`email` and `name` are enough: they are then invited and may sign in), change a
-name, set `"status": "removed"` to block someone or `"active"` to let them in (also a `pending` request), or take
+name or a group (`a-z 0-9 -`, `""` for none), set `"status": "removed"` to block someone or `"active"` to let them in (also a `pending` request), or take
 a person out of the list (that blocks them too). A plain `mini sync` sends none of it and says how many changes
 wait; `mini sync --contacts-up` sends them. With `"contacts": {"syncUp": true}` in `config.json` additions and
 edits go up on every sync, but blocks and removals still only with `--contacts-up`.
@@ -142,3 +144,20 @@ sh cli/e2e-contacts.sh      # the built binaries: readers come down, a local add
 - Photos are sent as they are: no 2000/640 px copies (the server resizes on first view) and no EXIF location
   stripping or HEIC conversion yet (plan step 4).
 - The preview bar itself is part of the web UI (FERN-17); it uses the Preview API above.
+
+### Group invite links: `mini invite`
+
+```
+mini invite new family                 # New invite link for family: https://…/family/k7m2qx9pab
+mini invite new altyca --code altyca-2027
+mini invite list                       # group, how many signed up through it, active or stopped, link
+mini invite stop family/k7m2qx9pab     # or the code, the whole link, or just `family` (all its links)
+```
+
+Send the link to the group. Whoever opens it can sign in with first name and e-mail, also when `config.json`
+says `guest.allow: "invited"`, and is saved with that group: the next `mini sync` shows them in
+`private/contacts.json` with `"group": "family"` and `"invitedBy": "link"`. They can come back later without the
+link. A stopped link lets nobody new in; who came in through it stays in (block them in the contacts as usual).
+A reader keeps the first group they got; change it in the contacts file and send it with `--contacts-up`.
+Group names are 1-30 of `a-z 0-9 -` and cannot be a path of the site (`api`, `media` …). Details: docs/api.md,
+"Invite links".

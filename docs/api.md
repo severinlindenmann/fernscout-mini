@@ -143,14 +143,16 @@ Who may sign in (`config.json` `guest.allow`):
   request, at most 1000 kept). Dropping an address from `guests.json` stops new sign-ins; sessions already
   open run on until they expire or `DELETE api/readers/<email>` ends them.
 - `anyone`: every address that receives the mail.
+- In both modes: whoever comes through a group invite link that still works (see "Invite links").
 
 A removed reader can never sign in (until approved again) and their sessions end at once.
 
 ### `POST api/auth/start`
 ```json
-{"name": "Anna", "email": "anna@example.com", "lang": "de"}
+{"name": "Anna", "email": "anna@example.com", "lang": "de", "invite": "k7m2qx9pab"}
 ```
-`lang`: `de` (default), `en` or `hu`, the language of the mail.
+`lang`: `de` (default), `en` or `hu`, the language of the mail. `invite` (optional): the code of a group invite
+link; without it the `mini_invite` cookie set by opening the link counts.
 → `200 {"sent": true, "expiresIn": 900}` for every valid request. `400` bad address or empty name, `429` limit.
 
 The mail contains the code and the link `<MINI_PUBLIC_URL>?signin=<token>`.
@@ -175,6 +177,8 @@ plain `GET` would be used up by mail scanners that open links).
 - session ran out: `{"signedIn": false, "expired": true, "name": "Anna", "email": "anna@example.com", "allow": "invited"}`
   (for "Willkommen zurück, Anna" with one button that calls `api/auth/start` again)
 - otherwise: `{"signedIn": false, "allow": "invited"}`
+- not signed in and holding a working invite link (cookie): also `"invite": {"group": "family"}`, so the page can
+  say that anyone may sign in here. A wrong code counts against `MINI_IP_PER_HOUR`.
 
 ### `POST api/auth/signout`
 Ends this session and clears the cookie. → `{"signedIn": false}`
@@ -188,7 +192,7 @@ Ends this session and clears the cookie. → `{"signedIn": false}`
   {"email": "eve@example.com", "name": "Eve", "status": "pending", "created": 1795939100, "lastSeen": null, "sessions": 0}
 ]}
 ```
-`status`: `active` | `pending` (asked, not invited) | `removed`. Also `invitedBy` (`owner` | `self`),
+`status`: `active` | `pending` (asked, not invited) | `removed`. Also `group` (or `null`), `invitedBy` (`owner` | `link` | `self`),
 `firstSignIn`, `lastSignIn` (Unix seconds or `null`) and `updated` (time of the last change, see "Contacts").
 
 ### `POST api/readers/approve`
@@ -213,8 +217,9 @@ SQLite with the readers; e-mail addresses never reach other readers.
 ]}
 ```
 Sorted by e-mail. `status`: `active` (may sign in) | `pending` (asked for access) | `removed` (blocked).
-`invitedBy`: `owner` (added or approved by the owner, or in `guests.json`) | `self` (asked on their own, or
-signed in under `guest.allow: "anyone"`). `firstSignIn` stays; `lastSignIn` moves with every sign-in.
+`invitedBy`: `owner` (added or approved by the owner, or in `guests.json`) | `link` (signed up through a group
+invite link) | `self` (asked on their own, or signed in under `guest.allow: "anyone"`). `group`: the reader's
+group (`null` for none), set by the invite link they signed up through or by the owner. `firstSignIn` stays; `lastSignIn` moves with every sign-in.
 Addresses only in `guests.json` come with `"from": "guests.json"` and `updated: 0`.
 
 `updated` is the time of the last change to the person: added, approved, blocked, renamed, an access request,
@@ -228,7 +233,8 @@ or a sign-in that changed the name or the status. A sign-in under the same name 
   {"email": "eve@example.ch", "status": "removed", "updated": 1795941000}
 ]}
 ```
-At most 1000 changes (`413`). Each: `email`, optional `name`, optional `status` (`active` lets the person in,
+At most 1000 changes (`413`). Each: `email`, optional `name`, optional `group` (1-30 of `a-z 0-9 -`, upper case
+is lowered; `""` or `null` takes the group away; anything else is an `error`), optional `status` (`active` lets the person in,
 also a pending request; `removed` blocks; `pending` is ignored, only the reader can ask), and `updated`, the
 time the change was made on the laptop (a time in the future counts as now).
 - A new address is added as invited by the owner (`active`, so it may sign in now) or straight away `removed`.
@@ -239,6 +245,38 @@ time the change was made on the laptop (a time in the future counts as now).
 
 → `{"results": [{"email": "carla@example.ch", "applied": true}, {"email": "…", "applied": false, "reason": "…"},
 {"email": "bad", "applied": false, "error": "not a valid e-mail address"}], "contacts": [<as GET>], "now": …}`
+
+## Invite links (sync token, for `mini invite`)
+
+The owner makes a link per group, e.g. `<MINI_PUBLIC_URL>family/k7m2qx9pab`. Whoever opens it may sign in, also
+under `guest.allow: "invited"`, and is saved with the group (`invitedBy: "link"`, `group: "family"` in
+"Contacts"). They are approved by it, so they can come back later without the link. A reader who has a group
+already keeps it. A stopped link lets nobody new in (a sign-in started through it before the stop fails too);
+who came in through it keeps access and group. Block a reader as usual.
+
+`GET <group>/<code>` (no token): a working link answers `303` to `../` with
+`Set-Cookie: mini_invite=<code>; Path=<as the session cookie>; Max-Age=604800; SameSite=Lax; HttpOnly[; Secure]`;
+a stopped link `303` with the cookie cleared; anything else is a web file as before (`404`). Sign-in takes the
+code from that cookie or from `invite` in `POST api/auth/start`; a finished sign-in clears the cookie. Wrong
+codes count against `MINI_IP_PER_HOUR` like failed sign-ins; over the limit a link answers `404`.
+
+Group names: 1-30 of `a-z 0-9 -`, not starting with `-`, and not a path of the site (`api`, `media`, `health`,
+`content`, `private`, `assets`, `static`, `index`, or a file or folder of the web pages). Codes: 10 random
+characters, or the owner's own (8-40 of `a-z 0-9 -` with at least one letter and one digit). At most 200 links.
+
+### `GET api/invites`
+```json
+{"links": [{"group": "family", "code": "k7m2qx9pab", "path": "family/k7m2qx9pab",
+  "url": "https://example.org/a/travel/family/k7m2qx9pab", "created": 1796212800, "stopped": null, "signups": 2, "active": true}]}
+```
+Newest first, stopped ones too. `signups`: readers who got their group from this link.
+
+### `POST api/invites`
+`{"group": "family"}` or `{"group": "family", "code": "sommer-2027"}` → `201` with the link as above. `400` bad
+or reserved group or a weak code, `409` code taken or 200 links reached.
+
+### `DELETE api/invites/<code>`
+(also `<group>/<code>`) → `{"code": "…", "group": "family", "active": false, "signups": 2}`; `404` no such link.
 
 ## Comments and reactions (reader)
 
