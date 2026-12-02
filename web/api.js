@@ -73,6 +73,8 @@
 
   /* ---------- where we are (delayed, coarse) ---------- */
   A.now = () => opt(req('api/now'));
+  /* the forecast the server keeps for that place (FERN-38): the page never asks a weather service itself */
+  A.weather = () => opt(req('api/weather'));
 
   /* ---------- mini preview only (cli/README.md): never answers on the hosted site ---------- */
   const PH = { 'X-Mini-Preview': '1' };
