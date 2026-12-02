@@ -739,7 +739,8 @@
       const e = LIVET && LIVET.entries.filter(x => x.ll).slice(-1)[0];
       /* on a running trip the phone's position (api/now) is newer than the last day */
       const ph = phoneNow(), ll = ph ? ph.ll : e && e.ll; if (!ll) return;
-      if (openIdx >= 0) closeOpenRow(); setSnap('peek'); setTimeout(() => focusLL(ll, 12, { duration: 1.1 }), 60);
+      ignoreUntil = performance.now() + 1500; /* the sheet snapping to peek scrolls the day list, which would fly back to a day */
+      if (openIdx >= 0) closeOpenRow(); setSnap('peek', { refocus: false }); setTimeout(() => focusLL(ll, 12, { duration: 1.1 }), 60);
     };
     if (TRIP.id !== LIVE || mapMode !== 'trip') { openTrip(LIVE); setTimeout(go, 1300); } else go();
   };
