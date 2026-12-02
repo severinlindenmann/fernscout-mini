@@ -929,7 +929,7 @@
     const ageH = e.t ? (Date.now() - e.t) / 36e5 : DELAY_H;
     /* FERN-36: the real UTC offset from the weather service once known (the same one the clock chip uses), else the longitude guess */
     let tm, ex, exact; const rel = e.t ? relAgo(e.t) : t('ago').h(DELAY_H);
-    const clock = () => { const wx = WX[e.ll.join(',')], o = wx && wx.utc_offset_seconds != null ? wx.utc_offset_seconds : null; tm = placeNow(e.ll[1], 0, o); ex = placeNow(e.ll[1], ageH, o); exact = `${ex.hm}${t('clock') ? ' ' + t('clock') : ''}, ${ex.day}`; };
+    const clock = () => { const wx = WXD, o = wx && wx.utc_offset_seconds != null ? wx.utc_offset_seconds : null; tm = placeNow(e.ll[1], 0, o); ex = placeNow(e.ll[1], ageH, o); exact = `${ex.hm}${t('clock') ? ' ' + t('clock') : ''}, ${ex.day}`; };
     clock();
     /* two honest lines */
     const line = (c, tp) => {
@@ -938,9 +938,9 @@
       el.innerHTML = `<span class="dot"></span><b>${t('now')}</b> ${esc(town(e))}, ${tm.hm}` +
       (c != null ? ` <span class="w">${I(Mini.wxIcon(c), 15)}${deg(tp)} ${esc(wxText(c))}</span>` : '') + ` <span class="mut">${agoBtn(rel, exact)}</span>`;
     };
-    const w = e.weather, have = WX[e.ll.join(',')];
+    const w = e.weather, have = WXD;
     if (have && have.current) line(have.current.weather_code, have.current.temperature_2m);
-    else { line(w && w.code, w && w.tempMax); if (have === undefined) { const d = await fetchWx(e.ll); if (d && d.current && $('#now') === el && TRIP.id === LIVE && mapMode === 'trip') line(d.current.weather_code, d.current.temperature_2m); } }
+    else { line(w && w.code, w && w.tempMax); if (have === undefined) { const d = await fetchWx(); if (d && d.current && $('#now') === el && TRIP.id === LIVE && mapMode === 'trip') line(d.current.weather_code, d.current.temperature_2m); } }
   }
 
   /* ==================== MOTION (r5): tab switch, trip open (day switch: CSS + toggleRow, welcome, lightbox and sheets below) ====================
@@ -1280,19 +1280,17 @@
   }, { passive: true });
 
   /* ---------- weather ---------- */
-  const WX = {};
+  /* FERN-38: the forecast the server keeps for the place readers see (api/weather, refreshed there at most every
+     30 min); the browser never calls a weather service. One answer per page load, fetched again after a sign-in. */
+  let WXD, wxAsk = null;
   const dayName = (d, i) => i === 0 ? t('today') : new Date(d + 'T12:00:00').toLocaleDateString(loc(), { weekday: 'short' }).replace('.', '');
-  async function fetchWx(ll) {
-    const k = ll.join(',');
-    if (WX[k] !== undefined) return WX[k];
-    try {
-      const ac = new AbortController(), to = setTimeout(() => ac.abort(), 6000);
-      const u = `https://api.open-meteo.com/v1/forecast?latitude=${ll[0]}&longitude=${ll[1]}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation,is_day&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,sunrise,sunset&timezone=auto&forecast_days=6`;
-      const r = await fetch(u, { signal: ac.signal }); clearTimeout(to);
-      WX[k] = r.ok ? await r.json() : null;
-    } catch (e) { WX[k] = null; }
-    return WX[k];
+  function fetchWx() {
+    if (WXD !== undefined) return Promise.resolve(WXD);
+    return wxAsk || (wxAsk = Api.weather().then(r => r && r.forecast && r.forecast.current ? r.forecast : null, () => null).then(d => (WXD = d)));
   }
+  const forgetWx = () => { WXD = undefined; wxAsk = null; };
+  /* the place that forecast is for: the same rule as the server's (delayed phone position while the trip runs, else the last placed day) */
+  const wxPlace = () => phoneNow() || lastPlaced(TRIP);
   /* ==================== WEATHER ==================== */
   Object.assign(Icon.paths, {
     upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>',
@@ -1315,8 +1313,8 @@
     if (live) liveWx();
   }
   async function liveWx() {
-    const e = lastPlaced(TRIP), box = $('#wxNow'), my = tab;
-    const d = e ? await fetchWx(e.ll) : null;
+    const e = wxPlace(), box = $('#wxNow'), my = tab;
+    const d = e ? await fetchWx() : null;
     if (!box || tab !== 'weather' || my !== tab || !$('#wxNow')) return;
     if (!e) { $('#wxNow').innerHTML = `<div class="wnote">${t('offline')}</div>`; return; }
     const place = esc(town(e));
@@ -1673,10 +1671,10 @@
     if (tab === 'weather' || tab === 'trips') { if (key === mapKey) return; mapKey = key; } else mapKey = '';
     dataCleanup();
     const restore = () => { applyVisited(); if (openIdx >= 0) focusDay(openIdx); else { const fr = overviewFrame(); fitB(fr.b, { fly: true, pads: fr.pads, maxZoom: fr.maxZoom }); } };
-    if (tab === 'weather' && TRIP.id === LIVE && lastPlaced(TRIP)) {
-      const e = lastPlaced(TRIP);
+    if (tab === 'weather' && TRIP.id === LIVE && wxPlace()) {
+      const e = wxPlace();
       focusLL(e.ll, 8, { duration: .6 });
-      fetchWx(e.ll).then(d => {
+      fetchWx().then(d => {
         if (tab !== 'weather' || wxPill) return; const c = d && d.current, w = e.weather, code = c ? c.weather_code : w && w.code, tp = c ? c.temperature_2m : w && w.tempMax;
         wxPill = L.marker(e.ll, { interactive: false, zIndexOffset: 1200, icon: L.divIcon({ className: 'wxpw', html: `<span class="wxpill">${deg(tp)} ${esc(wxText(code))}</span>`, iconSize: [0, 0] }) }).addTo(map);
       });
@@ -1965,7 +1963,7 @@
     const e = LIVET && LIVET.entries.filter(x => x.ll).slice(-1)[0];
     if (!e || stranger() || !started) { el.hidden = true; return; }
     otPlace = town(e);
-    if (otOff === null) { otOff = Math.round(e.ll[1] / 15) * 3600; const d = await fetchWx(e.ll); if (d && d.utc_offset_seconds != null) otOff = d.utc_offset_seconds; }
+    if (otOff === null) { otOff = Math.round(e.ll[1] / 15) * 3600; const d = await fetchWx(); if (d && d.utc_offset_seconds != null) otOff = d.utc_offset_seconds; }
     const now = Date.now(), their = new Date(now + otOff * 1000), hh = their.getUTCHours(), mm = their.getUTCMinutes();
     const mine = -new Date().getTimezoneOffset() * 60, diffH = Math.round((otOff - mine) / 360) / 10;
     const day = hh >= 6 && hh < 20, dtxt = diffH === 0 ? 'gleiche Zeit wie bei dir' : `${Math.abs(diffH).toString().replace('.', ',')} Std. ${diffH > 0 ? 'weiter' : 'zurück'} als bei dir`;
@@ -2166,7 +2164,7 @@
   }
   /* the trip list, the plan and the trip that opens first; called again after sign-in (more trips become visible) */
   async function loadData() {
-    Api.forget();
+    Api.forget(); forgetWx();
     INDEX = await Api.index(justSignedIn); /* the preloaded list was fetched as a stranger */
     const plan = INDEX.plan ? await Api.plan().catch(() => null) : null; /* the trip list says when there is a plan */
     PLAN = plan ? (Array.isArray(plan) ? plan : plan.stops || null) : null; if (PLAN && !PLAN.length) PLAN = null;

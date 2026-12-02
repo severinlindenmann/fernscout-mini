@@ -18,7 +18,6 @@ const isImg = u => (/\/media\//.test(u.pathname) && u.searchParams.has('v') && u
 const isData = u => /\/api\/(index\.json|trips\/|plan\.json)/.test(u.pathname);
 const isApi = u => /\/api\//.test(u.pathname);
 const isTile = u => /tile\.openstreetmap\.org|arcgisonline\.com/.test(u.hostname);
-const isWeather = u => /open-meteo\.com/.test(u.hostname);
 
 async function trim(name) {
   const c = await caches.open(name), ks = await c.keys(), max = MAX[name] || 0;
@@ -43,7 +42,6 @@ async function networkFirst(req) {
 self.addEventListener('fetch', e => {
   const req = e.request; if (req.method !== 'GET') return;
   const u = new URL(req.url);
-  if (isWeather(u)) return;
   if (isImg(u)) { e.respondWith(cacheFirst(req, IMG)); return; }
   if (isTile(u)) { e.respondWith(cacheFirst(req, TILE)); return; }
   if (u.origin !== location.origin) return;
