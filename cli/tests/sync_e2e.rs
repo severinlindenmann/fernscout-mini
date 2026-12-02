@@ -726,7 +726,9 @@ fn sign_up_through(srv: &Srv, link: &str, name: &str, email: &str, mail_no: usiz
     let r = agent.get(link).call().unwrap();
     assert_eq!(r.status(), 303);
     let cookie = r.header("set-cookie").unwrap().split(';').next().unwrap().to_string();
-    assert_eq!(r.header("location"), Some("../"));
+    // a working link passes its code on (../?invite=<code>), a stopped one goes to ../
+    let to = r.header("location").unwrap().to_string();
+    assert!(to == "../" || to.starts_with("../?invite="), "{to}");
     agent.post(&format!("{}api/auth/start", srv.url)).set("cookie", &cookie).send_json(json!({"name": name, "email": email})).unwrap();
     let code = mailed_code(srv, mail_no)?;
     let ok = agent.post(&format!("{}api/auth/verify", srv.url)).send_json(json!({"email": email, "code": code})).unwrap();
@@ -753,6 +755,9 @@ fn a_group_link_from_the_cli_puts_the_new_reader_in_that_group_in_the_next_sync(
     assert!(mini::invites::new(&c, "api", None, false).unwrap_err().contains("path of the site"));
 
     // a new reader signs up through it
+    let agent = ureq::AgentBuilder::new().redirects(0).build();
+    let to = agent.get(&link).call().unwrap().header("location").unwrap().to_string();
+    assert_eq!(to, format!("../?invite={}", link.rsplit('/').next().unwrap()));
     sign_up_through(&srv, &link, "Dora", "dora@example.ch", 0).expect("the link lets her in");
 
     // the next contact sync shows her e-mail under that group

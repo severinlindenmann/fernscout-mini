@@ -254,7 +254,8 @@ under `guest.allow: "invited"`, and is saved with the group (`invitedBy: "link"`
 already keeps it. A stopped link lets nobody new in (a sign-in started through it before the stop fails too);
 who came in through it keeps access and group. Block a reader as usual.
 
-`GET <group>/<code>` (no token): a working link answers `303` to `../` with
+`GET <group>/<code>` (no token): a working link answers `303` to `../?invite=<code>` (pages that cannot keep
+cookies, such as inside the orch publish sandbox, read the code there and send it as `invite`) with
 `Set-Cookie: mini_invite=<code>; Path=<as the session cookie>; Max-Age=604800; SameSite=Lax; HttpOnly[; Secure]`;
 a stopped link `303` with the cookie cleared; anything else is a web file as before (`404`). Sign-in takes the
 code from that cookie or from `invite` in `POST api/auth/start`; a finished sign-in clears the cookie. Wrong
