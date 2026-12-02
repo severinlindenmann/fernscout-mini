@@ -118,7 +118,7 @@
       lastIn: (c, a) => `Zuletzt in ${c} · ${a}`, localTime: (tm, w) => `Ortszeit ${tm}${w ? ' · ' + w : ''}`, backSince: d => `Zurück seit ${d}`, nDaysS: n => `${n} Tage`, nowHome: 'Jetzt wieder in Zürich',
       tapDay: 'Tippe auf einen Tag', seeAll: 'Alle ansehen', chipAll: n => `1 / ${n} · Alle Fotos`, sunS: 'Sonne', details: 'Details', lSun: 'Sonne', lWay: 'Weg', lSpend: 'Ausgaben', lCo2: 'CO₂', onMap: 'Auf der Karte',
       commentBtn: 'Kommentieren', comments: 'Kommentare', you: 'du', and: 'und', others: n => `${n} andere`, newest: 'Neuester Tag', auto: 'Automatisch', neu: 'neu', hide: 'Schliessen',
-      tooMany: 'Zu viele Versuche. Bitte warte eine Stunde und versuch es dann nochmals.', linkOld: 'Dieser Link ist abgelaufen oder wurde schon benutzt. Lass dir einen neuen schicken.', noTrip: n => `Hallo ${n}. Hier gibt es für dich noch keine Reise. Schau bald wieder vorbei.`,
+      inviteNote: 'Das ist ein Einladungslink: Wer ihn hat, kann sich damit anmelden. Gib ihn nur an Leute weiter, die mitlesen sollen.', tooMany: 'Zu viele Versuche. Bitte warte eine Stunde und versuch es dann nochmals.', linkOld: 'Dieser Link ist abgelaufen oder wurde schon benutzt. Lass dir einen neuen schicken.', noTrip: n => `Hallo ${n}. Hier gibt es für dich noch keine Reise. Schau bald wieder vorbei.`,
       codeWrong: 'Der Code stimmt nicht oder ist abgelaufen.', offline: 'Keine Verbindung. Bitte versuch es nochmals.', mailBad: 'Diese E-Mail-Adresse sieht nicht vollständig aus.',
       sendFail: 'Das hat nicht geklappt. Bitte versuch es nochmals.', heartsN: n => `${n} ${n === 1 ? 'Herz' : 'Herzen'}`,
       lang_de: 'Deutsch', lang_en: 'English', lang_hu: 'Magyar', ln: { de: { de: 'Deutsch', en: 'Englisch', hu: 'Ungarisch' }, en: { de: 'German', en: 'English', hu: 'Hungarian' }, hu: { de: 'Német', en: 'Angol', hu: 'Magyar' } },
@@ -131,7 +131,7 @@
       lastIn: (c, a) => `Last seen in ${c} · ${a}`, localTime: (tm, w) => `Local time ${tm}${w ? ' · ' + w : ''}`, backSince: d => `Back since ${d}`, nDaysS: n => `${n} days`, nowHome: 'Now back in Zurich',
       tapDay: 'Tap a day', seeAll: 'See all', chipAll: n => `1 / ${n} · All photos`, sunS: 'Sun', details: 'Details', lSun: 'Sun', lWay: 'Route', lSpend: 'Spending', lCo2: 'CO₂', onMap: 'On the map',
       commentBtn: 'Comment', comments: 'Comments', you: 'you', and: 'and', others: n => `${n} others`, newest: 'Latest day', auto: 'Automatic', neu: 'new', hide: 'Close',
-      tooMany: 'Too many tries. Please wait an hour and try again.', linkOld: 'This link has expired or was already used. Ask for a new one.', noTrip: n => `Hello ${n}. There is no trip for you here yet. Come back soon.`,
+      inviteNote: 'This is an invite link: anyone who has it can sign in with it. Share it only with people who should read along.', tooMany: 'Too many tries. Please wait an hour and try again.', linkOld: 'This link has expired or was already used. Ask for a new one.', noTrip: n => `Hello ${n}. There is no trip for you here yet. Come back soon.`,
       codeWrong: 'That code is wrong or has expired.', offline: 'No connection. Please try again.', mailBad: 'This e-mail address does not look complete.',
       sendFail: 'That did not work. Please try again.', heartsN: n => `${n} ${n === 1 ? 'heart' : 'hearts'}`,
     },
@@ -350,7 +350,12 @@
   /* ==================== MAP FRAMING (r5): pads, fit, focus, overview frame, day zoom, home leg ==================== */
   function pads() {
     const mr = mapEl.getBoundingClientRect(), pr = panel.getBoundingClientRect();
-    if (stranger()) return desktop() ? { tl: [560, 40], br: [40, 40] } : { tl: [20, 40], br: [20, 330] };
+    if (stranger()) {
+      /* FERN-37: the free area is what is right of the landing panel (its real edge, not a guessed 560 px), and the dot
+         with its 'Zuletzt in' label (about 150 px to the right of the dot) is centred in it, not the dot alone */
+      const ln = $('#landing .ln'), lr = ln ? Math.round(ln.getBoundingClientRect().right - mr.left) : 0;
+      return desktop() ? { tl: [Math.max(lr, 480) + 24, 40], br: [24 + 170, 40] } : { tl: [20, 40], br: [20, 330] };
+    }
     /* f25: the trip is fitted into the part of the map the reader sees (left of the panel), 64 px around, bottom above the timeline control */
     if (desktop()) return { tl: [64, 100], br: [Math.round(mr.right - pr.left) + 64, 104] };
     return { tl: [28, 100], br: [28, Math.max(30, Math.round(mr.bottom - (sheetTop || pr.top)) + 56)] };
@@ -582,7 +587,7 @@
   }
   function rUpdate(x) {
     if (!rUI.session || !TRIP) return;const q = "c", n = TRIP.entries.length, r = rdNo(x), e = TRIP.entries[r.i - 1];
-    { const f = n > 1 ? x / (n - 1) : 1; $('#rdFill').style.width = f * 100 + '%'; $('#rdHandle').style.left = f * 100 + '%'; $('#rdNo').textContent = `Tag ${r.i} von ${n}`; { const tr = $('#rdTrack'); tr.setAttribute('aria-valuemin', 1); tr.setAttribute('aria-valuemax', n); tr.setAttribute('aria-valuenow', r.i); tr.setAttribute('aria-valuetext', `Tag ${r.i} von ${n}, ${fd(e.date)}, ${town(e)}`); } }
+    { const f = n > 1 ? x / (n - 1) : 1; $('#rdFill').style.width = f * 100 + '%'; $('#rdHandle').style.left = f * 100 + '%'; $('#rdNo').textContent = dayNoTxt(e); { const tr = $('#rdTrack'); tr.setAttribute('aria-valuemin', 1); tr.setAttribute('aria-valuemax', n); tr.setAttribute('aria-valuenow', r.i); tr.setAttribute('aria-valuetext', `${dayNoTxt(e)}, ${fd(e.date)}, ${town(e)}`); } }
     const pb = $('#rdPause');if (pb) pb.innerHTML = I(replaying ? 'pause' : 'play', 20, 2);
     const sp = $('#rsPause');if (sp) sp.innerHTML = I(replaying ? 'pause' : 'play', 20, 2);
   }
@@ -682,7 +687,7 @@
     const el = document.getElementById('rcard'); if (!el || el.hidden) return;
     const n = TRIP.entries.length, i = clamp(Math.round(x), 0, n - 1); if (i === rcLast) return;
     const dir = i > rcLast ? 1 : -1; rcLast = i; const e = TRIP.entries[i], m = (e.media || []).find(x => !isVid(x));
-    const html = `<div class="rc">${m ? `<img alt="" decoding="async" src="${Mini.img(m.src, 160)}">` : `<span class="rc-ph">${I('map-pin', 20)}</span>`}<div class="rc-t"><small>Tag ${i + 1} von ${n} · ${esc(fd(e.date))}</small><b>${title(e)}</b><span>${esc(placeShort(e) || town(e) || '')}</span></div></div>`;
+    const html = `<div class="rc">${m ? `<img alt="" decoding="async" src="${Mini.img(m.src, 160)}">` : `<span class="rc-ph">${I('map-pin', 20)}</span>`}<div class="rc-t"><small>${esc(dayNoTxt(e))} · ${esc(fd(e.date))}</small><b>${title(e)}</b><span>${esc(placeShort(e) || town(e) || '')}</span></div></div>`;
     const old = el.firstElementChild, nw = document.createElement('div'); nw.innerHTML = html; const card = nw.firstElementChild; el.appendChild(card);
     if (old && !reduced()) {
       old.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${-24 * dir}px)` }], { duration: 220, easing: EASE, fill: 'forwards' }).onfinish = () => old.remove();
@@ -767,7 +772,10 @@
   })();
 
   /* ---------- selecting a day (scroll = time) ---------- */
-  const dayNo = e => nDays(TRIP.from, e.date);
+  /* FERN-37: one count for the day card, the date line and the replay bar; a day before the trip's start date never gives 0 or less */
+  const dayCount = () => Math.max(1, nDays(TRIP.from, TRIP.to));
+  const dayNo = e => clamp(nDays(TRIP.from, e.date), 1, dayCount());
+  const dayNoTxt = e => t('dayOf', dayNo(e), dayCount());
   function updateDayUI(x, immediate) {
     const n = TRIP.entries.length, i = clamp(Math.round(x), 0, n - 1);
     rUI.x = x;
@@ -855,7 +863,7 @@
     document.body.dataset.mode = mapMode;
     const plan = mapMode === 'plan', planTabs = plan && false;
     $('#title').textContent = plan ? t('plan') : TRIP.title;
-    if (plan) $('#range').textContent = t('planSub', daysTo('2027-03-01')); else $('#range').innerHTML = `<span class="r1">${esc(rangeTxt(TRIP.from, TRIP.to))}</span><span class="r2"> · ${esc(t('nDays', nDays(TRIP.from, TRIP.to)))}</span>`;
+    if (plan) $('#range').textContent = t('planSub', daysTo('2027-03-01')); else $('#range').innerHTML = `<span class="r1">${esc(rangeTxt(TRIP.from, TRIP.to))}</span><span class="r2"> · ${esc(t('nDays', dayCount()))}</span>`;
     $('#dayno').style.display = plan ? 'none' : '';
     if (!plan && TRIP.entries[curIdx]) setDayNo(TRIP.entries[curIdx]);
     $$('#tabs button').forEach(b => {
@@ -881,7 +889,7 @@
     dataHead();
   }
   /* "Tag 22/22" (the right side of the date line); show '22 Tage' instead, through CSS on the second span */
-  function setDayNo(e) { $('#dayno').innerHTML = `<span class="d1">${esc(t('dayOf', dayNo(e), nDays(TRIP.from, TRIP.to)))}</span><span class="d2">${esc(t('nDays', nDays(TRIP.from, TRIP.to)))}</span>`; }
+  function setDayNo(e) { $('#dayno').innerHTML = `<span class="d1">${esc(dayNoTxt(e))}</span><span class="d2">${esc(t('nDays', dayCount()))}</span>`; }
   /* the opened day gets its own header (B, D) or a bar under a one-line trip header (C); the other rows step aside */
   function renderDayHd() {
     const el = $('#dayhd'); if (!el) return;
@@ -1689,7 +1697,7 @@
     document.body.dataset.tab = tab;
     const tt = $('#title'), trTab = $('#tabs [data-t=trips]');
     trTab.hidden = true;placeTabInd();
-    tt.innerHTML = `<button type="button" class="ttb" aria-haspopup="dialog">${esc(tt.textContent)}${I('chevron-down', 16, 2)}</button>`;tt.removeAttribute('role');tt.removeAttribute('tabindex');tt.removeAttribute('aria-haspopup');
+    tt.innerHTML = `<button type="button" class="ttb" aria-haspopup="dialog"><span class="ttt">${esc(tt.textContent)}</span>${I('chevron-down', 16, 2)}</button>`;tt.removeAttribute('role');tt.removeAttribute('tabindex');tt.removeAttribute('aria-haspopup');
     tt.onclick = openTripsSheet;tt.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openTripsSheet(); } };
     if (tab !== 'trips' && (tripsLayer || document.body.classList.contains('rz-cover'))) { if (tripsLayer) { tripsLayer.remove(); tripsLayer = null; tripLines = {}; } document.body.classList.remove('rz-cover', 'rz-map'); }
     dockLabel();
@@ -1697,7 +1705,7 @@
   /* ---------- desktop (timeline, panel) and the buttons the options add ---------- */
   function dockLabel() {
     const e = TRIP && TRIP.entries[curIdx]; if (!e) return;
-    const no = t('dayOf', dayNo(e), nDays(TRIP.from, TRIP.to)), a = $('#sdNo'), b = $('#stLbl');
+    const no = dayNoTxt(e), a = $('#sdNo'), b = $('#stLbl');
     if (a) a.textContent = `${fd(e.date)} · ${no}`; if (b) b.textContent = no;
   }
   function dataInit() {
@@ -1901,6 +1909,7 @@
         <div class="amsg" id="amsg" role="status"></div>
         <button class="btn dark full" type="submit">Code schicken</button>
         <p class="afine">Du bekommst einen Code per Mail und bleibst danach ein Jahr angemeldet.</p>
+        ${INVITE ? `<p class="afine invnote">${I('info', 16, 2)}<span>${esc(uiT('inviteNote'))}</span></p>` : ''}
       </form>`;
     const old = box.firstElementChild, ln = $('.ln'), h0 = ln.offsetHeight;
     box.innerHTML = h; const h1 = ln.offsetHeight;
@@ -1959,13 +1968,15 @@
   /* r7.1 (owner B): "our time right now where we are". A calm clock on the map: their local time, the place and how
      far ahead or behind the reader is. Offset from the weather service for the latest position (timezone=auto),
      else a rough estimate from the longitude. Updates every 20 s. Only for signed-in readers. */
-  let otOff = null, otPlace = '', otT = 0;
+  let otOff = null, otKey = '', otPlace = '', otT = 0;
   async function ourTime() {
     const el = $('#ourtime'); if (!el) return;
-    const e = LIVET && LIVET.entries.filter(x => x.ll).slice(-1)[0];
+    /* FERN-37: the same position as the 'Zuletzt in' line (the phone's, when it is newer than the last day) */
+    const e = phoneNow() || (LIVET && LIVET.entries.filter(x => x.ll).slice(-1)[0]);
     if (!e || stranger() || !started) { el.hidden = true; return; }
     otPlace = town(e);
-    if (otOff === null) { otOff = Math.round(e.ll[1] / 15) * 3600; const d = await fetchWx(e.ll); if (d && d.utc_offset_seconds != null) otOff = d.utc_offset_seconds; }
+    const key = e.ll.join(',');
+    if (otOff === null || otKey !== key) { otKey = key; otOff = Math.round(e.ll[1] / 15) * 3600; const d = await fetchWx(e.ll); if (d && d.utc_offset_seconds != null && otKey === key) otOff = d.utc_offset_seconds; }
     const now = Date.now(), their = new Date(now + otOff * 1000), hh = their.getUTCHours(), mm = their.getUTCMinutes();
     const mine = -new Date().getTimezoneOffset() * 60, diffH = Math.round((otOff - mine) / 360) / 10;
     const day = hh >= 6 && hh < 20, dtxt = diffH === 0 ? 'gleiche Zeit wie bei dir' : `${Math.abs(diffH).toString().replace('.', ',')} Std. ${diffH > 0 ? 'weiter' : 'zurück'} als bei dir`;
