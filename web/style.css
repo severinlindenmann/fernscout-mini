@@ -220,7 +220,7 @@ h3.yr{font-size:0.9375rem;font-weight:600;color:var(--mute);margin:22px 0 2px;le
 /* ---- sheets, lightbox ---- */
 #veil{position:fixed;inset:0;z-index:950;background:rgba(5,6,8,.55);opacity:0;transition:opacity var(--dur) ease}
 #veil.open{opacity:1}
-#sheet{position:fixed;z-index:960;left:0;right:0;bottom:0;background:var(--surface);border-radius:10px 10px 0 0;box-shadow:0 0 0 1px var(--line2);padding:22px 20px calc(20px + env(safe-area-inset-bottom));max-height:88dvh;overflow:auto;translate:0 100%;transition:translate .26s var(--ease2)}
+#sheet{position:fixed;z-index:960;left:0;right:0;bottom:0;background:var(--surface);border-radius:10px 10px 0 0;box-shadow:0 0 0 1px var(--line2);padding:22px 20px calc(20px + env(safe-area-inset-bottom));max-height:calc(88dvh / var(--fz,1));overflow:auto;translate:0 100%;transition:translate .26s var(--ease2)}
 #sheet.open{translate:0 0}
 #sheet h2{font-size:1.3125rem;font-weight:700;letter-spacing:-.01em;margin-bottom:4px}
 #sheet label{display:block;font-size:0.875rem;color:var(--mute);margin:16px 0 6px}
@@ -228,7 +228,7 @@ h3.yr{font-size:0.9375rem;font-weight:600;color:var(--mute);margin:22px 0 2px;le
 #sheet .acts2{display:flex;gap:8px;margin-top:18px}
 #sheet .err{color:var(--sv-warn);font-size:0.875rem;margin-top:8px}
 /* f03: sync sheet, one height in review, running and finished */
-#sheet.sync{display:flex;flex-direction:column;height:min(580px,86dvh);overflow:hidden}
+#sheet.sync{display:flex;flex-direction:column;height:min(580px,calc(86dvh / var(--fz,1)));overflow:hidden}
 #sheet.sync .shead{flex:none}#sheet.sync .sbody{flex:1;min-height:0;overflow:auto}
 #sheet.sync .sstat{flex:none;height:64px;display:flex;flex-direction:column;justify-content:center}#sheet.sync .sstat .prog{margin:0}
 #sheet.sync .sfoot{flex:none;margin-top:0;padding-top:4px}

@@ -35,6 +35,7 @@
 
   /** Build the ordered route of a trip: track segments if present, else entry coordinates.
       Returns [{pts:[[lat,lng]...], mode, day}] */
+  const LOOK = 'E' /* owner's choice (FERN-36 q8/q12): look E is the only look; ?look= no longer switches */; M.LOOK = LOOK; document.documentElement.classList.add('lk');
   M.route = trip => {
     if (trip.track && trip.track.length) {
       return trip.track.filter(s => s.pts.length > 1).map(s => ({ pts: s.pts, mode: s.mode || 'car', day: s.day }));
@@ -45,10 +46,14 @@
       const a = stops[i - 1].ll, b = stops[i].ll;
       if (Math.abs(a[0] - b[0]) < 1e-4 && Math.abs(a[1] - b[1]) < 1e-4) continue;
       const mode = (stops[i].transport && stops[i].transport.mode) || guessMode(a, b);
-      segs.push({ pts: isFlight(mode) ? arc(a, b) : [a, b], mode, day: stops[i].date });
+      const P = j => stops[Math.max(0, Math.min(stops.length - 1, j))].ll;
+      segs.push({ pts: isFlight(mode) ? arc(a, b) : LOOK ? cr(P(i - 2), a, b, P(i + 1)) : [a, b], mode, day: stops[i].date });
     }
     return segs;
   };
+  function cr(p0, p1, p2, p3, n = 24, t = 0.5) { const o = []; for (let i = 0; i <= n; i++) { const s = i / n, s2 = s * s, s3 = s2 * s;
+      const f = (a, b, c, d) => 0.5 * ((2 * b) + (-a + c) * s + (2 * a - 5 * b + 4 * c - d) * s2 + (-a + 3 * b - 3 * c + d) * s3) * t * 2 + (1 - t * 2) * (b + (c - b) * s);
+      o.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]); } return o; }
   const isFlight = m => m === 'flight' || m === 'plane';
   function guessMode(a, b) { return dist(a, b) > 600 ? 'flight' : 'car'; }
   function dist(a, b) {
@@ -77,6 +82,7 @@
 
 /* ================= r2 additions: override rough edges of the round-1 kit ================= */
 (function () {
+  const LOOK = 'D' /* look E draws its route like D (FERN-36) */;
   const M = window.Mini;
   const N2A = { 764: 'TH', 348: 'HU', 620: 'PT', 752: 'SE', 724: 'ES', 250: 'FR', 276: 'DE', 380: 'IT', 756: 'CH', 826: 'GB', 300: 'GR', 376: 'IL', 56: 'BE', 246: 'FI', 40: 'AT', 704: 'VN', 156: 'CN', 158: 'TW', 604: 'PE', 392: 'JP', 484: 'MX', 188: 'CR' };
   const ACCENT = '#d13b2e';
@@ -128,12 +134,15 @@
   const isDark = () => document.documentElement.dataset.theme !== 'light';
   M.isDark = isDark;
   M.map = async (el, opts = {}) => {
+    /* marks that do nothing on click are not focusable: Leaflet's keyboard option would give them tabindex and
+       role=button, so screen readers and the Tab key stopped on them (found by web/test screens and axe) */
+    if (!L.Marker.__quiet) { L.Marker.__quiet = 1; L.Marker.addInitHook(function () { if (this.options.interactive === false) this.options.keyboard = false; }); }
     const map = L.map(el, {
       /* r7: smoother hands on phones: free pinch zoom, softer inertia, no bounce, larger tap tolerance */
-      zoomSnap: 0, zoomDelta: 0.5, wheelPxPerZoomLevel: 90, bounceAtZoomLimits: false, inertia: true, inertiaDeceleration: 2200, inertiaMaxSpeed: 1800, easeLinearity: 0.22, tapTolerance: 18,
+      zoomSnap: 0, zoomDelta: 1, wheelPxPerZoomLevel: 24, bounceAtZoomLimits: false, inertia: true, inertiaDeceleration: 2200, inertiaMaxSpeed: 1800, easeLinearity: 0.22, tapTolerance: 18,
       minZoom: 1.5, maxZoom: 15, attributionControl: false, zoomControl: false,
       scrollWheelZoom: true, renderer: L.canvas({ padding: 0.5, tolerance: 8 }), worldCopyJump: false, zoomAnimation: true,
-    }).setView([30, 20], 2);
+    }).setView([30, 20], 2); M._map = map;
     map.createPane('land').style.zIndex = 150;
     map.getPane('tilePane').style.zIndex = 250;
     map.createPane('labels').style.zIndex = 260; map.getPane('labels').style.pointerEvents = 'none';
@@ -145,11 +154,24 @@
       [baseL, labL].forEach(l => l && l.remove());baseL = labL = null;
       const th = isDark() ? 'Dark_Gray' : 'Light_Gray';
       const common = { minZoom: 4, maxZoom: 15, /* detail from zoom 4, also during the replay (owner, 29 Nov) */ maxNativeZoom: 16, detectRetina: false, noWrap: true, keepBuffer: 1, updateWhenIdle: true };
-      baseL = L.tileLayer(ESRI(th + '_Base'), { ...common, opacity: 0.7, attribution: 'Esri' }).addTo(map);
+      baseL = L.tileLayer(ESRI(th + '_Base'), { ...common, ...(M.LOOK ? { updateWhenIdle: false, updateInterval: 150, keepBuffer: 4 } : {}), opacity: 0.7, attribution: M.LOOK ? 'Esri, HERE, Garmin, © OpenStreetMap, GIS User Community' : 'Esri' }).addTo(map);
       labL = L.tileLayer(ESRI(th + '_Reference'), { ...common, minZoom: 13, pane: 'labels' }).addTo(map);
     };
     map.setBase();
-    L.control.attribution({ prefix: false, position: 'topright' }).addTo(map);
+    /* FERN-43: the replay asks for map tiles ahead of the camera, else at 4x on a slow link the new ground shows grey.
+       tileUrls: the base tiles that cover the screen around a centre at a map zoom (one tile extra on each side);
+       warmTiles: the base layer starts loading the tiles for where the camera goes (GridLayer._update(center), Leaflet 1.9). */
+    map.tileUrls = (center, zoom) => {
+      if (!baseL) return [];
+      const tz = Math.max(baseL.options.minZoom, Math.min(baseL.options.maxZoom, Math.round(zoom))), ts = baseL.getTileSize();
+      const half = map.getSize().divideBy(2 * map.getZoomScale(zoom, tz)), pc = map.project(center, tz), n = 2 ** tz, out = [];
+      for (let x = Math.floor((pc.x - half.x) / ts.x) - 1; x <= Math.floor((pc.x + half.x) / ts.x) + 1; x++)
+        for (let y = Math.floor((pc.y - half.y) / ts.y) - 1; y <= Math.floor((pc.y + half.y) / ts.y) + 1; y++)
+          if (x >= 0 && y >= 0 && x < n && y < n) out.push(L.Util.template(baseL._url, { x, y, z: tz }));
+      return out;
+    };
+    map.warmTiles = center => { if (baseL && baseL._map && baseL._update) baseL._update(center); };
+    L.control.attribution({ prefix: false, position: M.LOOK ? 'topleft' : 'topright' } /* top left in the draft: on desktop the bottom corner sat under the replay bar (web/test overlap check) */).addTo(map); /* FERN-36 draft: in a corner, away from the clock */
     const attr = el.querySelector('.leaflet-control-attribution');
     const fade = () => {
       const o = Math.max(0, Math.min(1, (map.getZoom() - 4.25) / 1));
@@ -158,16 +180,25 @@
     map.on('zoom zoomend', fade); fade();
     const geo = await M.world();
     const landR = L.canvas({ pane: 'land', padding: 0.5 });
+    /* FERN-36 draft: the country layer (outlines, visited tint) is for the overview; it fades out between zoom 7 and 8.5,
+       so close up there is no stale or reddish canvas during the replay's camera moves. The route canvas is redrawn on
+       every frame of a zoom flight instead of being stretched until the flight ends. */
+    if (M.LOOK) {
+      const landP = map.getPane('land'); landP.style.transition = 'opacity .25s linear';
+      const fade = () => { const z = map.getZoom(); landP.style.opacity = String(Math.max(0, Math.min(1, (8.5 - z) / 1.5))); };
+      map.on('zoom zoomend', fade); fade();
+      let rq = 0; map.on('zoom', () => { if (map._animatingZoom || rq) return; rq = requestAnimationFrame(() => { rq = 0; const r = map.options.renderer; if (r && r._map) r._reset(); }); });
+    }
     const state = { cur: new Set(), all: new Set(), mode: null };
     /* visited modes: soft = accent-soft + 40% border (the default), softN = current soft + others surface-2,
-       tint2 = 18%/6% no border, outline2 = 1.5px accent outline at 60%, none */
+       tint2 = 40%/20% no border (Alle Reisen, matches its legend; FERN-43), outline2 = 1.5px accent outline at 60%, none */
     const style = f => {
       const land = cssv('--land'), acc = M.accent(), cc = N2A[+f.id], dk = isDark();
       const isCur = state.cur.has(cc), isVis = isCur || state.all.has(cc), mode = state.mode || 'soft';
       const bd = cssv('--border'), out = (fill, color, weight) => ({ color, weight, fillOpacity: 1, fillColor: fill });
       if (mode === 'soft') return isCur ? out(blend(land, acc, dk ? 0.12 : 0.09), rgba(acc, 0.4), 1) : out(land, bd, 0.8);
       if (mode === 'softN') return isCur ? out(blend(land, acc, dk ? 0.12 : 0.09), rgba(acc, 0.4), 1) : isVis ? out(cssv('--surface2'), bd, 0.8) : out(land, bd, 0.8);
-      if (mode === 'tint2') return out(isCur ? blend(land, acc, 0.18) : isVis ? blend(land, acc, 0.06) : land, bd, 0.8);
+      if (mode === 'tint2') return out(isCur ? blend(land, acc, 0.4) : isVis ? blend(land, acc, 0.2) : land, bd, 0.8);
       if (mode === 'outline2') return isVis ? out(land, rgba(acc, 0.6), 1.5) : out(land, bd, 0.8);
       return out(land, bd, 0.8);
     };
@@ -244,7 +275,7 @@
   const reverseBend = (segs, k) => segs.map((s, i) => {
     const a = s.pts[0], b = s.pts[s.pts.length - 1];
     const rev = segs.slice(0, i).some(o => M.dist(o.pts[o.pts.length - 1], a) < 60 && M.dist(o.pts[0], b) < 60 && M.dist(a, b) > 20);
-    return rev ? { ...s, pts: bendLeg(s.pts, k) } : s;
+    return rev && (!LOOK || s.pts.length <= 2 || s.mode === 'flight' || s.mode === 'plane') ? { ...s, pts: bendLeg(s.pts, k) } : s; /* draft: a real GPS track keeps its own geometry */
   });
 
   /* the thread: per-day progress mapping, destroyable, head = marker with a mode icon / dot / initials */
@@ -284,12 +315,16 @@
       opacity: 0.6,
       dashArray: null
     });
-    const ghosts = info.map(x => L.polyline(x.s.pts, { ...ghostStyle(), interactive: false }).addTo(group));
-    const lines = info.map(x => L.polyline([], { ...baseStyle(x), lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(group));
+    const CD = LOOK === 'C' || LOOK === 'D';
+    const gs = CD ? { color: LS, weight: LOOK === 'D' ? 2 : 0, opacity: LOOK === 'D' ? 0.9 : 0 } : LOOK ? { color: AC, weight: 2, opacity: 0.45, dashArray: '0.5 7', lineCap: 'round' } : ghostStyle();
+    const ghosts = info.map(x => L.polyline(x.s.pts, { ...gs, interactive: false }).addTo(group));
+    const cases = LOOK && LOOK !== 'D' ? info.map(x => L.polyline([], { color: cssv('--bg') || '#fff', weight: RW + 5, opacity: 0.95, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(group)) : [];
+    const lines = info.map(x => L.polyline([], { ...baseStyle(x), ...(LOOK === 'D' ? { color: cssv('--sv-ink') || '#333', weight: 2, opacity: 0.55 } : LOOK ? { weight: RW + 0.5, opacity: 1 } : {}), lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(group));
+    const _set = (i, p) => { lines[i].setLatLngs(p); if (cases[i]) cases[i].setLatLngs(p); };
     const startPt = info.length ? info[0].s.pts[0] : (trip.entries.find(e => e.ll) || { ll: [0, 0] }).ll;
     const headCls = "head";
     const head = L.marker(startPt, {
-      icon: L.divIcon({ className: "head figs", html: '<span class="party" aria-hidden="true"></span><span class="pulse"></span><i class="disc"></i>', iconSize: [34, 34], iconAnchor: [17, 17] }),
+      icon: L.divIcon({ className: "head figs" + (LOOK ? ' look' + LOOK : ''), html: (LOOK === 'B' ? '<span class="badge" aria-hidden="true">' + ((trip.people || []).map(p => (typeof p === 'string' ? p : (p.nickname || p.name || '?'))[0]).join('') || '•') + '</span>' : '') + '<span class="party" aria-hidden="true"></span><span class="pulse"></span><i class="disc"></i>', iconSize: [34, 34], iconAnchor: [17, 17] }),
       interactive: false, zIndexOffset: 1000,
     }).addTo(group);
     /* r7.2 (owner): the trip's own travellers (figures/*.json, drawn by fernscout's renderer into figures/<trip>.svg)
@@ -323,6 +358,8 @@
       });
     };
     const chevSoon = () => {};
+    const stopMk = LOOK === 'D' ? trip.entries.map((e, i) => e.ll ? L.marker(e.ll, { interactive: false, zIndexOffset: 900, icon: L.divIcon({ className: 'stopn', html: '<b>' + (i + 1) + '</b>', iconSize: [22, 22], iconAnchor: [11, 11] }) }).addTo(group) : null) : [];
+    const markStops = d => stopMk.forEach((m, i) => { const el = m && m.getElement(); if (el) { el.classList.toggle('cur', i === Math.round(d)); el.classList.toggle('later', i > Math.round(d)); } });
     let curMode = '', dist = 0, day = 0, raf = 0, modeT = 0, modeSince = 0, pendMode = null;
     const paintMode = m => {
       const d = head.getElement() && head.getElement().querySelector('.disc');if (!d) return;
@@ -341,20 +378,21 @@
       dist = Math.max(0, Math.min(total, d));
       let pos = info.length ? info[0].s.pts[0] : head.getLatLng();
       info.forEach((x, i) => {
-        if (dist <= x.start) { lines[i].setLatLngs([]); return; }
-        if (dist >= x.end) { lines[i].setLatLngs(x.s.pts); pos = x.s.pts[x.s.pts.length - 1]; return; }
+        if (dist <= x.start) { _set(i, []); return; }
+        if (dist >= x.end) { _set(i, x.s.pts); pos = x.s.pts[x.s.pts.length - 1]; return; }
         const pts = []; let k = 0;
         while (k < x.cum.length - 1 && x.cum[k + 1] <= dist) { pts.push(x.s.pts[k]); k++; }
         pts.push(x.s.pts[k]);
         const a = x.s.pts[k], b = x.s.pts[k + 1], span = x.cum[k + 1] - x.cum[k] || 1, f = (dist - x.cum[k]) / span;
         const p = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
-        pts.push(p); lines[i].setLatLngs(pts); pos = p;
+        pts.push(p); _set(i, pts); pos = p;
       });
-      head.setLatLng(pos); setMode(modeAt(Math.floor(day)));
+      head.setLatLng(pos); setMode(modeAt(Math.floor(day))); if (stopMk.length) markStops(day);
       chevSoon();
       opts.onMove && opts.onMove(L.latLng(pos));
     }
     function setDay(x) {
+      if (LOOK && x < 0 && ends[0] > 0) { day = 0; setDist(ends[0] * (1 + Math.max(-1, x))); return; } /* FERN-36 draft: -1..0 = the way to stop 1 (arrival on day 1) */
       day = Math.max(0, Math.min(n - 1, x));
       const i = Math.floor(day), f = day - i;
       const a = ends[i] || 0, b = ends[Math.min(i + 1, n - 1)] || 0;
@@ -380,13 +418,13 @@
         if (!focus)
           l.setStyle(b);
         else
-          l.setStyle(on ? { ...b, weight: 3, color: AC, opacity: 0.95, dashArray: null } : { color: LS, weight: 2, opacity: 0.6, dashArray: null });
+          l.setStyle(on ? { ...b, weight: 3, color: LOOK === 'D' ? (cssv('--sv-ink') || '#333') : AC, opacity: LOOK === 'D' ? 0.8 : 0.95, dashArray: null } : { color: LS, weight: 2, opacity: 0.6, dashArray: null });
         if (focus && on) l.bringToFront();
       });
       ghosts.forEach(g => g.setStyle({ opacity: focus ? 0 : ghostStyle().opacity }));
     };
     const api = {
-      setDay, get day() { return day; }, n, total, info, segs,
+      setDay, get day() { return day; }, get lead() { return ends[0] || 0; }, n, total, info, segs,
       to: (x, ms = 380, done) => tween(day, x, ms, null, done),
       play: (ms, onDay, done) => tween(0, n - 1, ms, onDay, done, true),
       stop: () => cancelAnimationFrame(raf),

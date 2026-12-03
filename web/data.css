@@ -64,10 +64,10 @@ html:root .tb>span{white-space:normal;display:-webkit-box;-webkit-box-orient:ver
 
 /* ---------------- Reisen ---------------- */
 html:root #title svg{display:inline-block;vertical-align:-2px;margin-left:6px;color:var(--mute)}html:root #title{cursor:pointer}
-#sheet.tripsheet{display:flex;flex-direction:column;height:calc(100dvh - var(--bar) - 24px);max-height:none;padding:0;overflow:hidden;transition-duration:.24s}
+#sheet.tripsheet{display:flex;flex-direction:column;height:calc((100dvh - var(--bar) - 24px) / var(--fz,1));max-height:none;padding:0;overflow:hidden;transition-duration:.24s}
 .tsh{display:flex;align-items:baseline;gap:10px;padding:20px 64px 12px 20px;flex:none;border-bottom:1px solid var(--line);position:relative}.tsh h2{margin:0}.tsh .muted{font-size:0.875rem}
 .tsx{position:absolute;right:12px;top:10px;width:40px;height:40px}.tsbody{flex:1;min-height:0;overflow:auto;padding:0 20px 24px}
-@media (min-width:900px){#sheet.tripsheet{height:min(86dvh,820px)}}
+@media (min-width:900px){#sheet.tripsheet{height:auto;max-height:calc(min(86dvh,820px) / var(--fz,1))}}
 #tripsMapBtn{display:none;position:fixed;z-index:790;left:10px;top:calc(var(--bar) + 54px)}body.stranger #tripsMapBtn{display:none!important}
 .backl{display:inline-flex;align-items:center;gap:6px;color:var(--mute);font-size:0.875rem}.backl:hover{color:var(--red)}
 html:root .trip.two{min-height:80px;padding:12px 0}html:root .trip.two img,html:root .trip.two .ph{border-radius:8px}html:root .trip.two small{font-size:0.9375rem}
@@ -141,6 +141,8 @@ html:root #sheet[data-st=progress] #sgo,html:root #sheet[data-st=progress] #sx{d
   #pgrip i{width:4px;height:36px;border-radius:2px;background:var(--sv-line-strong);transition:background-color .15s}#pgrip:hover i,body.pgrip #pgrip i{background:var(--sv-accent)}
   body.pgrip{user-select:none;cursor:ew-resize}
 }
+/* FERN-43: with reduced motion the replay does not run (replay() returns early); hide its desktop play button like the phone's */
+@media (prefers-reduced-motion:reduce){html:root #sdPlay,html:root #stPlay{display:none}}
 body.rz-cover #phead{padding-left:96px}
 #pgrip i{width:6px;height:56px}
 
