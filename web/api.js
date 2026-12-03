@@ -73,12 +73,20 @@
 
   /* ---------- where we are (delayed, coarse) ---------- */
   A.now = () => opt(req('api/now'));
+  /* the forecast the server keeps for that place (FERN-38): the page never asks a weather service itself */
+  A.weather = () => opt(req('api/weather'));
 
   /* ---------- mini preview only (cli/README.md): never answers on the hosted site ---------- */
   const PH = { 'X-Mini-Preview': '1' };
   /* mini preview answers only on this computer; anywhere else there is nothing to ask */
   const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
-  A.previewState = () => local ? opt(req('api/preview')) : Promise.resolve(null);
+  /* FERN-37: any other server answers api/preview with a 404 the browser prints in the console on every load, so ask
+     only after an ordinary answer (the trip list, which the page needs anyway) carried the X-Mini-Preview header */
+  A.previewState = async () => {
+    if (!local) return null;
+    try { await A.index(); } catch (e) { /* offline: no preview to ask */ }
+    return A.preview ? opt(req('api/preview')) : null;
+  };
   A.previewAs = as => req('api/preview/as', { method: 'POST', body: { as }, headers: PH });
   A.changes = lang => req('api/preview/changes?lang=' + encodeURIComponent(lang || 'de'));
   A.sync = (lang, yes) => req('api/preview/sync?lang=' + encodeURIComponent(lang || 'de') + (yes ? '&yes=1' : ''), { method: 'POST', body: {}, headers: PH });

@@ -333,3 +333,10 @@ html:root #dayhd h2.dt{align-items:flex-start;text-align:left}
 
 /* FERN-36: below 360 px (with the default large text) the back label pushed the next-day arrow onto its own line */
 @media (max-width:359px){#dayhd .dback.txt span{display:none}#dayhd .dback.txt{padding:0 6px}}
+/* FERN-37: the note under the sign-in form on a group invite link */
+.af .afine.invnote{display:flex;gap:8px;align-items:flex-start;color:var(--sv-ink)}.af .afine.invnote svg{flex:none;margin-top:2px}
+/* FERN-37: a long trip title ends with … before the account button (the text sat bare inside the inline-flex button, where the h1's ellipsis never reached it) */
+html:root #title{display:block}html:root #title .ttb{display:flex;max-width:100%;min-width:0}html:root #title .ttb svg{flex:none}
+#title .ttt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* FERN-37: "Tag 11/11" is wider than "Tag 2/3": keep it off the slider handle at the end of the track */
+html:root #rdNo{white-space:nowrap;padding-left:8px}
