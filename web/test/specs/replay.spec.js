@@ -32,8 +32,11 @@ test('camera moves smoothly and starts at the start of the line', async ({ page 
   const head = await page.evaluate(ls => { const h = [...document.querySelectorAll('.leaflet-marker-icon.head')].find(e => e.getBoundingClientRect().width > 0); const r = h && h.getBoundingClientRect(); if (!r || !ls) return null; const p = Mini._map.latLngToContainerPoint(ls); return Math.round(Math.hypot(r.x + r.width / 2 - p.x, r.y + r.height / 2 - p.y)); }, lineStart);
   await page.waitForTimeout(9000);
   const cam = await page.evaluate(() => { cancelAnimationFrame(window.__camRaf); return window.__cam; });
-  let vmax = 0, flips = 0, dir = 0;
-  for (let i = 1; i < cam.length; i++) { const a = cam[i - 1], b = cam[i]; if (Math.abs(b.z - a.z) < 1e-3) vmax = Math.max(vmax, Math.hypot(b.x - a.x, b.y - a.y)); const d = Math.sign(Math.round((b.z - a.z) * 1000)); if (d && dir && d !== dir) flips++; if (d) dir = d; }
+  let vmax = 0, flips = 0, dir = 0, path = 0;
+  for (let i = 1; i < cam.length; i++) { const a = cam[i - 1], b = cam[i]; if (Math.abs(b.z - a.z) < 1e-3) { const d = Math.hypot(b.x - a.x, b.y - a.y); vmax = Math.max(vmax, d); path += d; } const d = Math.sign(Math.round((b.z - a.z) * 1000)); if (d && dir && d !== dir) flips++; if (d) dir = d; }
+  const zSpan = Math.max(...cam.map(c => c.z)) - Math.min(...cam.map(c => c.z));
+  /* FERN-43: with a frozen clock Leaflet never animated and this check passed with a still camera */
+  expect(zSpan > 0.5 || path > 200, `camera really moves during the replay (zoom span ${zSpan.toFixed(2)}, pan ${Math.round(path)} px)`).toBe(true);
   if (head !== null) expect(head, 'replay head starts within 60 px of the start of the line').toBeLessThan(60);
   expect(Math.round(vmax), 'largest camera move in one frame (px)').toBeLessThan(90);
   expect(flips, 'zoom in-out changes of direction').toBeLessThanOrEqual(2);

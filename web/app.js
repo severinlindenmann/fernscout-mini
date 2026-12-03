@@ -88,24 +88,24 @@
       mode: { flight: 'Flight', plane: 'Flight', car: 'Car', taxi: 'Taxi', bus: 'Bus', train: 'Train', boat: 'Boat', ferry: 'Ferry', walk: 'On foot', on_foot: 'On foot', bike: 'Bike', motorbike: 'Motorbike' },
     },
     hu: {
-      tagline: 'Utazási naplónk családnak és barátoknak.', code: 'Családi kód', next: 'Tovább', codeBad: 'Ez a kód nem jó.', codeEmpty: 'Kérjük, add meg a kódot.',
+      tagline: 'Utazási naplónk családnak és barátoknak.', code: 'Családi kód', next: 'Tovább', codeBad: 'A kód nem helyes.', codeEmpty: 'Kérlek, add meg a kódot.',
       linkHint: 'A tőlünk kapott linkkel azonnal belépsz.', days: 'Napok', weather: 'Időjárás', budget: 'Költségek', trips: 'Utak',
       nDays: n => `${n} nap`, dayOf: (i, n) => `${i}/${n}. nap`, dayN: i => `${i}. nap`, plan: 'Világkörüli út 2027',
       planSub: n => `2027. március 1-jétől, ${n} nap múlva`, planShort: n => `március 1-jétől, ${n} nap múlva`, now: 'Most', newDot: 'Új a legutóbbi látogatásod óta',
       ago: { m: n => `${n} perce`, h: n => `${n} órája`, d: n => `${n} napja` }, clock: '',
-      nPhotos: n => `${n} fotó`, photo: 'Fotó', video: 'Videó', openIt: 'megnyitása',
+      nPhotos: n => `${n} fotó`, photo: 'Fotó', video: 'Videó', openIt: 'megnyitás',
       sun: (a, b) => `Napkelte ${a}, napnyugta ${b}`, fromTo: (a, b) => `${a} – ${b}`, co2: n => `kb. ${n} kg CO₂ fejenként`, co2low: 'kevesebb mint 1 kg CO₂ fejenként', cash: 'Készpénz',
-      like: 'Tetszik', cph: 'Írj megjegyzést', send: 'Küldés', untr: 'nincs lefordítva', hintDay: 'Koppints egy napra, a térkép megmutatja a helyet.', hintX: 'Tipp bezárása',
-      overview: 'Áttekintés', again: 'Újra', againLong: 'Lejátszás újra', replayEnd: 'Visszatekintés vége', rbk: (i, n) => `Visszatekintés · ${i}/${n}. nap`, close2: 'Vége', prevDay: 'Előző nap', nextDay: 'Következő nap', fromHome: 'Zürichből', nowIn: c => `Most itt: ${c}`,
+      like: 'Tetszik', cph: 'Írj hozzászólást', send: 'Küldés', untr: 'nincs lefordítva', hintDay: 'Koppints egy napra, a térkép megmutatja a helyet.', hintX: 'Tipp bezárása',
+      overview: 'Áttekintés', again: 'Újra', againLong: 'Újrajátszás', replayEnd: 'Visszatekintés vége', rbk: (i, n) => `Visszatekintés · ${i}/${n}. nap`, close2: 'Befejezés', prevDay: 'Előző nap', nextDay: 'Következő nap', fromHome: 'Zürichből', nowIn: c => `Most itt: ${c}`,
       planLeft: n => `Még ${n} nap`, backTo: s => `Vissza: ${s}`, stages: 'Szakaszok', planOn: 'Itt írunk majd, amint elindulunk.', planSoon: 'Útvonal hamarosan', moreP: 'További helyek', fit: 'Teljes útvonal', play: 'Útvonal lejátszása', pause: 'Szünet', today: 'Ma', nextH: 'Következő órák', nextD: 'Következő napok', feels: n => `hőérzet ${n}`, todayHL: (a, b) => `ma ${a} / ${b}`,
-      wxNote: h => `A helyzettel frissítve, ${h} óra késéssel`, offline: 'Nincs kapcsolat, az időjárás az utolsó bejegyzésből való.', sofar: 'Eddig az úton', wxTrip: 'Időjárás az úton',
+      wxNote: h => `Helyadatok alapján frissítve, ${h} órás késéssel`, offline: 'Nincs kapcsolat, az időjárás az utolsó bejegyzésből való.', sofar: 'Eddig az úton', wxTrip: 'Időjárás az úton',
       wxAvg: 'Átlagos legmagasabb hőmérséklet', wxRain: r => 'esős nap',
       wxSum: (a, r, mm) => `Átlagos legmagasabb hőmérséklet ${a}, ${r} esős nap, ${mm} mm`, wxCond: ['derült', 'enyhén felhős', 'borult', 'köd', 'szitálás', 'eső', 'hó', 'zápor', 'zivatar'],
-      of: '/', used: (p, a, b) => `${p} % elköltve, naponta ${a}, terv ${b}`, course: 'Alakulás', perDay: 'Naponta', cats: 'Kategóriák', places: 'Országok és helyek', colDays: 'Nap',
-      cat: { flights: 'Repülők', accommodation: 'Szállás', food: 'Étel', activities: 'Programok', transport: 'Közlekedés', other: 'Egyéb' },
-      welcome: 'Üdv', first: 'Keresztnév', needName: 'Kérjük, add meg a keresztneved.', done: 'Kész', guestIn: 'Vendégként bejelentkezve', out: 'Kijelentkezés', close: 'Bezárás', lang: 'Nyelv',
+      of: '/', used: (p, a, b) => `${p}% elköltve, naponta ${a}, terv ${b}`, course: 'Alakulás', perDay: 'Naponta', cats: 'Kategóriák', places: 'Országok és helyek', colDays: 'Nap',
+      cat: { flights: 'Repülőjegyek', accommodation: 'Szállás', food: 'Étel', activities: 'Programok', transport: 'Közlekedés', other: 'Egyéb' },
+      welcome: 'Üdvözlünk', first: 'Keresztnév', needName: 'Kérlek, add meg a keresztneved.', done: 'Kész', guestIn: 'Vendégként bejelentkezve', out: 'Kijelentkezés', close: 'Bezárás', lang: 'Nyelv',
       lbPrev: 'Előző', lbNext: 'Következő', menu: 'Fiók és nyelv', by: 'A severin.io projektje', theme: 'Megjelenés', dark: 'Sötét', light: 'Világos',
-      mode: { flight: 'Repülő', plane: 'Repülő', car: 'Autó', taxi: 'Taxi', bus: 'Busz', train: 'Vonat', boat: 'Hajó', ferry: 'Komp', walk: 'gyalog', on_foot: 'gyalog', bike: 'Kerékpár', motorbike: 'Motor' },
+      mode: { flight: 'Repülő', plane: 'Repülő', car: 'Autó', taxi: 'Taxi', bus: 'Busz', train: 'Vonat', boat: 'Hajó', ferry: 'Komp', walk: 'gyalog', on_foot: 'gyalog', bike: 'Kerékpár', motorbike: 'Motorkerékpár' },
     },
   };
   /* ==================== UI COPY: landing, sign-in, live line, comments and more; de, en and hu (FERN-36: hu added; a missing key falls back to de) ==================== */
@@ -137,14 +137,14 @@
     },
     hu: {
       by_lc: 'a severin.io projektje', info: 'A projektről', hintHelp: 'A kódot elküldtük nektek. A linkünkkel nincs rá szükség.', codePh: 'Kód az üzenetünkből', askUs: 'Nincs kódod? Írj nekünk',
-      codeBad2: 'A kód nem stimmel. Kérlek, ellenőrizd még egyszer.', codeBad3: 'A kód nem stimmel. Nyisd meg az üzenetünkben lévő linket.', forgot: 'Elfelejtetted a kódot?', askHelp: 'Kérd el a kódot vagy a linket Sevitől vagy Vikitől.',
+      codeBad2: 'A kód nem helyes. Kérlek, ellenőrizd még egyszer.', codeBad3: 'A kód nem helyes. Nyisd meg az üzenetünkben lévő linket.', forgot: 'Elfelejtetted a kódot?', askHelp: 'Kérd el a kódot vagy a linket Sevitől vagy Vikitől.',
       nameWhy: 'Hogy lássuk, ki írt hozzászólást.', namePh: 'pl. Nagyi', go: 'Indulás', goLong: 'Tovább az utazáshoz', later: 'Később',
       guestSub: 'Vendéghozzáférés ehhez az utazáshoz', leaveGuest: 'Kilépés a vendéghozzáférésből', settings: 'Beállítások', yourName: n => `A neved: ${n}`, change: 'Módosítás', watchAs: n => `Így nézed: ${n}`, roleGuest: 'Szerep: vendég',
       lastIn: (c, a) => `Utoljára: ${c} · ${a}`, localTime: (tm, w) => `Helyi idő ${tm}${w ? ' · ' + w : ''}`, backSince: d => `Itthon ${d} óta`, nDaysS: n => `${n} nap`, nowHome: 'Most újra Zürichben',
-      tapDay: 'Koppints egy napra', seeAll: 'Összes megtekintése', chipAll: n => `1 / ${n} · Összes fotó`, sunS: 'Napsütés', details: 'Részletek', lSun: 'Napsütés', lWay: 'Út', lSpend: 'Kiadások', lCo2: 'CO₂',
-      onMap: 'A térképen', commentBtn: 'Hozzászólás', comments: 'Hozzászólások', you: 'te', and: 'és', others: n => `további ${n}`, newest: 'Legújabb nap', auto: 'Automatikus', neu: 'új', hide: 'Bezárás',
+      tapDay: 'Koppints egy napra', seeAll: 'Összes megtekintése', chipAll: n => `1 / ${n} · Összes fotó`, sunS: 'Nap', details: 'Részletek', lSun: 'Nap', lWay: 'Út', lSpend: 'Kiadások', lCo2: 'CO₂',
+      onMap: 'A térképen', commentBtn: 'Hozzászólás', comments: 'Hozzászólások', you: 'te', and: 'és', others: n => `további ${n} ember`, newest: 'Legújabb nap', auto: 'Automatikus', neu: 'új', hide: 'Bezárás',
       tooMany: 'Túl sok próbálkozás. Kérlek, várj egy órát, és próbáld újra.', linkOld: 'Ez a link lejárt vagy már felhasználták. Kérj egy újat.', noTrip: n => `Szia ${n}! Itt még nincs utazás számodra. Nézz vissza hamarosan.`,
-      codeWrong: 'A kód nem stimmel vagy lejárt.', offline: 'Nincs kapcsolat. Kérlek, próbáld újra.', mailBad: 'Ez az e-mail-cím nem tűnik teljesnek.', sendFail: 'Ez nem sikerült. Kérlek, próbáld újra.', heartsN: n => `${n} szív`,
+      codeWrong: 'A kód nem helyes vagy lejárt.', offline: 'Nincs kapcsolat. Kérlek, próbáld újra.', mailBad: 'Ez az e-mail-cím nem tűnik teljesnek.', sendFail: 'Ez nem sikerült. Kérlek, próbáld újra.', heartsN: n => `${n} szív`,
     },
   };
   /* FERN-36: words the map draft added, and words that were written into the code in German */
@@ -158,8 +158,12 @@
     daysNew: n => `${n} new ${pl(n, 'day', 'days')}`, daysChg: n => `${n} ${pl(n, 'day', 'days')} changed` });
   Object.assign(T.hu, { replayL: 'Visszatekintés', nowBtn: 'Most', toHere: 'Az aktuális helyre', allDaysL: 'Vissza az összes naphoz', allDays: 'Összes nap', shareDay: 'Nap megosztása', beforeAfter: 'Az utazás előtt és után', yearH: 'Év', codeSent: m => `Kódot küldtünk ide: <b>${m}</b>. A levélben lévő linkre is koppinthatsz.`, codeLbl: 'Kód a levélből', signInB: 'Bejelentkezés', resendB: 'Kód újraküldése', otherMail: 'Másik cím', welcomeBack: (n, m) => `Üdv újra, <b>${n}</b>! A bejelentkezésed lejárt. Új linket küldünk ide: ${m}.`, newLinkB: 'Új link küldése', notMe: n => `Nem ${n} vagy?`, emailL: 'E-mail', mailPh: 'nev@pelda.hu', sendCodeB: 'Kód küldése', codeFine: 'E-mailben kapsz egy kódot, utána egy évig bejelentkezve maradsz.', codeOnWay: 'Úton van az új kód.', resendIn: n => `Újraküldés (${n} mp)`, lastInC: c => `Utoljára: ${c}`, ourTitle: (wd, d) => `Nálunk: ${wd}, ${d}`, ourAria: (p, tm, d) => `${p}: nálunk most ${tm} van, ${d}`, grabL: 'Panel kinyitása', spendCourse: 'Kiadások alakulása', spendPerDay: 'Napi kiadások', dayW: 'Nap', timeline: 'Idővonal', wWind: 'Szél', wRain: 'Eső', wRise: 'Napkelte', wSet: 'Napnyugta', wxAhead: 'Ami vár ránk', planWx: (d, n) => `Szokásos időjárás a 2027-es világkörüli út helyszínein, kezdés: ${d} · még ${n} nap. Eső = az esős nap esélye.`, morePlaces: n => `és még ${n} hely`, perDayL: 'Naponta', planPerDay: 'Tervezett napi összeg', planned: 'Tervezett', planStart: n => `Indulás: 2027. március 1. · még ${n} nap`, tripsH: 'Utazásaink', tripsSince: (n, y) => `${n} utazás ${y} óta`, tagOn: 'Úton', tagLast: 'Utoljára', liveAgo: n => `${n} órája itt`, dayIn: (i, n) => `${i}. nap / ${n}`, speedL: n => `Sebesség ${n}×, koppints a váltáshoz`, accL: n => `Fiók: ${n}`,
     allMap: 'Minden utazás a térképen', allMapSub: 'Minden ország, ahol jártunk', allT: 'Minden utazás', back: 'Vissza', nTrips: n => `${n} utazás`, nLands: n => `${n} ország`,
-    visited: 'Bejárt', selected: 'Kiválasztva', openT: 'Megnyitás', openTrip: 'Utazás megnyitása', sameTime: 'ugyanannyi az idő, mint nálad', tzDiff: (h, ahead) => `${h} órával ${ahead ? 'előrébb' : 'hátrébb'} jár, mint nálad`, mapOf: s => s ? `Térkép: ${s}` : 'Térkép', mapRole: 'Térkép',
+    visited: 'Bejárt', selected: 'Kiválasztva', openT: 'Megnyitás', openTrip: 'Utazás megnyitása', sameTime: 'ugyanannyi az idő, mint nálad', tzDiff: (h, ahead) => `Nálunk ${h} órával ${ahead ? 'több' : 'kevesebb'} az idő, mint nálad`, mapOf: s => s ? `Térkép: ${s}` : 'Térkép', mapRole: 'Térkép',
     daysNew: n => `${n} új nap`, daysChg: n => `${n} nap módosult` });
+  /* FERN-43: account sheet words that were still German in every language */
+  Object.assign(T.de, { fsL: 'Schriftgrösse', fsN: 'Normal', fsLg: 'Gross', fsXl: 'Sehr gross', until: d => `angemeldet bis ${d}` });
+  Object.assign(T.en, { fsL: 'Text size', fsN: 'Normal', fsLg: 'Large', fsXl: 'Very large', until: d => `signed in until ${d}` });
+  Object.assign(T.hu, { fsL: 'Betűméret', fsN: 'Normál', fsLg: 'Nagy', fsXl: 'Nagyon nagy', until: d => `bejelentkezve eddig: ${d}` });
   const uiT = (k, ...a) => { const v = T2[S.lang] && T2[S.lang][k] != null ? T2[S.lang][k] : T2.de[k]; return typeof v === 'function' ? v(...a) : v; };
   const t = (k, ...a) => {
     if (k === 'by') return uiT('by_lc');
@@ -720,19 +724,23 @@
     const pts = (thread ? thread.info : []).filter(x => x.s.day === day).flatMap(x => x.s.pts).concat([a, b].filter(Boolean));
     return pts.length ? L.latLngBounds(pts) : null;
   }
+  /* the camera of a leg: the free part of the map, the zoom at which leg i fits, and the centre that puts it there */
+  function legRoom() { const p = pads(); return { p, sz: map.getSize(), room: L.point(p.tl[0] + p.br[0] + 60, p.tl[1] + p.br[1] + 60) }; }
+  function legFitZ(i, room) { const bb = legFrame(i); const zz = bb ? map.getBoundsZoom(bb, false, room) : NaN; return isFinite(zz) ? clamp(zz, 2.5, 11) : NaN; }
+  /* one zoom for the whole replay (Codex + owner: no zooming in and out per day): the closest zoom at which every
+     ordinary day fits, at least 7.5. Only a day that does not fit at that zoom (a long flight) zooms out for itself. */
+  function legBaseZ(room) { const zs = TRIP.entries.slice(0, -1).map((_, i) => legFitZ(i, room)).filter(isFinite); return Math.max(7.5, Math.min(11, ...zs.filter(v => v >= 7.5), 11)); }
+  function legCenter(b, z, { p, sz }) { const cx = (p.tl[0] + sz.x - p.br[0]) / 2, cy = (p.tl[1] + sz.y - p.br[1]) / 2; return map.unproject(map.project(b.getCenter(), z).subtract([cx - sz.x / 2, cy - sz.y / 2]), z); }
   function camLeg(k, dur) {
     const b = legFrame(k); if (!b) return;
-    const p = pads(), sz = map.getSize(), room = L.point(p.tl[0] + p.br[0] + 60, p.tl[1] + p.br[1] + 60);
-    const fitZ = i => { const bb = legFrame(i); const zz = bb ? map.getBoundsZoom(bb, false, room) : NaN; return isFinite(zz) ? clamp(zz, 2.5, 11) : NaN; };
-    /* one zoom for the whole replay (Codex + owner: no zooming in and out per day): the closest zoom at which every
-       ordinary day fits, at least 7.5. Only a day that does not fit at that zoom (a long flight) zooms out for itself. */
-    if (camZ === null) { const zs = TRIP.entries.slice(0, -1).map((_, i) => fitZ(i)).filter(isFinite); camZ = Math.max(7.5, Math.min(11, ...zs.filter(v => v >= 7.5), 11)); }
-    let z = fitZ(k); if (!isFinite(z)) return; z = z < camZ - 0.5 ? z : camZ;
-    const cur = map.getZoom();
-    const cx = (p.tl[0] + sz.x - p.br[0]) / 2, cy = (p.tl[1] + sz.y - p.br[1]) / 2;
-    const c = map.unproject(map.project(b.getCenter(), z).subtract([cx - sz.x / 2, cy - sz.y / 2]), z);
+    const lr = legRoom();
+    if (camZ === null) camZ = legBaseZ(lr.room);
+    let z = legFitZ(k, lr.room); if (!isFinite(z)) return; z = z < camZ - 0.5 ? z : camZ;
+    const cur = map.getZoom(), sz = lr.sz;
+    const c = legCenter(b, z, lr);
     cancelAnimationFrame(camAnim);
     if (Math.abs(z - cur) < 0.5) z = cur; camZ = z; if (Math.abs(z - cur) > 0.05) { map.flyTo(c, z, { duration: Math.max(0.7, dur / 1000), easeLinearity: 0.25 }); return; }
+    if (map.warmTiles) map.warmTiles(c); /* FERN-43: tiles for where the pan ends load during the pan, not after it */
     const pane = map.getPane('mapPane'), from = L.DomUtil.getPosition(pane), d = map.latLngToContainerPoint(c).subtract(sz.divideBy(2));
     if (d.x * d.x + d.y * d.y < 1) return;
     const t0 = performance.now(); let lastR = t0;
@@ -829,8 +837,21 @@
   function rPreload() {
     const urls = [...new Set(TRIP.entries.map(e => { const m = (e.media || []).find(x => !isVid(x)); return m ? Mini.img(m.src, 160) : null; }).filter(Boolean))];
     const one = u => rcBlob.has(u) ? Promise.resolve() : fetch(u).then(r => r.ok ? r.blob() : null).then(b => { if (!b) return; const bu = URL.createObjectURL(b); const im = new Image(); im.src = bu; return (im.decode ? im.decode() : Promise.resolve()).then(() => { rcBlob.set(u, bu); }); }).catch(() => {});
-    const all = Promise.all(urls.map(one));
+    const all = Promise.all(urls.map(one).concat(rTiles()));
     return Promise.race([all, new Promise(r => setTimeout(r, 1200))]);
+  }
+  /* FERN-43: the map tiles of every leg's camera view, in leg order, start loading with the photos (the replay waits
+     for them within the same 1.2 s); at 4x a leg lasts 0.7 s, too short to fetch new ground on a slow link */
+  let rTileImgs = [];
+  function rTiles() {
+    if (!map.tileUrls || !Mini.LOOK) return [];
+    const lr = legRoom(), zb = legBaseZ(lr.room), urls = new Set();
+    for (let k = 0; k < TRIP.entries.length - 1 && urls.size < 300; k++) {
+      const b = legFrame(k); let z = legFitZ(k, lr.room); if (!b || !isFinite(z)) continue; z = z < zb - 0.5 ? z : zb;
+      map.tileUrls(legCenter(b, z, lr), z).forEach(u => urls.add(u));
+    }
+    rTileImgs = [...urls].map(u => { const im = new Image(); im.src = u; return im; }); /* kept, so the requests are not dropped */
+    return rTileImgs.map(im => new Promise(r => { if (im.complete) r(); else { im.onload = im.onerror = () => r(); } }));
   }
   /* what happens at the end: fit over 700 ms + 'Nochmals abspielen' button beside the fit button,
      c = the play control becomes an outlined 'Nochmals' button and the map stays, d = 'Rueckblick beendet' for 3 s and a replay arrow */
@@ -988,7 +1009,7 @@
     $('#acc').innerHTML = `${I('circle-user', 18)}<span>${esc(S.guest ? S.guest.name : myName())}</span>`; $('#acc').title = t('menu'); $('#acc').setAttribute('aria-label', t('menu')); if (Mini.LOOK) { const nm = S.guest ? S.guest.name : myName(); $('#acc').title = nm; $('#acc').setAttribute('aria-label', t('accL', nm)); }
     $('#hint').hidden = !(S.hint && tab === 'days' && mapMode === 'trip') || false || false; $('#hintT').textContent = t('hintDay'); $('#hintX').innerHTML = I('x', 16, 2); $('#hintX').setAttribute('aria-label', t('hintX'));
     const fl = t('overview');
-    $('#fit').innerHTML = I('globe', 18) + fl; $('#fit').title = t('fit'); $('#fit').setAttribute('aria-label', t('fit'));
+    $('#fit').innerHTML = I(Mini.LOOK ? 'scan' : 'globe', 18) + fl; $('#fit').title = t('fit'); $('#fit').setAttribute('aria-label', t('fit'));
     { const h = $('#here'); h.innerHTML = I('locate-fixed', 16, 2) + '<span>' + esc(t('nowBtn')) + '</span>'; h.setAttribute('aria-label', t('toHere')); h.title = t('toHere'); h.hidden = mapMode !== 'trip' && mapMode !== 'plan'; }
     $('#planPill').textContent = t('planSoon'); $('#rend').textContent = t('close2'); $('#rmsg').textContent = t('replayEnd');
     $('#rdClose').innerHTML = I('x', 20, 2); $('#rdClose').setAttribute('aria-label', t('close2')); $('#rsPrev').innerHTML = I('skip-back', 20, 2); $('#rsNext').innerHTML = I('skip-forward', 20, 2);
@@ -1331,13 +1352,13 @@
     const cs = e.costs || [];
     if (cs.length) {
       const cash = cs.filter(c => /cash|bargeld|withdraw/i.test(c.label || '')), rest = cs.filter(c => !cash.includes(c));
-      const lines = rest.map(c => [clean(c.label), c.amount]); if (cash.length) lines.push([t('cash'), cash.reduce((a, c) => a + c.amount, 0)]);
+      const lines = rest.map(c => [clean(c.label) || (t('cat') || {})[c.category] || '', c.amount]); if (cash.length) lines.push([t('cash'), cash.reduce((a, c) => a + c.amount, 0)]);
       cl = lines; total = lines.reduce((a, l) => a + l[1], 0);
       h += `<div>${I('wallet', 16)}<div class="costs">${lines.map(([l, a]) => `<div><span class="cl">${l}</span><span>${chf2(a)}</span></div>`).join('')}</div></div>`;
     }
     if (!h) return '';
     {
-      const rows = [];if (sunV) rows.push(`${uiT('sunS')} ${sunV}`);if (wayLine) rows.push(wayLine);cl.forEach(([l, a]) => rows.push(`${l} · ${chf2(a)}`));return `<div class="det dlist">${rows.map(r => `<div class="dl"><span>${r}</span></div>`).join('')}</div>`;
+      const rows = [];if (sunV) rows.push(`${uiT('sunS')} ${sunV}`);if (wayLine) rows.push(wayLine);cl.forEach(([l, a]) => rows.push([l, chf2(a)].filter(Boolean).join(' · ')));return `<div class="det dlist">${rows.map(r => `<div class="dl"><span>${r}</span></div>`).join('')}</div>`;
     }
     return `<div class="det">${h}</div>`;
   }
@@ -1667,7 +1688,7 @@
     const tdx = `<span class="tdx"><span>${esc(t('nDays', nd))}</span><small>${esc(cn)}</small></span>${I('chevron-right', 16)}`;
     let sk = '';
     if (ROUTES[tr.id]) sk = `<span class="skt${live ? ' cur' : ''}">${sketch2(ROUTES[tr.id], false, 72, 48, { pad: 8, stroke: 2 })}</span>`; /* no route line: no empty box */
-    return `<button class="${cls} two" data-id="${tr.id}">${img()}<span class="m"><b>${clean(noYear(tr.title))}${live ? `<span class="atag">${esc(t(LIVET && LIVET.to < TODAY ? 'tagLast' : 'tagOn'))}</span>` : ''}</b><small><span class="nw">${esc(shortRange(tr.from, to))}</span> · <span class="nw">${esc(t('nDays', nd))}</span></small></span>${sk}</button>`;
+    return `<button class="${cls} two" data-id="${tr.id}">${img()}<span class="m"><b>${clean(noYear(tr.title))}${live ? `<span class="atag">${esc(t(LIVET && LIVET.to < TODAY ? 'tagLast' : 'tagOn'))}</span>` : ''}</b><small><span class="nw">${esc(shortRange(tr.from, to))}</span> <span class="nw">· ${esc(t('nDays', nd))}</span></small></span>${sk}</button>`;
     return `<button class="${cls}" data-id="${tr.id}">${img()}<span class="m"><b>${clean(tr.title)}</b><small>${esc(rangeTxt(tr.from, to))}</small><small>${t('nDays', nd)}</small></span>${sk}</button>`;
   }
   function planRow() {
@@ -1753,7 +1774,7 @@
     stopReplay(); clearOverlays(); if (tripsLayer) { tripsLayer.remove(); tripsLayer = null; }
     mapMode = 'all'; allBack = TRIP && TRIP.id; document.body.classList.add('allv');
     const trips = INDEX.trips.filter(allDone), cc = [...new Set(trips.flatMap(t => t.countries || []))];
-    map.setMinZoom(1); map.setWrap(true); map.setVisited([], cc, null);
+    map.setMinZoom(1); map.setWrap(true); map.setVisited([], cc, 'tint2'); /* FERN-43: tint the visited countries, as the legend says */
     allLayer = L.layerGroup().addTo(map);
     const lines = {}, pins = {}, spots = [];
     trips.forEach(tr => {
@@ -1789,7 +1810,7 @@
     ui.innerHTML = `<div class="allbar"><button class="btn light" id="allX">${I('arrow-left', 18, 2)}<span>${esc(t('back'))}</span></button>
         <div class="allh"><b>${esc(t('allT'))}</b><small>${esc(t('nTrips', n))} · ${esc(t('nLands', k))}</small></div>
         <div class="alleg"><span><i class="lv"></i>${esc(t('visited'))}</span><span><i class="ls"></i>${esc(t('selected'))}</span></div></div>
-      <div class="allstrip" id="allstrip">${trips.map(tr => `<button class="allcard" data-id="${esc(tr.id)}">${tr.cover ? `<img alt="" src="${esc(Mini.img(tr.cover, 160))}">` : `<span class="ph">${I('map-pin', 18)}</span>`}<span class="t"><b>${clean(tr.title)}</b><small>${esc(rangeTxt(tr.from, tr.to))}${(tr.countries || []).length ? ' · ' + (tr.countries || []).map(cName).join(', ') : ''}</small></span><span class="go">${esc(t('openT'))}</span></button>`).join('')}</div>`;
+      <div class="allstrip" id="allstrip">${trips.map(tr => `<button class="allcard" data-id="${esc(tr.id)}">${tr.cover ? `<img alt="" src="${esc(Mini.img(tr.cover, 160))}">` : `<span class="ph">${I('map-pin', 18)}</span>`}<span class="t"><b>${clean(tr.title)}</b><small>${esc(rangeTxt(tr.from, tr.to))}${(tr.countries || []).length ? ' <span class="nw">· ' + (tr.countries || []).map(cName).join(', ') + '</span>' : ''}</small></span><span class="go">${esc(t('openT'))}</span></button>`).join('')}</div>`;
     document.body.appendChild(ui);
     $('#allX').onclick = () => closeAll();
     $$('.allcard', ui).forEach(c => c.onclick = e => { const id = c.dataset.id; if (e.target.closest('.go') || allSel === id) { closeAll(id); return; } allPick(id, false); });
@@ -1801,7 +1822,7 @@
     if (!allLayer) return; allSel = id; const tr = INDEX.trips.find(x => x.id === id); if (!tr) return;
     Object.entries(allLayer._lines).forEach(([k, l]) => { l.setStyle(k === id ? { color: AC(), weight: 3 } : { color: cssv('--sv-line-strong'), weight: 2 }); if (k === id) l.bringToFront(); });
     allLayer._redraw();
-    map.setVisited(tr.countries || [], allLayer._cc, null);
+    map.setVisited(tr.countries || [], allLayer._cc, 'tint2');
     $$('#allstrip .allcard').forEach(c => c.classList.toggle('sel', c.dataset.id === id));
     const card = $(`#allstrip .allcard[data-id="${id}"]`); if (card && fromMap) card.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', inline: 'center', block: 'nearest' });
     const R = ROUTES[id]; if (R && R.length) fitB(L.latLngBounds(R), { fly: true, duration: .8, maxZoom: 7, pads: { tl: [40, 90], br: [40, 150] } });
@@ -2007,11 +2028,11 @@
     const opt = (attr, v, label, sub) => `<button ${attr}="${v}"${''}>${label}</button>`;
     const grp = (id, lab, inner) => `<label>${lab}</label><div class="${'seg'}" id="${id}" role="${'group'}" aria-label="${lab}">${inner}</div>`;
     const langHTML = grp('sLang', t('lang'), ['de', 'en', 'hu'].map(l => opt('data-l', l, lname(l), '')).join(''));
-    const fsHTML = grp('sFs', 'Schriftgrösse', [['n', 'Normal'], ['l', 'Gross'], ['xl', 'Sehr gross']].map(([v, l]) => opt('data-fs', v, l)).join(''));
+    const fsHTML = grp('sFs', t('fsL'), [['n', t('fsN')], ['l', t('fsLg')], ['xl', t('fsXl')]].map(([v, l]) => opt('data-fs', v, l)).join(''));
     const themeHTML = themes.length ? grp('sTheme', t('theme'), themes.map(th => opt('data-th', th, thName(th))).join('')) : '';
     const head = `<h2>${nm}</h2>` + (`<div class="muted">${esc(uiT('guestSub'))}</div>`);
-    const mailLine = S.guest && S.guest.email ? `<div class="muted amail">${esc(S.guest.email)} · angemeldet bis ${esc(new Date(S.guest.until || Date.now() + 31536000000).toLocaleDateString(loc(), { day: 'numeric', month: 'long', year: 'numeric' }))}</div>` : '';
-    const outT = 'Abmelden', canOut = !!S.guest && !S.local;
+    const mailLine = S.guest && S.guest.email ? `<div class="muted amail">${esc(S.guest.email)} · ${esc(t('until', new Date(S.guest.until || Date.now() + 31536000000).toLocaleDateString(loc(), { day: 'numeric', month: 'long', year: 'numeric' })))}</div>` : '';
+    const outT = t('out'), canOut = !!S.guest && !S.local;
     const foot = (canOut ? `<button type="button" class="lout" id="lo">${outT}</button>` : '');
     const x = `<button type="button" class="sclose" id="sx2" aria-label="${t('close')}">${I('x', 24, 1.8)}</button>`;
     openSheet(`${x}${head.replace(/<div class="muted">[^<]*<\/div>/, '')}${mailLine}${langHTML}${fsHTML}${themeHTML}${foot}

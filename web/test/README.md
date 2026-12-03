@@ -17,8 +17,8 @@ sign-in (branch FERN-12-travel-test or later): the repo's own `server/` when it 
 | pictures | home, trips and Alle Reisen differ from the approved pictures in `specs/__screens__/` |
 
 Test data: `fixture.js` builds the repo's example content plus a running 6-day trip with fixed dates (27 Nov – 2 Dec
-2026, dummy photos from example/), and the checks freeze the browser clock at 2 Dec 2026 18:00, so pictures stay
-comparable. Map tiles are replaced by empty tiles (no outside calls). `serve.sh` starts the server with that data
+2026, dummy photos from example/), and the browser clock starts at 2 Dec 2026 18:00 and keeps running (a frozen clock would stop Leaflet's camera
+animations, so the replay checks would see nothing move); the clock on screen is masked in the pictures. Map tiles are replaced by empty tiles (no outside calls). `serve.sh` starts the server with that data
 on port 8873; sign-in mails go to `test-results/server.log`.
 
 - `PW_CHROMIUM=<path to a Chromium> ./verify.sh` uses a Chromium already on the machine instead of downloading one.
