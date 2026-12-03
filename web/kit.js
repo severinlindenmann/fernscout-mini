@@ -158,6 +158,19 @@
       labL = L.tileLayer(ESRI(th + '_Reference'), { ...common, minZoom: 13, pane: 'labels' }).addTo(map);
     };
     map.setBase();
+    /* FERN-43: the replay asks for map tiles ahead of the camera, else at 4x on a slow link the new ground shows grey.
+       tileUrls: the base tiles that cover the screen around a centre at a map zoom (one tile extra on each side);
+       warmTiles: the base layer starts loading the tiles for where the camera goes (GridLayer._update(center), Leaflet 1.9). */
+    map.tileUrls = (center, zoom) => {
+      if (!baseL) return [];
+      const tz = Math.max(baseL.options.minZoom, Math.min(baseL.options.maxZoom, Math.round(zoom))), ts = baseL.getTileSize();
+      const half = map.getSize().divideBy(2 * map.getZoomScale(zoom, tz)), pc = map.project(center, tz), n = 2 ** tz, out = [];
+      for (let x = Math.floor((pc.x - half.x) / ts.x) - 1; x <= Math.floor((pc.x + half.x) / ts.x) + 1; x++)
+        for (let y = Math.floor((pc.y - half.y) / ts.y) - 1; y <= Math.floor((pc.y + half.y) / ts.y) + 1; y++)
+          if (x >= 0 && y >= 0 && x < n && y < n) out.push(L.Util.template(baseL._url, { x, y, z: tz }));
+      return out;
+    };
+    map.warmTiles = center => { if (baseL && baseL._map && baseL._update) baseL._update(center); };
     L.control.attribution({ prefix: false, position: M.LOOK ? 'topleft' : 'topright' } /* top left in the draft: on desktop the bottom corner sat under the replay bar (web/test overlap check) */).addTo(map); /* FERN-36 draft: in a corner, away from the clock */
     const attr = el.querySelector('.leaflet-control-attribution');
     const fade = () => {
@@ -178,14 +191,14 @@
     }
     const state = { cur: new Set(), all: new Set(), mode: null };
     /* visited modes: soft = accent-soft + 40% border (the default), softN = current soft + others surface-2,
-       tint2 = 18%/6% no border, outline2 = 1.5px accent outline at 60%, none */
+       tint2 = 40%/20% no border (Alle Reisen, matches its legend; FERN-43), outline2 = 1.5px accent outline at 60%, none */
     const style = f => {
       const land = cssv('--land'), acc = M.accent(), cc = N2A[+f.id], dk = isDark();
       const isCur = state.cur.has(cc), isVis = isCur || state.all.has(cc), mode = state.mode || 'soft';
       const bd = cssv('--border'), out = (fill, color, weight) => ({ color, weight, fillOpacity: 1, fillColor: fill });
       if (mode === 'soft') return isCur ? out(blend(land, acc, dk ? 0.12 : 0.09), rgba(acc, 0.4), 1) : out(land, bd, 0.8);
       if (mode === 'softN') return isCur ? out(blend(land, acc, dk ? 0.12 : 0.09), rgba(acc, 0.4), 1) : isVis ? out(cssv('--surface2'), bd, 0.8) : out(land, bd, 0.8);
-      if (mode === 'tint2') return out(isCur ? blend(land, acc, 0.18) : isVis ? blend(land, acc, 0.06) : land, bd, 0.8);
+      if (mode === 'tint2') return out(isCur ? blend(land, acc, 0.4) : isVis ? blend(land, acc, 0.2) : land, bd, 0.8);
       if (mode === 'outline2') return isVis ? out(land, rgba(acc, 0.6), 1.5) : out(land, bd, 0.8);
       return out(land, bd, 0.8);
     };

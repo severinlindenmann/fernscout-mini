@@ -19,10 +19,12 @@ async function signInLink(name = 'Test Reader') {
   throw new Error('no sign-in mail in the server log for ' + email);
 }
 /* open the app signed in; look '' = today's look, 'D'/'E' = draft. lang: de/en/hu */
-/* the test data is fixed on 2 Dec 2026 (fixture.js); the browser's clock is frozen there, timers keep running */
+/* the test data is fixed on 2 Dec 2026 (fixture.js); the browser's clock starts there and keeps running.
+   Not setFixedTime (FERN-43): Leaflet times its flyTo/pan/zoom with Date.now(), so a frozen clock keeps the replay
+   camera still and the camera checks pass without anything moving. */
 const NOW = new Date('2026-12-02T17:00:00Z');
 async function open(page, { look = 'E', lang = 'de' } = {}) {
-  await page.clock.setFixedTime(NOW);
+  await page.clock.setSystemTime(NOW);
   const q = look ? `?look=${look}` : '';
   await page.goto(BASE + (q ? q + '&' : '?') + 'signin=' + await signInLink());
   await settle(page);

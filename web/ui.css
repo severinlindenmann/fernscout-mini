@@ -289,6 +289,8 @@ html:root .rn-meta svg{opacity:.8}
 /* text size (account sheet): the reading parts grow, the map and its controls stay */
 html[data-fs=l] :is(#phead,#pbody,#sheet,.ln,#dayhd){zoom:1.15}
 html[data-fs=xl] :is(#phead,#pbody,#sheet,.ln,#dayhd){zoom:1.3}
+/* FERN-43: zoom also scales vh/dvh heights inside; divide by it so a zoomed sheet still fits the screen */
+html[data-fs=l]{--fz:1.15}html[data-fs=xl]{--fz:1.3}
 /* day details line: larger and readable (was 13px faint) */
 html:root .rn-meta{font-size:0.875rem;color:var(--sv-muted)}
 .new.tag{font-size:0.75rem;padding:3px 7px}

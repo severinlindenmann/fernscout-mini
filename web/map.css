@@ -215,7 +215,8 @@ body.replaying .head.figs .party svg{animation:figwalk .42s ease-in-out infinite
 /* FERN-36 draft: map buttons as icons only (the words stay as their names for screen readers and as tooltips) */
 html.lk:root #fit,html.lk:root #here{font-size:0;gap:0;padding:0;width:44px;min-width:44px;height:44px;min-height:44px;justify-content:center;color:var(--ink)}
 html.lk:root #fit svg,html.lk:root #here svg{width:20px;height:20px}
-html.lk:root #replay{width:44px;min-width:44px;height:44px;min-height:44px}
+html.lk:root #replay,html.lk:root #again{width:44px;min-width:44px;height:44px;min-height:44px}
+html.lk:root #ctl{height:44px} /* FERN-43: the r7 pill (36px) clipped the 44px buttons to 38px on the phone */
 
 /* FERN-36 draft: replay card + play bar as one panel */
 html.lk #rcard .rc{border-radius:14px 14px 0 0;box-shadow:none;padding-bottom:8px;background:var(--sv-surface)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border:0!important}
