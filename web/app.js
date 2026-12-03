@@ -289,7 +289,16 @@
     const e = tr.entries.slice();
     if (e.some(x => x.cc && x.cc !== 'CH')) while (e.length > 1 && e[e.length - 1].cc === 'CH') e.pop();
     /* a trip whose planned end is still ahead keeps running after its last diary day (the phone's position is newer) */
-    return { ...tr, entries: e, track: Mini.LOOK && tr.track ? tr.track.filter(s => s.day && s.day <= e[e.length - 1].date) : null, to: tr.to && tr.to >= TODAY ? tr.to : e[e.length - 1].date };
+    return { ...tr, entries: e, track: liveTrack(tr.track, e), to: tr.to && tr.to >= TODAY ? tr.to : e[e.length - 1].date };
+  }
+  /* owner (FERN-36 q9): the running trip shows its GPS track up to the last diary day, never today's points.
+     Today's diary stop is joined to the one before with a plain line, so the route still reaches it. */
+  function liveTrack(track, e) {
+    if (!track) return null;
+    const last = e[e.length - 1].date, segs = track.filter(s => s.day && s.day <= last && s.day < TODAY);
+    const st = e.filter(x => x.ll), b = st[st.length - 1], a = st[st.length - 2];
+    if (b && a && b.date >= TODAY && !segs.some(s => s.day === b.date)) segs.push({ day: b.date, mode: (b.transport && b.transport.mode) || 'car', pts: [a.ll, b.ll] });
+    return segs;
   }
   let OPTS = [], pastLayer = null, TRIP = null, LIVET = null, thread = null, dots = null, planLayer = null, pinLayer = null, haloLayer = null;
   let PV = null, NOWPOS = null, NOWT = 0, phoneMark = null, buildTicks = () => {};

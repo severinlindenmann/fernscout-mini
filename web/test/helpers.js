@@ -18,12 +18,12 @@ async function signInLink(name = 'Test Reader') {
   }
   throw new Error('no sign-in mail in the server log for ' + email);
 }
-/* open the app signed in; look '' = today's look, 'D'/'E' = draft. lang: de/en/hu */
+/* open the app signed in; look E is the only look now (FERN-36), look '' = the plain address. lang: de/en/hu */
 /* the test data is fixed on 2 Dec 2026 (fixture.js); the browser's clock starts there and keeps running.
    Not setFixedTime (FERN-43): Leaflet times its flyTo/pan/zoom with Date.now(), so a frozen clock keeps the replay
    camera still and the camera checks pass without anything moving. */
 const NOW = new Date('2026-12-02T17:00:00Z');
-async function open(page, { look = 'E', lang = 'de' } = {}) {
+async function open(page, { look = '', lang = 'de' } = {}) {
   await page.clock.setSystemTime(NOW);
   const q = look ? `?look=${look}` : '';
   await page.goto(BASE + (q ? q + '&' : '?') + 'signin=' + await signInLink());
@@ -32,11 +32,11 @@ async function open(page, { look = 'E', lang = 'de' } = {}) {
   await page.goto(BASE + q); await settle(page); /* second load: no auto-replay after sign-in */
 }
 async function settle(page) { try { await page.waitForLoadState('networkidle', { timeout: 10000 }); } catch (e) {} await page.evaluate(() => document.fonts && document.fonts.ready); await page.waitForTimeout(1200); }
-/* every page error and failed request (except the laptop-only api/preview and map tiles) */
+/* every page error and failed request (except the laptop-only api/preview, map tiles and the outside weather service) */
 function watch(page) {
   const errs = [];
   page.on('pageerror', e => errs.push('pageerror: ' + e.message));
-  page.on('response', r => { if (r.status() >= 400 && !/api\/preview|arcgisonline/.test(r.url())) errs.push(`http ${r.status()} ${r.url().replace(/signin=[^&]+/, 'signin=…')}`); });
+  page.on('response', r => { if (r.status() >= 400 && !/api\/preview|arcgisonline|open-meteo/.test(r.url()) /* open-meteo: outside service, answers 429 when busy (FERN-38 moves it to the server) */) errs.push(`http ${r.status()} ${r.url().replace(/signin=[^&]+/, 'signin=…')}`); });
   return errs;
 }
 /* map tiles come from Esri; for stable pictures and no outside calls the checks draw empty tiles */

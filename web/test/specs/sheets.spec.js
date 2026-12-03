@@ -3,8 +3,8 @@
 const { test } = require('@playwright/test');
 const { open, blankTiles, expect } = require('../helpers');
 
-for (const look of ['', 'E']) {
-  test(`trips sheet fits the screen at every text size, look ${look || 'today'}`, async ({ page }) => {
+for (const look of [''] /* look E is the only look (FERN-36); '' = the plain address */) {
+  test(`trips sheet fits the screen at every text size, look E`, async ({ page }) => {
     await blankTiles(page); await open(page, { look });
     const vh = page.viewportSize().height;
     for (const fs of ['n', 'l', 'xl']) {

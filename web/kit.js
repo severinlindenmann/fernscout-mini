@@ -35,7 +35,7 @@
 
   /** Build the ordered route of a trip: track segments if present, else entry coordinates.
       Returns [{pts:[[lat,lng]...], mode, day}] */
-  const LOOK = ((new URLSearchParams(location.search).get('look') || '').toUpperCase()); M.LOOK = LOOK; if (LOOK) document.documentElement.classList.add('lk');
+  const LOOK = 'E' /* owner's choice (FERN-36 q8/q12): look E is the only look; ?look= no longer switches */; M.LOOK = LOOK; document.documentElement.classList.add('lk');
   M.route = trip => {
     if (trip.track && trip.track.length) {
       return trip.track.filter(s => s.pts.length > 1).map(s => ({ pts: s.pts, mode: s.mode || 'car', day: s.day }));
@@ -82,7 +82,7 @@
 
 /* ================= r2 additions: override rough edges of the round-1 kit ================= */
 (function () {
-  const LOOK = ((new URLSearchParams(location.search).get('look') || '').toUpperCase()).replace('E', 'D');
+  const LOOK = 'D' /* look E draws its route like D (FERN-36) */;
   const M = window.Mini;
   const N2A = { 764: 'TH', 348: 'HU', 620: 'PT', 752: 'SE', 724: 'ES', 250: 'FR', 276: 'DE', 380: 'IT', 756: 'CH', 826: 'GB', 300: 'GR', 376: 'IL', 56: 'BE', 246: 'FI', 40: 'AT', 704: 'VN', 156: 'CN', 158: 'TW', 604: 'PE', 392: 'JP', 484: 'MX', 188: 'CR' };
   const ACCENT = '#d13b2e';
