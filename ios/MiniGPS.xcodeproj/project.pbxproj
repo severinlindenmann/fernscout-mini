@@ -1,0 +1,550 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		3D7A4403B438E7FB226A4646 /* Tracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BE73FC7D937ED23CE114E18 /* Tracker.swift */; };
+		4F8C1D110A3751B84E77EF01 /* StoreScreenshotsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 326E722152E28F264AC6F508 /* StoreScreenshotsUITests.swift */; };
+		780BD0932F158E6FA18C0660 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 33BA33D576AE607EF2D3685C /* Assets.xcassets */; };
+		85533BABE6E580760AECB0D5 /* PointQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120840540B41F02691433E6E /* PointQueue.swift */; };
+		920486131666A9006876E981 /* MiniGPSTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 987EB8EE34CD7637F749FD92 /* MiniGPSTests.swift */; };
+		95A23573B01DCA8A5D10CA62 /* SetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E43A2DBEE6D926F35C45205 /* SetupView.swift */; };
+		B05B3D69807E76A76F77CAC8 /* StatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F761658014FA706398F609E /* StatusView.swift */; };
+		B3C11421E111B33DFEDE63D9 /* Setup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4755C46D9ABE893532209659 /* Setup.swift */; };
+		BE3FDEB52FA402ABA223E1C8 /* PairingUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BD43611EC47256313D370CD /* PairingUITests.swift */; };
+		CFC4746F6F257479E865DCD6 /* MiniGPSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD07E965467FAC03107B4D05 /* MiniGPSApp.swift */; };
+		D0E9DC20C4450280DF32EEA2 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E56AD68DE42DB0009D915BCF /* AboutView.swift */; };
+		EF5660F1D748555174A05DA6 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 8A3FB3F9019FC30BAC8923AC /* PrivacyInfo.xcprivacy */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		B6360048513B73FE7DDD94BB /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A3AF8C7D3CD20D09618AC3D8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A833755413E254B77E81D340;
+			remoteInfo = MiniGPS;
+		};
+		DD2D561A9730DB89026F8410 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A3AF8C7D3CD20D09618AC3D8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A833755413E254B77E81D340;
+			remoteInfo = MiniGPS;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		0E43A2DBEE6D926F35C45205 /* SetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupView.swift; sourceTree = "<group>"; };
+		105E81F875441929BAD802E0 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		120840540B41F02691433E6E /* PointQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PointQueue.swift; sourceTree = "<group>"; };
+		1BE73FC7D937ED23CE114E18 /* Tracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tracker.swift; sourceTree = "<group>"; };
+		2BD43611EC47256313D370CD /* PairingUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingUITests.swift; sourceTree = "<group>"; };
+		326E722152E28F264AC6F508 /* StoreScreenshotsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreScreenshotsUITests.swift; sourceTree = "<group>"; };
+		33BA33D576AE607EF2D3685C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		4755C46D9ABE893532209659 /* Setup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Setup.swift; sourceTree = "<group>"; };
+		4A942A315D6999291EF5BDD0 /* MiniGPS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MiniGPS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		4F761658014FA706398F609E /* StatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusView.swift; sourceTree = "<group>"; };
+		8A3FB3F9019FC30BAC8923AC /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		987EB8EE34CD7637F749FD92 /* MiniGPSTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniGPSTests.swift; sourceTree = "<group>"; };
+		9C15298D765EC9999F8C21AD /* MiniGPSTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MiniGPSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A41DE6D7C4B6C13825CFC84E /* MiniGPSUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MiniGPSUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		DD07E965467FAC03107B4D05 /* MiniGPSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniGPSApp.swift; sourceTree = "<group>"; };
+		E56AD68DE42DB0009D915BCF /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		0F42B348E3E5866D0ACBAAF7 /* MiniGPS */ = {
+			isa = PBXGroup;
+			children = (
+				E56AD68DE42DB0009D915BCF /* AboutView.swift */,
+				33BA33D576AE607EF2D3685C /* Assets.xcassets */,
+				105E81F875441929BAD802E0 /* Info.plist */,
+				DD07E965467FAC03107B4D05 /* MiniGPSApp.swift */,
+				120840540B41F02691433E6E /* PointQueue.swift */,
+				8A3FB3F9019FC30BAC8923AC /* PrivacyInfo.xcprivacy */,
+				4755C46D9ABE893532209659 /* Setup.swift */,
+				0E43A2DBEE6D926F35C45205 /* SetupView.swift */,
+				4F761658014FA706398F609E /* StatusView.swift */,
+				1BE73FC7D937ED23CE114E18 /* Tracker.swift */,
+			);
+			path = MiniGPS;
+			sourceTree = "<group>";
+		};
+		697108A06C4DE86F1DFB2F15 /* MiniGPSTests */ = {
+			isa = PBXGroup;
+			children = (
+				987EB8EE34CD7637F749FD92 /* MiniGPSTests.swift */,
+			);
+			path = MiniGPSTests;
+			sourceTree = "<group>";
+		};
+		8B0B98586849500FE65FFD12 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				4A942A315D6999291EF5BDD0 /* MiniGPS.app */,
+				9C15298D765EC9999F8C21AD /* MiniGPSTests.xctest */,
+				A41DE6D7C4B6C13825CFC84E /* MiniGPSUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		8EB5A946F797D2AD1AE015E5 = {
+			isa = PBXGroup;
+			children = (
+				0F42B348E3E5866D0ACBAAF7 /* MiniGPS */,
+				697108A06C4DE86F1DFB2F15 /* MiniGPSTests */,
+				A40931D7055725901FCD2CCA /* MiniGPSUITests */,
+				8B0B98586849500FE65FFD12 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A40931D7055725901FCD2CCA /* MiniGPSUITests */ = {
+			isa = PBXGroup;
+			children = (
+				2BD43611EC47256313D370CD /* PairingUITests.swift */,
+				326E722152E28F264AC6F508 /* StoreScreenshotsUITests.swift */,
+			);
+			path = MiniGPSUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		330265C235B03E1337977AB7 /* MiniGPSUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E7DD97227D28471AAB219A8D /* Build configuration list for PBXNativeTarget "MiniGPSUITests" */;
+			buildPhases = (
+				269877686ACBD27F9482DFEE /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				0E4617B3B6FD0CCD60BF9702 /* PBXTargetDependency */,
+			);
+			name = MiniGPSUITests;
+			packageProductDependencies = (
+			);
+			productName = MiniGPSUITests;
+			productReference = A41DE6D7C4B6C13825CFC84E /* MiniGPSUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		A833755413E254B77E81D340 /* MiniGPS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9DE9220E1931ED399713DA75 /* Build configuration list for PBXNativeTarget "MiniGPS" */;
+			buildPhases = (
+				B6690FDDCFEAA23EEE4883D5 /* Sources */,
+				1BA47509294287FCE44FAA39 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MiniGPS;
+			packageProductDependencies = (
+			);
+			productName = MiniGPS;
+			productReference = 4A942A315D6999291EF5BDD0 /* MiniGPS.app */;
+			productType = "com.apple.product-type.application";
+		};
+		EAE00D0BF2E0A90E8D6F60CD /* MiniGPSTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 62D4AA7E676C989685F80B5D /* Build configuration list for PBXNativeTarget "MiniGPSTests" */;
+			buildPhases = (
+				1D83D2F548C53464303ADB36 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5FFEB00BDFF29F5CFCE53A24 /* PBXTargetDependency */,
+			);
+			name = MiniGPSTests;
+			packageProductDependencies = (
+			);
+			productName = MiniGPSTests;
+			productReference = 9C15298D765EC9999F8C21AD /* MiniGPSTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A3AF8C7D3CD20D09618AC3D8 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					330265C235B03E1337977AB7 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+						TestTargetID = A833755413E254B77E81D340;
+					};
+					A833755413E254B77E81D340 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+					EAE00D0BF2E0A90E8D6F60CD = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 4F3F2B1C0EBEB6F1A002000A /* Build configuration list for PBXProject "MiniGPS" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 8EB5A946F797D2AD1AE015E5;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 8B0B98586849500FE65FFD12 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A833755413E254B77E81D340 /* MiniGPS */,
+				EAE00D0BF2E0A90E8D6F60CD /* MiniGPSTests */,
+				330265C235B03E1337977AB7 /* MiniGPSUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		1BA47509294287FCE44FAA39 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				780BD0932F158E6FA18C0660 /* Assets.xcassets in Resources */,
+				EF5660F1D748555174A05DA6 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		1D83D2F548C53464303ADB36 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				920486131666A9006876E981 /* MiniGPSTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		269877686ACBD27F9482DFEE /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BE3FDEB52FA402ABA223E1C8 /* PairingUITests.swift in Sources */,
+				4F8C1D110A3751B84E77EF01 /* StoreScreenshotsUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B6690FDDCFEAA23EEE4883D5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D0E9DC20C4450280DF32EEA2 /* AboutView.swift in Sources */,
+				CFC4746F6F257479E865DCD6 /* MiniGPSApp.swift in Sources */,
+				85533BABE6E580760AECB0D5 /* PointQueue.swift in Sources */,
+				B3C11421E111B33DFEDE63D9 /* Setup.swift in Sources */,
+				95A23573B01DCA8A5D10CA62 /* SetupView.swift in Sources */,
+				B05B3D69807E76A76F77CAC8 /* StatusView.swift in Sources */,
+				3D7A4403B438E7FB226A4646 /* Tracker.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		0E4617B3B6FD0CCD60BF9702 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A833755413E254B77E81D340 /* MiniGPS */;
+			targetProxy = B6360048513B73FE7DDD94BB /* PBXContainerItemProxy */;
+		};
+		5FFEB00BDFF29F5CFCE53A24 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A833755413E254B77E81D340 /* MiniGPS */;
+			targetProxy = DD2D561A9730DB89026F8410 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		2D2F461C140233A2D544677E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MiniGPS/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.severin.mini.gps;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		37C129B1B25EA1093E8CDFC3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		7177A6C1788BA5BC083FBA6A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.severin.mini.gps.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MiniGPS.app/MiniGPS";
+			};
+			name = Debug;
+		};
+		7B44BEDD88D8DC2C01908B83 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.severin.mini.gps.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = MiniGPS;
+			};
+			name = Debug;
+		};
+		809CEFAF77EB99D17F2FCA5D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		CE5E381426202E0C9C19AD54 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MiniGPS/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.severin.mini.gps;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		D11337EBC99C87DB43855DC4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.severin.mini.gps.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = MiniGPS;
+			};
+			name = Release;
+		};
+		DA87D599B5C71DFECA8EAA22 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.severin.mini.gps.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MiniGPS.app/MiniGPS";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		4F3F2B1C0EBEB6F1A002000A /* Build configuration list for PBXProject "MiniGPS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				809CEFAF77EB99D17F2FCA5D /* Debug */,
+				37C129B1B25EA1093E8CDFC3 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		62D4AA7E676C989685F80B5D /* Build configuration list for PBXNativeTarget "MiniGPSTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7177A6C1788BA5BC083FBA6A /* Debug */,
+				DA87D599B5C71DFECA8EAA22 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		9DE9220E1931ED399713DA75 /* Build configuration list for PBXNativeTarget "MiniGPS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2D2F461C140233A2D544677E /* Debug */,
+				CE5E381426202E0C9C19AD54 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		E7DD97227D28471AAB219A8D /* Build configuration list for PBXNativeTarget "MiniGPSUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7B44BEDD88D8DC2C01908B83 /* Debug */,
+				D11337EBC99C87DB43855DC4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A3AF8C7D3CD20D09618AC3D8 /* Project object */;
+}

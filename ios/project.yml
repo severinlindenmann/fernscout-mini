@@ -1,0 +1,70 @@
+# xcodegen spec for the tiny GPS uploader. `xcodegen` in this folder
+# regenerates MiniGPS.xcodeproj (also committed, so a fresh clone builds
+# without xcodegen installed).
+name: MiniGPS
+options:
+  bundleIdPrefix: io.severin.mini
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+targets:
+  MiniGPS:
+    type: application
+    platform: iOS
+    sources:
+      - MiniGPS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.severin.mini.gps
+        INFOPLIST_FILE: MiniGPS/Info.plist
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: NO
+  MiniGPSTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - MiniGPSTests
+    dependencies:
+      - target: MiniGPS
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: io.severin.mini.gps.tests
+  MiniGPSUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - MiniGPSUITests
+    dependencies:
+      - target: MiniGPS
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: io.severin.mini.gps.uitests
+        TEST_TARGET_NAME: MiniGPS
+schemes:
+  MiniGPSPairing:
+    build:
+      targets:
+        MiniGPS: all
+        MiniGPSUITests: [test]
+    test:
+      targets:
+        - MiniGPSUITests
+  MiniGPS:
+    build:
+      targets:
+        MiniGPS: all
+        MiniGPSTests: [test]
+    test:
+      targets:
+        - MiniGPSTests
