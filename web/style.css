@@ -270,6 +270,12 @@ body.stranger #panel{transform:translateY(105%)!important;pointer-events:none}
 body.stranger #ctl,body.stranger #scrub{opacity:0;pointer-events:none}
 body.stranger #map{pointer-events:none}
 #scrub{transition:opacity .3s}
+/* PER-17: while the page asks who is looking, only the map's background shows (no empty panel, no flash of the
+   sign-in for a reader who is signed in); after 0.6 s a quiet dot says it is loading */
+html.boot :is(#panel,#ctl,#scrub,#ourtime,#landing,#rdock,#rstep,#rend,#rchip,#planPill,#tripsMapBtn,.leaflet-control-container){visibility:hidden!important;transition:none!important}
+html.boot body::after{content:'';position:fixed;z-index:900;left:50%;top:50%;width:12px;height:12px;margin:-6px;border-radius:50%;background:var(--red);opacity:0;animation:bootdot 1.2s ease-in-out .6s infinite}
+@keyframes bootdot{0%,100%{opacity:0;transform:scale(.6)}50%{opacity:.9;transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){html.boot body::after{animation:none;opacity:.6}}
 .halo{position:relative}
 .halo i{position:absolute;inset:0;border-radius:50%;border:1.5px solid var(--red);animation:halo 5s ease-out infinite;opacity:0}
 .halo i:nth-child(2){animation-delay:1.65s}.halo i:nth-child(3){animation-delay:3.3s}

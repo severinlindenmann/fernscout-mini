@@ -55,7 +55,8 @@ The sync token cannot post GPS points and the GPS token cannot sync.
 
 `title`, `tagline`, `languages` (or `locales`), `currency` (or `baseCurrency`), `visibility` (`public` | `guest`,
 default for trips without one, default `guest`), `live.enabled`, `live.delayHours` (6), `live.precision`
-(`town` | `exact`), `live.hideAround[] {lat, lon, radiusM}`, `guest.allow` (`invited` | `anyone`, default
+(`town` | `exact`), `live.hideAround[] {lat, lon, radiusM}`, `live.public` (`false` hides the place from visitors,
+default shown), `live.publicPrecision` (`city` = nearest big city, the default, | `exact`), `guest.allow` (`invited` | `anyone`, default
 `invited`), `guest.sessionDays` (365), `guest.comments` and `guest.reactions` (`false` turns them off).
 Changes take effect on the next request.
 
@@ -206,8 +207,11 @@ A removed reader can never sign in (until approved again) and their sessions end
 ```
 `lang`: `de` (default), `en` or `hu`, the language of the mail. `invite` (optional): the code of a group invite
 link; without it the `mini_invite` cookie set by opening the link counts. The site sends the language it shows; any
-two-letter code is also kept as the reader's language for the weekly teaser (`lang` in the contacts).
-→ `200 {"sent": true, "expiresIn": 900}` for every valid request. `400` bad address or empty name, `429` limit.
+two-letter code is also kept as the reader's language for the weekly teaser (`lang` in the contacts). `name`
+(optional, PER-19): only a sign-up through an invite link must send it; without it the server uses the name it knows
+(reader list, then guests.json) and an empty name never replaces a known one.
+→ `200 {"sent": true, "expiresIn": 900}` for every valid request. `400` bad address, or no name on an invite sign-up;
+`429` limit.
 
 The mail contains the code and the link `<MINI_PUBLIC_URL>?signin=<token>`.
 
@@ -377,6 +381,15 @@ The newest GPS point at least `live.delayHours` old, never the live one.
 - `{"enabled": true, "delayHours": 6, "position": null, "hidden": true}` inside a `hideAround` circle,
   `"position": null` without `hidden` when there is no point yet, `{"enabled": false}` when live is off.
 - `weather` is the logged weather at or before that time (within 24 h), else `null`.
+
+### `GET api/live` (anyone, PER-20)
+The place for visitors who are not signed in (the dot on the start page). Same delay and `hideAround` as `api/now`.
+- `{"enabled": true, "delayHours": 6, "t": 1795917600, "lat": 46.905, "lon": 18.058, "place": "Siófok", "cc": "HU", "precision": "city"}`
+- By default the point becomes the nearest big city within 300 km (`server/src/cities.rs`), else a 1-degree grid
+  with `"place": null, "precision": "region"`. `live.publicPrecision: "exact"` gives the `api/now` point and the name
+  of a city within 60 km (or `null`). `t` is cut to the hour; no weather.
+- `"position": null` inside a `hideAround` circle or without a point yet; `{"enabled": false}` when `live.enabled`
+  or `live.public` is `false`.
 
 ### `GET api/weather`
 The forecast for the place readers see, kept by the server in `weather/forecast.json`. The reader's browser

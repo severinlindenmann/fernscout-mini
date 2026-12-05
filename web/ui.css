@@ -257,6 +257,11 @@ html:root .ln .msg.bad svg{margin-top:2px}
 .tmw .tm-pulse{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px;border-radius:50%;background:var(--sv-accent);opacity:.5;animation:tmPulse 2.4s ease-out infinite}
 @keyframes tmPulse{0%{transform:scale(1);opacity:.45}80%,100%{transform:scale(3.6);opacity:0}}
 @media (prefers-reduced-motion:reduce){.tmw .tm-pulse{animation:none;opacity:0}}
+/* PER-20: the visitors' dot blinks a little more, so it is found on a big map */
+.livepub .tm-dot.big{width:14px;height:14px;margin:-7px;background:var(--red);box-shadow:0 0 0 2px var(--sv-bg)}
+.livepub .tm-pulse{width:14px;height:14px;margin:-7px;background:var(--red);animation-duration:2s}.livepub .tm-pulse.p2{animation-delay:1s}
+.tlab .tlago{font-weight:400;color:var(--mute)}
+.tlab.lplab{transform:translate(-50%,16px)}
 /* + C: place on its own line, the icon line (A) below it */
 html:root .rn-place{display:block;font-size:0.9375rem;min-height:0}
 html:root .rn-meta{display:flex;gap:14px;justify-content:flex-start;font-size:0.8125rem;color:var(--sv-faint);margin-top:2px}
@@ -284,6 +289,14 @@ html:root .rn-meta svg{opacity:.8}
 .af .tlink:disabled{color:var(--sv-faint);text-decoration:none}
 .amail{margin-top:2px;font-size:0.9375rem}
 .ln p.alead,.ln p.afine{margin-top:0}
+/* PER-19: two ways in on the start page, and the guest bar while looking around */
+.achoice{gap:12px}.achoice .btn.full{margin-top:0}.achoice .btn.line{color:var(--sv-ink)}.achoice .afine{margin-top:4px}
+body.peek #map{pointer-events:auto}
+#peekBar{position:fixed;z-index:720;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:12px;
+  max-width:calc(100% - 32px);padding:6px 6px 6px 18px;border-radius:999px;background:var(--sv-bg);box-shadow:0 0 0 1px var(--sv-line-strong),0 6px 24px rgba(0,0,0,.25);font-size:1rem;color:var(--sv-muted)}
+/* PER-19: a visitor on the trip page: the account button says Anmelden in words */
+html.lk:root body.looking #acc{width:auto;max-width:none;padding:0 16px 0 12px;gap:8px;border-radius:999px}html.lk:root body.looking #acc span{position:static;width:auto;height:auto;clip:auto}
+#peekBar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#peekBar .btn{border-radius:999px;flex:none}
 
 /* ---- r7.1 from the reader reviews ---- */
 /* text size (account sheet): the reading parts grow, the map and its controls stay */
@@ -340,3 +353,14 @@ html:root #title{display:block}html:root #title .ttb{display:flex;max-width:100%
 #title .ttt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* FERN-37: "Tag 11/11" is wider than "Tag 2/3": keep it off the slider handle at the end of the track */
 html:root #rdNo{white-space:nowrap;padding-left:8px}
+
+/* PER-24 drafts (?easy=1): words next to the icons, calmer rows, big day buttons, photo arrows on the phone */
+html.easy:root #ctl :is(#replay,#fit,#here){width:auto;min-width:0;padding:0 12px;gap:6px;font-size:0.9375rem;font-weight:600;border-radius:22px;color:var(--ink)}
+html.easy:root #ctl :is(#replay,#fit,#here) span{display:inline}html.easy:root #ctl #replay{display:inline-flex;align-items:center}
+html.easy body.dayopen #easyTrips{display:none}
+html.easy:root #acc{width:auto;border-radius:22px;padding:0 12px;gap:6px}html.easy:root #acc span{position:static;width:auto;height:auto;clip:auto}
+html.easy #easyTrips{margin-top:10px;min-height:44px;gap:8px;font-size:1rem;color:var(--ink)}
+html.easy .rn-meta .tr,html.easy .rn-meta .ch{display:none}
+html.easy .easynav{display:flex;gap:10px;margin:22px 0 8px}html.easy .easynav .btn{flex:1;justify-content:center;min-height:52px;font-size:1rem}
+html.easy .easynav .btn:disabled{opacity:.35}
+html.easy .lbn{display:grid;background:rgba(0,0,0,.45);width:52px;height:52px;margin-top:-26px}

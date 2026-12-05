@@ -29,16 +29,22 @@
   /* kept in this browser: language, theme, text size, hints, which days were seen. Who is signed in comes from the
      server (api/me), the preview state from api/preview. */
   const KEY = 'fernscout-mini';
-  const defaults = () => ({ guest: null, known: null, lang: 'de', local: false, as: 'guest', synced: false, hint: false, seen: {}, lastVisit: null, theme: null, fs: 'l' }); /* text size Gross by default (owner, 29 Nov) */
+  const defaults = () => ({ guest: null, known: null, lang: 'de', local: false, as: 'guest', synced: false, hint: false, seen: {}, lastVisit: null, theme: null, fs: 'l', pos: null, seenTo: {} }); /* PER-21: pos = {trip, date} last looked at; seenTo = newest day seen per trip */ /* text size Gross by default (owner, 29 Nov) */
   let S = defaults();
   try { S = { ...defaults(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
   const q = new URLSearchParams(location.search);
   /* a group invite link sends the visitor here with ?invite=<code>; it stays in the address until sign-in */
+  /* PER-24 drafts for older readers behind ?easy=1 (the owner keeps or drops each idea): words on the map buttons, a
+     clear way to other trips, calmer day rows, big previous/next day buttons, arrows in the photo viewer */
+  const EASY = q.get('easy') === '1'; if (EASY) document.documentElement.classList.add('easy');
   const INVITE = /^[a-z0-9-]{4,40}$/.test(q.get('invite') || '') ? q.get('invite') : null;
   S.guest = null; S.local = false; /* never trusted from storage: set at boot by the server */
   /* guest-only by default: somebody who is not signed in sees the landing page */
-  const stranger = () => S.local ? S.as === 'stranger' : !S.guest;
+  /* PER-19: 'Als Gast umschauen' (looking) opens the trip page with what the server gives a visitor: the trips,
+     days and photos marked public. No comments, hearts, weather or clock; the account button signs in. */
+  let looking = false;
+  const stranger = () => (S.local ? S.as === 'stranger' : !S.guest) && !looking;
   const myName = () => (S.guest && S.guest.name) || '';
   /* days newer than the last visit get a 'neu' dot */
   const LAST_VISIT = S.lastVisit || TODAY;
@@ -164,6 +170,15 @@
   Object.assign(T.de, { fsL: 'Schriftgrösse', fsN: 'Normal', fsLg: 'Gross', fsXl: 'Sehr gross', until: d => `angemeldet bis ${d}` });
   Object.assign(T.en, { fsL: 'Text size', fsN: 'Normal', fsLg: 'Large', fsXl: 'Very large', until: d => `signed in until ${d}` });
   Object.assign(T.hu, { fsL: 'Betűméret', fsN: 'Normál', fsLg: 'Nagy', fsXl: 'Nagyon nagy', until: d => `bejelentkezve eddig: ${d}` });
+  /* PER-19: the start page offers two ways in; signing in asks only the e-mail (the name only on an invite link) */
+  Object.assign(T2.de, { easyTrips: 'Andere Reisen ansehen' }); Object.assign(T2.en, { easyTrips: 'See our other trips' }); Object.assign(T2.hu, { easyTrips: 'További utazásaink' });
+  Object.assign(T2.de, { allYears: 'Alle' }); Object.assign(T2.en, { allYears: 'All' }); Object.assign(T2.hu, { allYears: 'Mind' });
+  Object.assign(T2.de, { liveNear: c => `Gerade bei ${c}`, liveLast: c => `Zuletzt bei ${c}`, liveHere: 'Hier sind wir gerade' });
+  Object.assign(T2.en, { liveNear: c => `Right now near ${c}`, liveLast: c => `Last near ${c}`, liveHere: 'This is where we are' });
+  Object.assign(T2.hu, { liveNear: c => `Most ${c} közelében`, liveLast: c => `Legutóbb ${c} közelében`, liveHere: 'Itt vagyunk most' });
+  Object.assign(T2.de, { peekB: 'Als Gast umschauen', choiceFine: 'Familie und Freunde melden sich mit ihrer E-Mail an. Als Gast siehst du, wo wir sind und was wir öffentlich teilen.', backB: 'Zurück', peekNote: 'Du schaust als Gast', mailLead: 'Gib deine E-Mail ein. Wir schicken dir einen Code.' });
+  Object.assign(T2.en, { peekB: 'Look around as a guest', choiceFine: 'Family and friends sign in with their email. As a guest you see where we are and what we share publicly.', backB: 'Back', peekNote: 'You are looking as a guest', mailLead: 'Enter your email. We will send you a code.' });
+  Object.assign(T2.hu, { peekB: 'Körülnézek vendégként', choiceFine: 'A család és a barátok az e-mail-címükkel lépnek be. Vendégként azt látod, hol vagyunk, és amit nyilvánosan megosztunk.', backB: 'Vissza', peekNote: 'Vendégként nézelődsz', mailLead: 'Add meg az e-mail-címed. Küldünk egy kódot.' });
   const uiT = (k, ...a) => { const v = T2[S.lang] && T2[S.lang][k] != null ? T2[S.lang][k] : T2.de[k]; return typeof v === 'function' ? v(...a) : v; };
   const t = (k, ...a) => {
     if (k === 'by') return uiT('by_lc');
@@ -301,8 +316,8 @@
     return segs;
   }
   let OPTS = [], pastLayer = null, TRIP = null, LIVET = null, thread = null, dots = null, planLayer = null, pinLayer = null, haloLayer = null;
-  let PV = null, NOWPOS = null, NOWT = 0, phoneMark = null, buildTicks = () => {};
-  let camAnim = 0, camZ = null, camK = -1; /* FERN-36 draft camera */
+  let PV = null, NOWPOS = null, NOWT = 0, LIVEPUB = null, phoneMark = null, buildTicks = () => {};
+  let camAnim = 0, camZ = null, camBase = null, camK = -1; /* FERN-36 draft camera; camBase: the replay's own zoom (PER-22) */
   let replaying = false, replayRaf = 0, started = false, justSignedIn = false, ended = false;
   let mapMode = 'trip'; // trip | plan
   let curIdx = 0, tab = 'days', openIdx = -1, rowEls = [];
@@ -390,6 +405,7 @@
   /* ==================== MAP FRAMING (r5): pads, fit, focus, overview frame, day zoom, home leg ==================== */
   function pads() {
     const mr = mapEl.getBoundingClientRect(), pr = panel.getBoundingClientRect();
+    if (stranger() && peek) return { tl: [20, 60], br: [20, 110] }; /* PER-19 guest view: the whole map but the bar */
     if (stranger()) {
       /* FERN-37: the free area is what is right of the landing panel (its real edge, not a guessed 560 px), and the dot
          with its 'Zuletzt in' label (about 150 px to the right of the dot) is centred in it, not the dot alone */
@@ -530,7 +546,8 @@
     map.setMinZoom(1.5);
     applyVisited();
     const n = TRIP.entries.length, play = o.play && !reduced();
-    thread = Mini.thread(map, TRIP, { start: o.keep ? curIdx : play ? 0 : n - 1 });
+    const from = play ? Math.max(0, Math.min(n - 2, o.from || 0)) : 0; /* PER-21: replay only the days that are new */
+    thread = Mini.thread(map, TRIP, { start: o.keep ? curIdx : play ? from : n - 1 });
     if (openIdx >= 0 && thread) thread.focus(TRIP.entries[openIdx].date);
     if (!o.keep) { const fr = overviewFrame(); fitB(fr.b, { fly: o.fly, pads: fr.pads, maxZoom: fr.maxZoom, duration: o.duration }); }
     if (TRIP.id === LIVE && PLAN) { planLayer = drawPlan(false); planVis(); }
@@ -542,7 +559,7 @@
     pinSig = '';renderPins(); requestAnimationFrame(() => typeof declutter === 'function' && declutter());
     setPlayIcon(false);
     if (o.keep) return;
-    if (play) { updateDayUI(0, true); if (o.fly) setTimeout(() => { if (started && thread && mapMode === 'trip' && !replaying) replay(); }, 1150); else replay(); }
+    if (play) { updateDayUI(from, true); if (o.fly) setTimeout(() => { if (started && thread && mapMode === 'trip' && !replaying) replay(from); }, 1150); else replay(from); }
     else updateDayUI(n - 1, true);
   }
   function showPlan(o = {}) {
@@ -639,7 +656,7 @@
   function renderReplayBtn() {
     const b = $('#replay'), againOn = ended && !replaying;
     b.classList.toggle('again', againOn && false);
-    b.innerHTML = I(replaying ? 'pause' : 'play', 20, 2);b.setAttribute('aria-label', replaying ? t('pause') : t('play'));
+    b.innerHTML = I(replaying ? 'pause' : 'play', 20, 2) + (EASY ? `<span>${esc(replaying ? t('pause') : t('replayL'))}</span>` : '');b.setAttribute('aria-label', replaying ? t('pause') : t('play'));
     $('#again').hidden = !(againOn);$('#again').innerHTML = I('rotate-ccw', 20, 2);$('#again').setAttribute('aria-label', t('againLong'));$('#again').title = t('againLong');
   }
   function setPlayIcon(on) { replaying = on; renderReplayBtn(); }
@@ -748,8 +765,10 @@
   function camLeg(k, dur) {
     const b = legFrame(k); if (!b) return;
     const lr = legRoom();
-    if (camZ === null) camZ = legBaseZ(lr.room);
-    let z = legFitZ(k, lr.room); if (!isFinite(z)) return; z = z < camZ - 0.5 ? z : camZ;
+    if (camBase === null) camBase = legBaseZ(lr.room);
+    /* PER-22: a long flight (Zürich to Hungary) zooms out for its own leg only; the next day comes back to the replay's
+       zoom. Before, the flight's zoom became the zoom of every later day and the replay stayed far out. */
+    let z = legFitZ(k, lr.room); if (!isFinite(z)) return; z = z < camBase - 0.5 ? z : camBase;
     const cur = map.getZoom(), sz = lr.sz;
     const c = legCenter(b, z, lr);
     cancelAnimationFrame(camAnim);
@@ -830,7 +849,7 @@
     thread.setDay(from); updateDayUI(from, true); followList(from, true);
 
 
-    camK = -2; camZ = null;
+    camK = -2; camZ = null; camBase = null;
     const go = () => {
       const A = Mini.LOOK && from === 0 && thread.lead > 0 ? m.d[0] * 0.8 : 0; /* FERN-36 draft: the replay starts where the line starts: the way to stop 1 */
       let vt = xToEl(from, m) - A, tPrev = performance.now(); let last = performance.now(); /* vt: replay time, runs rSpeed times as fast as the clock */ cam.on = true; cam.vx = cam.vy = 0; cam.zoomAt = 0; document.body.classList.add('replaying');
@@ -941,9 +960,11 @@
     }
   }
   const rbkHTML = r => `<b>${esc(t('rbk', r.i, r.n))}</b>`;
+  /* PER-21: the trip and day the reader looked at last; the next visit opens there */
+  function rememberPos(i) { const e = TRIP && TRIP.entries[i]; if (!e || mapMode !== 'trip') return; S.pos = { trip: TRIP.id, date: e.date }; save(); }
   function selectDay(i, scrollList) {
     if (!thread) return;
-    stopReplay(); dismissHint();
+    stopReplay(); dismissHint(); rememberPos(i);
     thread.to(i, clamp(260 + 150 * Math.abs(i - thread.day), 380, 900), () => {
       pinSig = '';renderPins();
     }); updateDayUI(i, true); focusDay(i); renderDayLabel();
@@ -1019,20 +1040,23 @@
     $$('#tabs button').forEach(b => {
       const on = b.dataset.t === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on);
       b.textContent = planTabs && b.dataset.t === 'days' ? t('stages') : t(b.dataset.t);
-      b.hidden = b.dataset.t === 'budget' ? (!hasBudget() || planTabs) : (planTabs && b.dataset.t === 'weather');
+      b.hidden = b.dataset.t === 'budget' ? (!hasBudget() || planTabs) : ((planTabs || looking) && b.dataset.t === 'weather');
     });
     placeTabInd();
     { const cv = INDEX && INDEX.trips.find(x => x.id === TRIP.id), tc = $('#tcover'); tc.hidden = !(cv && cv.cover && !plan); if (!tc.hidden) tc.src = Mini.img(cv.cover, 160); }
-    $('#acc').innerHTML = `${I('circle-user', 18)}<span>${esc(S.guest ? S.guest.name : myName())}</span>`; $('#acc').title = t('menu'); $('#acc').setAttribute('aria-label', t('menu')); if (Mini.LOOK) { const nm = S.guest ? S.guest.name : myName(); $('#acc').title = nm; $('#acc').setAttribute('aria-label', t('accL', nm)); }
+    if (looking) { $('#acc').innerHTML = `${I('log-in', 18)}<span>${esc(t('signInB'))}</span>`; $('#acc').title = t('signInB'); $('#acc').setAttribute('aria-label', t('signInB')); } else {
+    $('#acc').innerHTML = `${I('circle-user', 18)}<span>${esc(S.guest ? S.guest.name : myName())}</span>`; $('#acc').title = t('menu'); $('#acc').setAttribute('aria-label', t('menu')); if (Mini.LOOK) { const nm = S.guest ? S.guest.name : myName(); $('#acc').title = nm; $('#acc').setAttribute('aria-label', t('accL', nm)); } }
     $('#hint').hidden = !(S.hint && tab === 'days' && mapMode === 'trip') || false || false; $('#hintT').textContent = t('hintDay'); $('#hintX').innerHTML = I('x', 16, 2); $('#hintX').setAttribute('aria-label', t('hintX'));
     const fl = t('overview');
-    $('#fit').innerHTML = I(Mini.LOOK ? 'scan' : 'globe', 18) + fl; $('#fit').title = t('fit'); $('#fit').setAttribute('aria-label', t('fit'));
+    $('#fit').innerHTML = I(Mini.LOOK ? 'scan' : 'globe', 18) + (EASY ? `<span>${esc(t('fit'))}</span>` : fl); $('#fit').title = t('fit'); $('#fit').setAttribute('aria-label', t('fit'));
     { const h = $('#here'); h.innerHTML = I('locate-fixed', 16, 2) + '<span>' + esc(t('nowBtn')) + '</span>'; h.setAttribute('aria-label', t('toHere')); h.title = t('toHere'); h.hidden = mapMode !== 'trip' && mapMode !== 'plan'; }
     $('#planPill').textContent = t('planSoon'); $('#rend').textContent = t('close2'); $('#rmsg').textContent = t('replayEnd');
     $('#rdClose').innerHTML = I('x', 20, 2); $('#rdClose').setAttribute('aria-label', t('close2')); $('#rsPrev').innerHTML = I('skip-back', 20, 2); $('#rsNext').innerHTML = I('skip-forward', 20, 2);
     $('#rsPrev').setAttribute('aria-label', t('prevDay')); $('#rsNext').setAttribute('aria-label', t('nextDay'));
     renderReplayBtn(); renderNow(); fitVis();
     /* header options: map button, chevron, jump row, day header */
+    if (EASY) { let ot = $('#easyTrips'); if (!ot) { ot = document.createElement('button'); ot.id = 'easyTrips'; ot.type = 'button'; ot.className = 'btn line'; $('#phead .sub').after(ot); ot.onclick = () => $('#title').click(); }
+      ot.innerHTML = I('map', 18, 2) + `<span>${esc(uiT('easyTrips'))}</span>`; ot.hidden = mapMode !== 'trip'; }
     $('#hmap').innerHTML = I('map', 22); $('#hmap').setAttribute('aria-label', t('overview')); $('#pkc').innerHTML = I('chevron-up', 20, 2);
     { const jn = $('#jumpNew'), E = TRIP.entries, last = E[E.length - 1]; if (jn && last && !plan) { jn.innerHTML = `<span><b>${esc(uiT('newest'))}</b> · ${esc(fd(last.date))} · ${title(last)}</span>${I('chevron-down', 18, 2)}`; jn.onclick = () => selectDay(E.length - 1, true); } }
     renderDayHd(); placeHup(); if (!replaying) requestAnimationFrame(snapRows); /* the head changed height: realign the rows */
@@ -1256,7 +1280,7 @@
     }
     const nw = isNew(e) ? `<i class="new${' tag'}" title="${esc(t('newDot'))}" aria-label="${esc(t('newDot'))}">${esc(uiT('neu'))}</i>` : '';
     const qs = '', qsub = '';
-    const rn = `<span class="rn rn-place"><span class="rp">${placeShort(e)}</span></span><span class="rn rn-meta"><span class="wx">${wxh}</span><span class="tr">${tmode ? I(Mini.modeIcon(tmode), 16) : ''}</span><span class="ch">${cost ? chf2(cost) : ''}</span><span class="ph"${n ? ` aria-label="${esc(t('nPhotos', n))}"` : ''}>${n ? I('camera', 14, 1.9) + n : ''}</span></span>`;
+    const rn = `<span class="rn rn-place"><span class="rp">${placeShort(e)}</span></span><span class="rn rn-meta"><span class="wx">${wxh}</span><span class="tr">${tmode ? I(Mini.modeIcon(tmode), 16) : ''}</span><span class="ch">${cost ? chf2(cost) : ''}</span><span class="ph"${n ? ` aria-label="${esc(t('nPhotos', n))}"` : ''}>${n ? I('camera', 14, 1.9) + (EASY ? t('nPhotos', n) : n) : ''}</span></span>`;
     return `<article class="row" id="d${i}" data-i="${i}" style="--i:${i}"><button class="rowhead" aria-expanded="false">
       <span class="rd"><b>${d.getDate()}</b><small>${esc(d.toLocaleDateString(loc(), { month: 'short' }).replace('.', ''))}</small></span>
       <span class="rm"><span class="rt"><span>${title(e)}</span>${nw}</span>${qsub}
@@ -1310,7 +1334,9 @@
     h += `<div class="txt">${txtHTML(e)}</div>`;
     if (S.lang === 'hu') h += `<div class="note">${t('untr')}</div>`;
     h += after + details(e, i) + social(e);
+    if (EASY) h += `<div class="easynav"><button type="button" class="btn line" data-go="-1"${i <= 0 ? ' disabled' : ''}>${I('chevron-left', 20, 2)}<span>${esc(t('prevDay'))}</span></button><button type="button" class="btn line" data-go="1"${i >= TRIP.entries.length - 1 ? ' disabled' : ''}><span>${esc(t('nextDay'))}</span>${I('chevron-right', 20, 2)}</button></div>`;
     bd.innerHTML = h;
+    $$('.easynav button', bd).forEach(b => b.onclick = () => toggleRow(i + +b.dataset.go));
     if (instant) r.classList.add('open'); else if (!r.classList.contains('open')) requestAnimationFrame(() => requestAnimationFrame(() => r.classList.add('open')));
     $$('button[data-k]', bd).forEach(b => b.onclick = ev => { ev.stopPropagation(); lightbox(media, +b.dataset.k, b); });
     fillLike(bd, e);
@@ -1383,7 +1409,7 @@
   let CM = {}, RX = {}, socialFor = null;
   async function loadSocial() {
     const id = TRIP && TRIP.id; CM = {}; RX = {}; socialFor = id;
-    if (!id || stranger()) return;
+    if (!id || stranger() || looking) return;
     const [cs, rx] = await Promise.all([Api.comments(id).catch(() => []), Api.reactions(id).catch(() => ({}))]);
     if (socialFor !== id) return;
     for (const c of cs || []) (CM[c.day] = CM[c.day] || []).push(c);
@@ -1401,6 +1427,7 @@
     return n === 1 ? sentence(uiT('you')) : `${sentence(uiT('you'))} ${uiT('and')} ${uiT('others', n - 1)}`;
   };
   function social(e) {
+    if (looking) return ''; /* a visitor reads, comments and hearts are for readers */
     const cs = comments(e), mine = c => c.mine;
     /* heading + initials */
     const item = c => {
@@ -1443,6 +1470,7 @@
   let WXD, wxAsk = null;
   const dayName = (d, i) => i === 0 ? t('today') : new Date(d + 'T12:00:00').toLocaleDateString(loc(), { weekday: 'short' }).replace('.', '');
   function fetchWx() {
+    if (looking) return Promise.resolve(null);
     if (WXD !== undefined) return Promise.resolve(WXD);
     return wxAsk || (wxAsk = Api.weather().then(r => r && r.forecast && r.forecast.current ? r.forecast : null, () => null).then(d => (WXD = d)));
   }
@@ -1775,7 +1803,7 @@
     TRIP = tr; curIdx = tr.entries.length - 1; openIdx = -1; tab = 'days'; Object.keys(scrollMem).forEach(k => { scrollMem[k] = undefined; });
     /* the list crossfades while the map flies from the old trip to the new one (decides how) */
     swap(() => { renderHead(); renderDays(); buildTicks(); }, 1, 'trip', src);
-    await showTrip({ fly: started }); renderHead();
+    await showTrip({ fly: started }); renderHead(); rememberPos(TRIP.entries.length - 1);
     if (!desktop()) collapse();
   }
 
@@ -1783,26 +1811,38 @@
   /* ==================== FERN-36 draft: ALLE REISEN ====================
      Every country we have been to, tinted; the selected trip's countries stronger; one photo pin per trip at the
      middle of its route; a strip of trip cards at the bottom; 'Zurück' returns to the trip that was open. */
-  let allLayer = null, allSel = null, allBack = null;
+  let allLayer = null, allSel = null, allBack = null, allYear = null;
+  /* PER-23: where a trip really was. The middle of the box around its route put Thailand near Dubai (the box holds the
+     flight from home); now: the route point with the most other points within 300 km, and the part of the route
+     within 1500 km of it (the trip without the way there and back) */
+  function tripArea(R) {
+    if (R.length < 3) return L.latLngBounds(R);
+    let best = R[0], bn = -1;
+    for (const a of R) { let n = 0; for (const b of R) if (Mini.dist(a, b) < 300) n++; if (n > bn) { bn = n; best = a; } }
+    return L.latLngBounds(R.filter(b => Mini.dist(best, b) < 1500));
+  }
   const allDone = tr => (tr.from || '') <= TODAY;
   function openAll() {
     stopReplay(); clearOverlays(); if (tripsLayer) { tripsLayer.remove(); tripsLayer = null; }
     mapMode = 'all'; allBack = TRIP && TRIP.id; document.body.classList.add('allv');
+    /* PER-23 drafts behind ?all=A|B|C (the owner picks one): A quiet (no lines, one tap opens), B a list by year under
+       the map, C year buttons that show one year at a time. All three: no lines from home, bigger words. */
+    const AD = /^[abc]$/i.test(q.get('all') || '') ? q.get('all').toUpperCase() : ''; allYear = null;
     const trips = INDEX.trips.filter(allDone), cc = [...new Set(trips.flatMap(t => t.countries || []))];
     map.setMinZoom(1); map.setWrap(true); map.setVisited([], cc, 'tint2'); /* FERN-43: tint the visited countries, as the legend says */
     allLayer = L.layerGroup().addTo(map);
     const lines = {}, pins = {}, spots = [];
     trips.forEach(tr => {
       const R = ROUTES[tr.id]; if (!R || R.length < 1) return;
-      if (R.length > 1) lines[tr.id] = routeLine(tr.id, { weight: 2, color: cssv('--sv-line-strong'), opacity: 0.9 }).addTo(allLayer);
-      spots.push({ tr, ll: L.latLngBounds(R).getCenter() });
+      if (R.length > 1 && !AD) lines[tr.id] = routeLine(tr.id, { weight: 2, color: cssv('--sv-line-strong'), opacity: 0.9 }).addTo(allLayer);
+      spots.push({ tr, ll: tripArea(R).getCenter() });
     });
     /* pins closer than 52 px become one pin with a count; tapping it zooms in until they part */
     const pinLayer2 = L.layerGroup().addTo(allLayer);
     const drawPins = () => {
       pinLayer2.clearLayers(); Object.keys(pins).forEach(k => delete pins[k]);
       const groups = [];
-      spots.forEach(s => { const pt = map.latLngToLayerPoint(s.ll); const g = s.tr.id !== allSel && groups.find(g => !g.sel && g.pt.distanceTo(pt) < 52); if (g) g.items.push(s); else groups.push({ pt, items: [s], sel: s.tr.id === allSel }); });
+      spots.filter(s => !allYear || (s.tr.from || '').slice(0, 4) === allYear).forEach(s => { const pt = map.latLngToLayerPoint(s.ll); const g = s.tr.id !== allSel && groups.find(g => !g.sel && g.pt.distanceTo(pt) < 52); if (g) g.items.push(s); else groups.push({ pt, items: [s], sel: s.tr.id === allSel }); });
       groups.forEach(g => {
         const first = g.items[0].tr, many = g.items.length > 1, cov = first.cover ? Mini.img(first.cover, 160) : '';
         const ll = many ? L.latLngBounds(g.items.map(s => s.ll)).getCenter() : g.items[0].ll;
@@ -1821,17 +1861,27 @@
     };
     map.on('zoomend', drawPins); allLayer._off = () => map.off('zoomend', drawPins); allLayer._redraw = drawPins; drawPins();
     const n = trips.length, k = cc.length;
-    let ui = $('#allui'); if (ui) ui.remove(); ui = document.createElement('div'); ui.id = 'allui';
+    let ui = $('#allui'); if (ui) ui.remove(); ui = document.createElement('div'); ui.id = 'allui'; if (AD) ui.className = 'v' + AD;
+    const card = tr => `<button class="allcard" data-id="${esc(tr.id)}" data-y="${esc((tr.from || '').slice(0, 4))}">${tr.cover ? `<img alt="" src="${esc(Mini.img(tr.cover, 160))}">` : `<span class="ph">${I('map-pin', 18)}</span>`}<span class="t"><b>${clean(tr.title)}</b><small>${esc(rangeTxt(tr.from, tr.to))}${(tr.countries || []).length ? ' <span class="nw">· ' + (tr.countries || []).map(cName).join(', ') + '</span>' : ''}</small></span>${AD ? `<span class="chev">${I('chevron-right', 20, 2)}</span>` : `<span class="go">${esc(t('openT'))}</span>`}</button>`;
+    const years = [...new Set(trips.map(tr => (tr.from || '').slice(0, 4)).filter(Boolean))].sort().reverse();
+    const strip = AD === 'B' ? `<div class="alllist" id="allstrip">${years.map(y => `<h3>${y}</h3>` + trips.filter(tr => (tr.from || '').startsWith(y)).map(card).join('')).join('')}</div>`
+      : `<div class="allstrip" id="allstrip">${trips.map(card).join('')}</div>`;
+    const yearBar = AD === 'C' ? `<div class="allyears" id="allyears"><button class="on" data-y="">${esc(uiT('allYears'))}</button>${years.map(y => `<button data-y="${y}">${y}</button>`).join('')}</div>` : '';
     ui.innerHTML = `<div class="allbar"><button class="btn light" id="allX">${I('arrow-left', 18, 2)}<span>${esc(t('back'))}</span></button>
         <div class="allh"><b>${esc(t('allT'))}</b><small>${esc(t('nTrips', n))} · ${esc(t('nLands', k))}</small></div>
         <div class="alleg"><span><i class="lv"></i>${esc(t('visited'))}</span><span><i class="ls"></i>${esc(t('selected'))}</span></div></div>
-      <div class="allstrip" id="allstrip">${trips.map(tr => `<button class="allcard" data-id="${esc(tr.id)}">${tr.cover ? `<img alt="" src="${esc(Mini.img(tr.cover, 160))}">` : `<span class="ph">${I('map-pin', 18)}</span>`}<span class="t"><b>${clean(tr.title)}</b><small>${esc(rangeTxt(tr.from, tr.to))}${(tr.countries || []).length ? ' <span class="nw">· ' + (tr.countries || []).map(cName).join(', ') + '</span>' : ''}</small></span><span class="go">${esc(t('openT'))}</span></button>`).join('')}</div>`;
+      ${yearBar}${strip}`;
     document.body.appendChild(ui);
     $('#allX').onclick = () => closeAll();
-    $$('.allcard', ui).forEach(c => c.onclick = e => { const id = c.dataset.id; if (e.target.closest('.go') || allSel === id) { closeAll(id); return; } allPick(id, false); });
+    $$('.allcard', ui).forEach(c => c.onclick = e => { const id = c.dataset.id; if (AD || e.target.closest('.go') || allSel === id) { closeAll(id); return; } allPick(id, false); }); /* drafts: one tap opens */
+    $$('#allyears button', ui).forEach(b => b.onclick = () => { allYear = b.dataset.y || null; $$('#allyears button').forEach(x => x.classList.toggle('on', x === b));
+      $$('#allstrip .allcard').forEach(c => { c.hidden = !!allYear && c.dataset.y !== allYear; }); drawPins();
+      const vis = spots.filter(sp => !allYear || (sp.tr.from || '').startsWith(allYear)).map(sp => sp.ll);
+      if (vis.length) fitB(L.latLngBounds(vis), { fly: true, duration: .8, maxZoom: 6, pads: { tl: [60, 150], br: [60, 170] } }); });
     allLayer._lines = lines; allLayer._pins = pins; allLayer._cc = cc;
     const pts = trips.flatMap(tr => ROUTES[tr.id] || []);
-    if (pts.length) fitB(L.latLngBounds(pts), { fly: true, duration: 1, maxZoom: 5, pads: { tl: [40, 90], br: [40, 150] } });
+    const fitPts = AD ? spots.map(sp => sp.ll) : pts, listPad = AD === 'B' ? (desktop() ? { tl: [40, 90], br: [440, 40] } : { tl: [30, 90], br: [30, Math.round(innerHeight * 0.5) + 20] }) : { tl: [40, AD === 'C' ? 150 : 90], br: [40, 150] };
+    if (fitPts.length) fitB(L.latLngBounds(fitPts), { fly: true, duration: 1, maxZoom: 5, pads: listPad });
   }
   function allPick(id, fromMap) {
     if (!allLayer) return; allSel = id; const tr = INDEX.trips.find(x => x.id === id); if (!tr) return;
@@ -1840,7 +1890,7 @@
     map.setVisited(tr.countries || [], allLayer._cc, 'tint2');
     $$('#allstrip .allcard').forEach(c => c.classList.toggle('sel', c.dataset.id === id));
     const card = $(`#allstrip .allcard[data-id="${id}"]`); if (card && fromMap) card.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', inline: 'center', block: 'nearest' });
-    const R = ROUTES[id]; if (R && R.length) fitB(L.latLngBounds(R), { fly: true, duration: .8, maxZoom: 7, pads: { tl: [40, 90], br: [40, 150] } });
+    const R = ROUTES[id]; if (R && R.length) fitB(tripArea(R), { fly: true, duration: .8, maxZoom: 7, pads: { tl: [40, 90], br: [40, 150] } });
   }
   function closeAll(openId) {
     if (allLayer) { allLayer._off(); allLayer.remove(); allLayer = null; } allSel = null; const ui = $('#allui'); if (ui) ui.remove();
@@ -2071,7 +2121,7 @@
       sh.ontouchend = () => { if (y0 == null) return; y0 = null; sh.style.transition = ''; if (dy > 90 && !desktop()) { sh.style.translate = '0 100%'; popLayer(); setTimeout(() => { sh.style.translate = ''; }, 400); } else sh.style.translate = ''; };
     }
   }
-  $('#acc').onclick = accSheet;
+  $('#acc').onclick = () => looking ? toSignIn() : accSheet();
   /* ---------- theme: dark by default, light on request; the map follows ---------- */
   const curTheme = () => document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
   function setTheme(th) {
@@ -2092,7 +2142,8 @@
      button 'Neuen Link schicken'. api/auth/start, api/auth/verify; the mailed link comes back as ?signin= (whoAmI). */
   const EM = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   const maskMail = m => { const [u, d] = m.split('@'); return (u.length <= 2 ? u[0] + '…' : u.slice(0, 2) + '…') + '@' + d; };
-  let authStep = 'start', authTo = null, resendT = 0, authBusy = false, acT = 0;
+  /* steps: choice (two buttons), mail (e-mail only), start (invite link: first name + e-mail), code, back */
+  let authStep = 'choice', authFrom = 'mail', authTo = null, resendT = 0, authBusy = false, acT = 0, peek = false;
   const authMsg = txt => { const m = $('#amsg'); if (!m) return; m.classList.add('bad'); m.innerHTML = I('circle-alert', 16, 2) + `<span>${esc(txt)}</span>`; };
   const authErr = e => e.status === 429 ? uiT('tooMany') : e.status === 0 ? uiT('offline') : uiT('sendFail');
   /* ask the server for a code; true when the mail is on its way */
@@ -2103,7 +2154,7 @@
     finally { authBusy = false; if (btn) btn.disabled = false; }
   }
   /* after a sign-in: load what a reader may see and open it */
-  async function afterSignIn() { authStep = 'start'; stopReplay(); await loadData(); applyAccess(); }
+  async function afterSignIn() { authStep = 'choice'; looking = false; stopReplay(); await loadData(); applyAccess(); }
   function authRender(dir) {
     const box = $('#auth'); if (!box) return; const k = S.known;
     let h = '';
@@ -2120,6 +2171,19 @@
         <button class="btn dark full" type="submit">${esc(t('newLinkB'))}</button>
         <div class="alinks"><button type="button" class="tlink" id="anot">${esc(t('notMe', k.name))}</button></div>
       </form>`;
+    else if (authStep === 'choice') h = `<div class="af achoice">
+        <button class="btn dark full" type="button" id="aIn">${esc(t('signInB'))}</button>
+        <button class="btn line full" type="button" id="aPeek">${I('map', 20, 2)}<span>${esc(uiT('peekB'))}</span></button>
+        <p class="afine">${esc(uiT('choiceFine'))}</p>
+      </div>`;
+    else if (authStep === 'mail') h = `<form id="af4" class="af" novalidate>
+        <p class="alead">${esc(uiT('mailLead'))}</p>
+        <label for="amail">${esc(t('emailL'))}</label><input id="amail" required type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="${esc(t('mailPh'))}" value="${esc(authTo ? authTo.email : '')}">
+        <div class="amsg" id="amsg" role="status"></div>
+        <button class="btn dark full" type="submit">${esc(t('sendCodeB'))}</button>
+        <p class="afine">${esc(t('codeFine'))}</p>
+        <div class="alinks"><button type="button" class="tlink" id="aback2">${esc(uiT('backB'))}</button></div>
+      </form>`;
     else h = `<form id="af1" class="af" novalidate>
         <label for="aname">${esc(t('first'))}</label><input id="aname" required type="text" autocomplete="given-name" maxlength="30" placeholder="${esc(uiT('namePh'))}" value="${esc(authTo ? authTo.name : '')}">
         <label for="amail">${esc(t('emailL'))}</label><input id="amail" required type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="${esc(t('mailPh'))}" value="${esc(authTo ? authTo.email : '')}">
@@ -2133,12 +2197,22 @@
     if (dir && !reduced()) { ln.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: 220, easing: EASE }); fade(box.firstElementChild, [{ opacity: 0, transform: `translateX(${dir * 16}px)` }, { opacity: 1, transform: 'none' }], 220); }
     void old;
     const msg = (txt, bad = true, field) => { const m = $('#amsg'); $$('#auth input').forEach(i => { i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); }); if (txt && bad && field) { const f = $(field); f.setAttribute('aria-invalid', 'true'); f.setAttribute('aria-describedby', 'amsg'); } m.classList.toggle('bad', bad); m.innerHTML = txt ? (bad ? I('circle-alert', 16, 2) : I('check', 16, 2)) + `<span>${esc(txt)}</span>` : ''; };
-    if (authStep === 'start') {
+    if (authStep === 'choice') {
+      $('#aIn').onclick = () => { authStep = 'mail'; authRender(1); setTimeout(() => $('#amail') && $('#amail').focus({ preventScroll: true }), 240); };
+      $('#aPeek').onclick = () => setPeek(true);
+    } else if (authStep === 'mail') {
+      $('#af4').onsubmit = async e => { e.preventDefault(); const m = $('#amail').value.trim();
+        if (!EM.test(m)) { msg(uiT('mailBad'), true, '#amail'); $('#amail').focus(); return; }
+        if (!await sendCode('', m, $('#af4 button[type=submit]'), msg)) return;
+        authTo = { name: '', email: m }; authFrom = 'mail'; authStep = 'code'; authRender(1); setTimeout(() => $('#acode') && $('#acode').focus({ preventScroll: true }), 240); };
+      $('#amail').addEventListener('input', () => msg(''));
+      $('#aback2').onclick = () => { authStep = 'choice'; authRender(-1); };
+    } else if (authStep === 'start') {
       $('#af1').onsubmit = async e => { e.preventDefault(); const n = plain($('#aname').value), m = $('#amail').value.trim();
         if (!n) { msg(t('needName'), true, '#aname'); $('#aname').focus(); return; }
         if (!EM.test(m)) { msg(uiT('mailBad'), true, '#amail'); $('#amail').focus(); return; }
         if (!await sendCode(n, m, $('#af1 button[type=submit]'), msg)) return;
-        authTo = { name: n, email: m }; authStep = 'code'; authRender(1); setTimeout(() => $('#acode') && $('#acode').focus({ preventScroll: true }), 240); };
+        authTo = { name: n, email: m }; authFrom = 'start'; authStep = 'code'; authRender(1); setTimeout(() => $('#acode') && $('#acode').focus({ preventScroll: true }), 240); };
       $$('#af1 input').forEach(i => i.addEventListener('input', () => msg('')));
     } else if (authStep === 'code') {
       const ok = async () => {
@@ -2149,18 +2223,32 @@
       };
       $('#acode').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); msg(''); clearTimeout(acT); if (e.target.value.length === 6) acT = setTimeout(ok, 150); });
       $('#af2').onsubmit = e => { e.preventDefault(); clearTimeout(acT); /* FERN-36: Enter right after the 6th digit sent the code twice */ const v = $('#acode').value; if (v.length !== 6) { msg('Der Code hat 6 Ziffern.', true, '#acode'); $('#acode').focus(); return; } ok(); };
-      $('#aback').onclick = () => { authStep = 'start'; authRender(-1); };
+      $('#aback').onclick = () => { authStep = authFrom; authRender(-1); };
       const rs = $('#aresend'); rs.onclick = async () => { if (!await sendCode(authTo.name, authTo.email, null, msg)) return; msg(t('codeOnWay'), false); rs.disabled = true; let n = 30; clearInterval(resendT); resendT = setInterval(() => { n--; rs.textContent = n > 0 ? t('resendIn', n) : t('resendB'); if (n <= 0) { clearInterval(resendT); rs.disabled = false; } }, 1000); };
     } else if (authStep === 'back') {
-      $('#af3').onsubmit = async e => { e.preventDefault(); if (!await sendCode(S.known.name, S.known.email, $('#af3 button[type=submit]'), msg)) return; authTo = { ...S.known }; authStep = 'code'; authRender(1); };
-      $('#anot').onclick = () => { S.known = null; save(); authTo = null; authStep = 'start'; authRender(-1); };
+      $('#af3').onsubmit = async e => { e.preventDefault(); if (!await sendCode(S.known.name, S.known.email, $('#af3 button[type=submit]'), msg)) return; authTo = { ...S.known }; authFrom = 'mail'; authStep = 'code'; authRender(1); };
+      $('#anot').onclick = () => { S.known = null; save(); authTo = null; authStep = INVITE ? 'start' : 'choice'; authRender(-1); };
     }
   }
-  function authInit() { authStep = S.known && !S.guest ? 'back' : 'start'; authTo = null; authRender(0); }
+  function authInit() { authStep = INVITE ? 'start' : S.known && !S.guest ? 'back' : 'choice'; authTo = null; authRender(0); }
+  /* PER-19 'Als Gast umschauen': the landing steps aside, the map can be moved, a small bar leads back to sign-in */
+  function setPeek(on) {
+    peek = on; document.body.classList.toggle('peek', on);
+    const lan = $('#landing'), pb = $('#peekBar'); clearTimeout(lan._t);
+    $('#peekT').textContent = uiT('peekNote'); $('#peekIn').textContent = t('signInB');
+    /* something is public: the trip page itself, with the account button as the way to sign in */
+    if (on && (TRIP || PLAN)) { looking = true; pb.hidden = true; applyAccess(); return; }
+    if (!on && looking) { looking = false; started = false; stopReplay(); popLayer(); applyAccess(); }
+    if (on) { lan.classList.add('leave'); lan._t = setTimeout(() => { lan.hidden = true; lan.classList.remove('leave'); if (LIVEPUB) teaser(); /* the dot to the middle of the free map */ }, reduced() ? 0 : 400); pb.hidden = false; $('#peekIn').focus({ preventScroll: true }); }
+    else { pb.hidden = true; lan.classList.remove('leave'); lan.hidden = false; }
+  }
+  const toSignIn = () => { setPeek(false); authStep = 'mail'; authRender(0); setTimeout(() => $('#amail') && $('#amail').focus({ preventScroll: true }), 50); };
+  $('#peekIn').onclick = toSignIn;
   /* a quiet teaser: the country, one soft halo, no exact position */
   function teaser() {
     const e = LIVET && LIVET.entries.filter(x => x.ll).slice(-1)[0];
     clearOverlays(); mapMode = 'trip';
+    if (LIVEPUB) { liveDot(LIVEPUB); return; }
     if (!e) { map.setVisited([], [], 'soft'); map.invalidateSize({ pan: false }); map.setView([25, 10], 1.5, { animate: false }); return; }
     const ll = e.ll;
     /* what strangers see coloured: current trip country only; no fill plus a label */
@@ -2176,6 +2264,16 @@
       L.marker(ll, { interactive: false, icon: L.divIcon({ className: 'tmw', html: '<span class="tm-pulse"></span><span class="tm-dot big"></span>', iconSize: [10, 10], iconAnchor: [5, 5] }) }).addTo(haloLayer);
     }L.marker(ll, { interactive: false, icon: L.divIcon({ className: 'tlabw', html: `<span class="tlab">${esc(LIVET.to < TODAY ? t('lastInC', cName(cur[0])) : t('nowIn', cName(cur[0])))}</span>`, iconSize: [0, 0], iconAnchor: [-16, -10] }) }).addTo(haloLayer);
   }
+  /* PER-20: the public place, a little zoomed in: a blinking red dot and one line 'Gerade bei Budapest · vor 7 Std.' */
+  function liveDot(lp) {
+    const ll = [lp.lat, lp.lon], h = Math.max(1, Math.round((Date.now() - lp.t * 1000) / 3600000));
+    map.setVisited(lp.cc ? [lp.cc] : [], lp.cc ? [lp.cc] : [], 'soft');
+    map.invalidateSize({ pan: false }); focusLL(ll, lp.precision === 'exact' ? 7 : 6, { instant: true });
+    haloLayer = L.layerGroup().addTo(map);
+    L.marker(ll, { interactive: false, icon: L.divIcon({ className: 'tmw livepub', html: '<span class="tm-pulse"></span><span class="tm-pulse p2"></span><span class="tm-dot big"></span>', iconSize: [14, 14], iconAnchor: [7, 7] }) }).addTo(haloLayer);
+    const where = lp.place ? uiT(h > 72 ? 'liveLast' : 'liveNear', lp.place) : uiT('liveHere'); /* older than 3 days: not 'right now' */
+    L.marker(ll, { interactive: false, icon: L.divIcon({ className: 'tlabw', html: `<span class="tlab lplab">${esc(where)}<span class="tlago"> · ${esc(h < 48 ? t('ago').h(h) : t('ago').d(Math.round(h / 24)))}</span></span>`, iconSize: [0, 0], iconAnchor: [0, 0] }) }).addTo(haloLayer);
+  }
   function startView() {
     const run = INDEX.trips.find(tr => tr.from && tr.from <= TODAY && (tr.to || TODAY) >= TODAY);
     if (run) return run.id;
@@ -2190,7 +2288,7 @@
     const el = $('#ourtime'); if (!el) return;
     /* FERN-37: the same position as the 'Zuletzt in' line (the phone's, when it is newer than the last day) */
     const e = phoneNow() || (LIVET && LIVET.entries.filter(x => x.ll).slice(-1)[0]);
-    if (!e || stranger() || !started) { el.hidden = true; return; }
+    if (!e || stranger() || looking || !started) { el.hidden = true; return; }
     otPlace = town(e);
     const key = e.ll.join(',');
     /* FERN-38: the server's forecast is for the same place rule (phone position, else the last placed day) */
@@ -2210,34 +2308,50 @@
     let el = $('#snote'); if (!el) { el = document.createElement('div'); el.id = 'snote'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
     el.textContent = txt; el.classList.add('show'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 1800);
   }
+  /* PER-17: the head script hid everything until now (html.boot); one frame later the panel is in place */
+  const bootDone = () => requestAnimationFrame(() => document.documentElement.classList.remove('boot'));
   async function applyAccess() {
     const st = stranger(), lan = $('#landing'), was = document.body.classList.contains('stranger');
     ['#panel', '#ctl', '#ourtime'].forEach(q2 => { const el = document.querySelector(q2); if (el) el.inert = st; });
     mapEl.setAttribute('role', 'region'); mapEl.setAttribute('aria-roledescription', t('mapRole')); mapEl.setAttribute('aria-label', t('mapOf', st || !TRIP ? '' : plain(TRIP.title)));
     document.body.classList.toggle('stranger', st);
+    document.body.classList.toggle('looking', looking);
     clearTimeout(lan._t);
-    if (st) { lan.classList.remove('leave'); lan.hidden = false; }
+    if (!st && peek && !looking) { peek = false; document.body.classList.remove('peek'); $('#peekBar').hidden = true; }
+    if (st && !peek) { lan.classList.remove('leave'); lan.hidden = false; }
     else if (!lan.hidden) { lan.classList.add('leave'); lan._t = setTimeout(() => { lan.hidden = true; lan.classList.remove('leave'); }, reduced() ? 0 : 400); }
     ownerBar();
-    if (st) { started = false; stopReplay(); teaser(); authInit(); ourTime(); return; }
+    if (st) { started = false; stopReplay(); teaser(); if (!peek) authInit(); ourTime(); bootDone(); return; }
     /* FERN-36: a reader with nothing to show (no trip yet, or the browser did not send the session) gets a line on the
        landing instead of a page that stops at an error */
     if (!TRIP && !PLAN) {
       clearTimeout(lan._t); lan.classList.remove('leave'); lan.hidden = false; document.body.classList.add('stranger');
       const a = $('#auth'); if (a) a.innerHTML = `<p class="muted" role="status">${esc(uiT('noTrip', myName()))}</p>`;
-      return;
+      bootDone(); return;
     }
     if (!started) {
       started = true; if (haloLayer) { haloLayer.remove(); haloLayer = null; }
       setSnap('mid', { refocus: false });
-      renderHead(); renderTab(); buildTicks(); map.invalidateSize();
-      const play = justSignedIn; justSignedIn = false;
-      /* r7 (owner G): open what matters now: a running trip, else the planned trip, else the newest one */
-      const sv = startView();
-      if (sv === 'plan') { openPlan(); }
+      renderHead(); renderTab(); buildTicks(); map.invalidateSize(); bootDone();
+      justSignedIn = false;
+      /* r7 (owner G): open what matters now: a running trip, else the planned trip, else the newest one.
+         PER-21: new days on the live trip since this browser last saw it: replay from the last seen day to the newest
+         (never from the start). Nothing new: back to the trip and day the reader looked at last. First visit: no replay. */
+      const sv = startView(), E = LIVET ? LIVET.entries : [], seen = S.seenTo && LIVET ? S.seenTo[LIVET.id] : null;
+      const fresh = seen ? E.findIndex(e => e.date > seen) : -1;
+      const pos = S.pos && INDEX.trips.some(x => x.id === S.pos.trip) ? S.pos : null;
+      if (LIVET && E.length) { S.seenTo = { ...(S.seenTo || {}), [LIVET.id]: E[E.length - 1].date }; save(); }
+      const dayOf = d => TRIP.entries.findIndex(e => e.date === d);
+      if (fresh >= 0 && sv === LIVE) {
+        await showTrip({ play: true, from: fresh - 1, fly: was, duration: 0.8 }); renderHead();
+      } else if (pos && fresh < 0) {
+        if (pos.trip !== TRIP.id) await openTrip(pos.trip); else { await showTrip({ fly: was, duration: 0.8 }); renderHead(); }
+        const i = dayOf(pos.date); if (i >= 0 && i < TRIP.entries.length - 1) selectDay(i, true);
+      }
+      else if (sv === 'plan') { openPlan(); }
       else if (sv !== LIVE) { openTrip(sv); }
       else {
-        await showTrip({ play, fly: was, duration: 0.8 });renderHead();
+        await showTrip({ fly: was, duration: 0.8 });renderHead();
       }
     } else refreshAll();
     ourTime();
@@ -2410,6 +2524,9 @@
     const now = S.guest || S.local ? await Api.now().catch(() => null) : null; if (now && now.delayHours) DELAY_H = now.delayHours;
     NOWPOS = now && now.enabled && now.lat != null ? [now.lat, now.lon] : null; /* delayed and coarse (api/now) */
     NOWT = NOWPOS && now.t ? now.t * 1000 : 0;
+    /* PER-20: a visitor sees where we are as a blinking dot, at the nearest big city unless the owner says exact */
+    const lp = !S.guest && !S.local ? await Api.live().catch(() => null) : null;
+    LIVEPUB = lp && lp.enabled && lp.lat != null ? lp : null;
   }
   /* the running trip, else the newest one that has started */
   function pickLive() {
@@ -2429,7 +2546,7 @@
   addEventListener('resize', placeTabInd);
   if (!stranger() && TRIP) { renderHead(); renderDays(); buildTicks(); }
   else buildTicks();
-  await applyAccess();
+  await applyAccess(); bootDone();
   dataInit();
   if (linkMsg) authMsg(linkMsg);
 })();

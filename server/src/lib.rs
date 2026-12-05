@@ -2,6 +2,7 @@
 //! Env: HOST PORT DATA_DIR (set by orch) + MINI_SYNC_TOKEN MINI_GPS_TOKEN MINI_SECRET MINI_SMTP_URL ... (see docs/api.md).
 pub mod api;
 pub mod auth;
+pub mod cities;
 pub mod contacts;
 pub mod invites;
 pub mod content;
@@ -428,6 +429,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/sync/file/{*path}", get(api::sync_get).put(api::sync_put).delete(api::sync_delete))
         .route("/api/gps", post(api::gps_post))
         .route("/api/now", get(api::now))
+        .route("/api/live", get(api::live_public))
         .route("/api/weather", get(api::weather))
         .route("/api/sync/inbox", get(api::inbox))
         .route("/api/sync/contacts", get(contacts::get).put(contacts::put))

@@ -419,6 +419,35 @@ async fn now_is_delayed_and_needs_sign_in() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn public_live_place_is_a_big_city_unless_the_owner_says_exact() {
+    let t = setup().await;
+    let now = crate::util::now_secs();
+    let ym = crate::util::year_month(now);
+    // a point near Lake Balaton, 7 h ago; the live one an hour ago is never shown
+    t.write(&format!("gps/{ym}.jsonl"), &format!("[{}, 46.9612, 17.8851]\n[{}, 47.5, 19.0]\n", now - 7 * 3600, now - 3600));
+    let r = t.get("/api/live", &[]).await;
+    assert_eq!(r.status, 200, "no sign-in needed");
+    let r = r.json();
+    assert_eq!((r["place"].as_str(), r["precision"].as_str(), r["lat"].as_f64()), (Some("Siófok"), Some("city"), Some(46.905)), "{r}");
+    assert_eq!(r["t"].as_i64().unwrap() % 3600, 0, "to the hour");
+    assert!(r["t"].as_i64().unwrap() <= now - 6 * 3600);
+    // exact on request: the readers' point, named after a city close by
+    t.set_config(|c| c["live"]["publicPrecision"] = json!("exact"));
+    let r = t.get("/api/live", &[]).await.json();
+    assert_eq!((r["lat"].as_f64(), r["place"].as_str()), (Some(46.9612), Some("Siófok")));
+    // far from every big city: a 1-degree grid, no name
+    t.set_config(|c| c["live"]["publicPrecision"] = json!("city"));
+    t.write(&format!("gps/{ym}.jsonl"), &format!("[{}, -10.4, -150.6]\n", now - 7 * 3600));
+    let r = t.get("/api/live", &[]).await.json();
+    assert_eq!((r["lat"].as_f64(), r["lon"].as_f64(), r["place"].is_null()), (Some(-10.0), Some(-151.0), true));
+    // hidden around home, off when the owner says so
+    t.set_config(|c| c["live"]["hideAround"] = json!([{"lat": -10.4, "lon": -150.6, "radiusM": 5000}]));
+    assert!(t.get("/api/live", &[]).await.json()["position"].is_null());
+    t.set_config(|c| c["live"]["public"] = json!(false));
+    assert_eq!(t.get("/api/live", &[]).await.json(), json!({"enabled": false}));
+}
+
 // ---------- the readers' forecast (api/weather, weather/forecast.json) ----------
 
 /// A stand-in for the open-meteo forecast; counts its calls, answers 500 while `down` is set.
@@ -811,9 +840,32 @@ async fn expired_session_greets_by_name() {
 #[tokio::test(flavor = "multi_thread")]
 async fn bad_sign_in_input() {
     let t = setup().await;
-    for b in [json!({"name": "A", "email": "nope"}), json!({"name": "", "email": "a@b.ch"}), json!({"name": "A", "email": "a b@c.ch"}), json!({"name": "A", "email": "a@b"})] {
+    for b in [json!({"name": "A", "email": "nope"}), json!({"name": "A", "email": "a b@c.ch"}), json!({"name": "A", "email": "a@b"})] {
         assert_eq!(t.post("/api/auth/start", &[], b.clone()).await.status, 400, "{b}");
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sign_in_with_only_the_email_keeps_the_known_name() {
+    let t = setup().await;
+    // PER-19: the start page asks only the e-mail; the name comes from guests.json, later from the reader list
+    t.write("guests.json", &json!([{"email": "anna@example.com", "name": "Anna"}]).to_string());
+    assert_eq!(t.post("/api/auth/start", &[], json!({"email": "anna@example.com"})).await.status, 200);
+    let m = t.mail(0).await.expect("mail sent");
+    assert!(m.body.starts_with("Hallo Anna"), "{}", m.body);
+    let r = t.post("/api/auth/verify", &[], json!({"email": "anna@example.com", "code": code_of(&m)})).await.json();
+    assert_eq!(r["name"], "Anna");
+    // again with an empty name: the reader keeps hers
+    t.post("/api/auth/start", &[], json!({"name": "", "email": "anna@example.com"})).await;
+    let m = t.mail(1).await.expect("second mail");
+    assert_eq!(t.post("/api/auth/verify", &[], json!({"email": "anna@example.com", "code": code_of(&m)})).await.json()["name"], "Anna");
+    // approved without a name: the mail greets the part before the @, the reader list keeps no made-up name
+    t.post("/api/readers/approve", &[("authorization", &format!("Bearer {SYNC}"))], json!({"email": "bo@example.com"})).await;
+    t.post("/api/auth/start", &[], json!({"email": "bo@example.com"})).await;
+    assert!(t.mail(2).await.expect("mail to bo").body.starts_with("Hallo bo"));
+    // unknown address: the same answer, no mail
+    assert_eq!(t.post("/api/auth/start", &[], json!({"email": "eve@example.com"})).await.status, 200);
+    assert_eq!(t.mails().len(), 3);
 }
 
 // ---------- comments and reactions ----------
@@ -1293,7 +1345,8 @@ async fn group_link_lets_a_stranger_sign_up_into_the_group() {
     assert_eq!(t.get("/api/me", &[("cookie", &c)]).await.json()["invite"], json!({"group": "family"}));
     assert!(t.get("/api/me", &[]).await.json().get("invite").is_none());
 
-    // a stranger (not in guests.json, allow = invited) signs up from there
+    // a stranger (not in guests.json, allow = invited) signs up from there; through a link the first name is needed
+    assert_eq!(t.post("/api/auth/start", &[("cookie", &c)], json!({"email": "dora@example.ch"})).await.status, 400);
     assert_eq!(t.post("/api/auth/start", &[("cookie", &c)], json!({"name": "Dora", "email": "dora@example.ch"})).await.status, 200);
     let m = t.mail(0).await.expect("link sign-up gets a mail");
     assert_eq!(m.to, "dora@example.ch");

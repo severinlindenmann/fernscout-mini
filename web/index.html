@@ -13,6 +13,8 @@
   var th = s.theme && s.theme !== 'auto' ? s.theme : (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light');
   d.dataset.theme = th === 'light' ? 'light' : 'dark';
   d.dataset.fs = s.fs || 'l'; /* Gross unless the reader chose another size */
+  /* PER-17: nothing of the trip or the sign-in shows until the page knows who is looking (app.js ends it) */
+  d.classList.add('boot'); setTimeout(function () { d.classList.remove('boot'); }, 10000);
 })();
 </script>
 <link rel="preconnect" href="https://server.arcgisonline.com" crossorigin>
@@ -22,9 +24,9 @@
 <link rel="stylesheet" href="lib/brand/brand.css">
 <link rel="icon" href="lib/brand/logo/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="lib/leaflet.css">
-<link rel="stylesheet" href="style.css?v=a8f7a744">
-<link rel="stylesheet" href="map.css?v=d306d495">
-<link rel="stylesheet" href="ui.css?v=363f693f">
+<link rel="stylesheet" href="style.css?v=6a91b220">
+<link rel="stylesheet" href="map.css?v=235723c7">
+<link rel="stylesheet" href="ui.css?v=560b7bed">
 <link rel="stylesheet" href="data.css?v=463db980">
 </head>
 <body>
@@ -83,6 +85,7 @@
   <button id="lInfo" type="button"></button>
 </section>
 
+<div id="peekBar" hidden><span id="peekT"></span><button id="peekIn" class="btn dark" type="button"></button></div>
 <div id="planPill" class="mpill" hidden></div>
 <div id="veil" hidden></div>
 <div id="sheet" role="dialog" aria-modal="true" hidden></div>
@@ -92,9 +95,9 @@
 <script src="lib/leaflet.js"></script>
 <script src="lib/topojson-client.min.js"></script>
 <script src="lib/icons.js"></script>
-<script src="api.js?v=3ec5c35c"></script>
-<script src="kit.js?v=e02ee831"></script>
-<script src="icons-more.js?v=4ed61163"></script>
-<script src="app.js?v=a71b37ff"></script>
+<script src="api.js?v=cd2af3bf"></script>
+<script src="kit.js?v=7d584f8d"></script>
+<script src="icons-more.js?v=a7def6b1"></script>
+<script src="app.js?v=bd7b3127"></script>
 </body>
 </html>

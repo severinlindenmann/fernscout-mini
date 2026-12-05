@@ -173,6 +173,15 @@
     map.warmTiles = center => { if (baseL && baseL._map && baseL._update) baseL._update(center); };
     L.control.attribution({ prefix: false, position: M.LOOK ? 'topleft' : 'topright' } /* top left in the draft: on desktop the bottom corner sat under the replay bar (web/test overlap check) */).addTo(map); /* FERN-36 draft: in a corner, away from the clock */
     const attr = el.querySelector('.leaflet-control-attribution');
+    /* PER-25: the credit shows small when the map opens and folds to a round '©' after 5 s; a tap opens it for 8 s
+       (the map data licences want it shown and always reachable, not removed) */
+    if (attr) {
+      const fold = () => { attr.classList.add('fold'); attr.setAttribute('aria-expanded', 'false'); };
+      attr.setAttribute('role', 'button'); attr.tabIndex = 0; setTimeout(fold, 5000);
+      const flip = () => { clearTimeout(attr._t); if (!attr.classList.contains('fold')) { fold(); return; } attr.classList.remove('fold'); attr.setAttribute('aria-expanded', 'true'); attr._t = setTimeout(fold, 8000); };
+      attr.addEventListener('click', flip); attr.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
+      attr.setAttribute('aria-label', attr.textContent);
+    }
     const fade = () => {
       const o = Math.max(0, Math.min(1, (map.getZoom() - 4.25) / 1));
       tp.style.opacity = o; lp.style.opacity = o; if (attr) attr.style.opacity = o;
