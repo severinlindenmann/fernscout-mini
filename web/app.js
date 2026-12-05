@@ -1817,7 +1817,9 @@
   /* PER-23: where a trip really was. The middle of the box around its route put Thailand near Dubai (the box holds the
      flight from home); now: the route point with the most other points within 300 km, and the part of the route
      within 1500 km of it (the trip without the way there and back) */
-  function tripArea(R) {
+  /* PER-54: the server's centre counts every day, so one photo at the home airport cannot pull the pin away */
+  function tripArea(R, c) {
+    if (c) { const near = R.filter(b => Mini.dist(c, b) < 500); return L.latLngBounds(near.length ? near : [c]); }
     if (R.length < 3) return L.latLngBounds(R);
     let best = R[0], bn = -1;
     for (const a of R) { let n = 0; for (const b of R) if (Mini.dist(a, b) < 300) n++; if (n > bn) { bn = n; best = a; } }
@@ -1833,7 +1835,7 @@
     const pins = {}, spots = [];
     trips.forEach(tr => {
       const R = ROUTES[tr.id]; if (!R || R.length < 1) return;
-      spots.push({ tr, ll: tripArea(R).getCenter() });
+      spots.push({ tr, ll: tr.center ? L.latLng(tr.center) : tripArea(R).getCenter() });
     });
     /* pins closer than 52 px become one pin with a count; tapping it zooms in until they part */
     const pinLayer2 = L.layerGroup().addTo(allLayer);
@@ -1881,7 +1883,7 @@
     map.setVisited(tr.countries || [], allLayer._cc, 'tint2');
     $$('#allstrip .allcard').forEach(c => c.classList.toggle('sel', c.dataset.id === id));
     const card = $(`#allstrip .allcard[data-id="${id}"]`); if (card && fromMap) card.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'center' });
-    const R = ROUTES[id]; if (R && R.length) fitB(tripArea(R), { fly: true, duration: .8, maxZoom: 7, pads: allPads() });
+    const R = ROUTES[id]; if (R && R.length) fitB(tripArea(R, tr.center), { fly: true, duration: .8, maxZoom: 7, pads: allPads() });
   }
   function closeAll(openId) {
     if (allLayer) { allLayer._off(); allLayer.remove(); allLayer = null; } allSel = null; const ui = $('#allui'); if (ui) ui.remove();
