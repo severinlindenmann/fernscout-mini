@@ -10,6 +10,7 @@ sign-in (branch FERN-12-travel-test or later): the repo's own `server/` when it 
 | syntax | a page script that does not parse |
 | languages (code) | a key of the German tables missing in en or hu; German UI text written into app.js (`i18n-static.js`, uses a JS parser). The owner's laptop sync panel is excepted between `i18n-owner-start` / `i18n-owner-end`. |
 | screens | page error, failed request, sideways scroll, "undefined"/"NaN"/…, a control without a name, a phone tap target under 44 px; today's look and draft E, every tab, trips, Alle Reisen |
+| fit | on a small phone (320, 360 px; de, en, hu) a control or text runs past the screen edge or out of a parent that hides overflow (home, every tab, an opened day down to its last button) |
 | languages (screen) | German UI text visible or read out in en/hu (trip content is allowed) |
 | overlaps | two map marks touching at zoom 7–12 (photo pins, day numbers, live dot and label); floating controls covering each other |
 | replay | real clicks on play/speed/pause keep the right state; card and bar show the same day; camera moves at most 90 px per frame and does not zoom in and out; the replay starts at the start of the line; on a slow connection every card photo is ready when its card shows |
