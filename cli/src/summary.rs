@@ -13,6 +13,7 @@ pub struct Counts {
     pub routes: usize,
     pub settings: bool,
     pub guests: bool,
+    pub plan: bool,
     pub figures: usize,
     pub logs: usize,
     pub other: usize,
@@ -32,6 +33,7 @@ impl Counts {
         match parts.as_slice() {
             ["config.json"] => self.settings = true,
             ["guests.json"] => self.guests = true,
+            ["plan.json"] => self.plan = true,
             ["gps" | "weather", ..] => self.logs += 1,
             ["figures", ..] => self.figures += 1,
             ["trips", _, "trip.json"] => {
@@ -53,7 +55,7 @@ impl Counts {
 
     pub fn to_json(&self) -> Value {
         json!({"tripsNew": self.trips_new, "tripsChanged": self.trips_changed, "daysNew": self.days_new, "daysChanged": self.days_changed,
-               "photos": self.photos, "videos": self.videos, "routes": self.routes, "settings": self.settings, "guests": self.guests,
+               "photos": self.photos, "videos": self.videos, "routes": self.routes, "settings": self.settings, "guests": self.guests, "plan": self.plan,
                "figures": self.figures, "logs": self.logs, "other": self.other})
     }
 
@@ -87,6 +89,9 @@ impl Counts {
         }
         if self.guests {
             w.push(if de { "Gästeliste geändert".into() } else { "guest list changed".into() });
+        }
+        if self.plan {
+            w.push(if de { "Reiseplan geändert".into() } else { "trip plan changed".into() });
         }
         if self.figures > 0 {
             w.push(if de { n(self.figures, "Figur", "Figuren") } else { n(self.figures, "figure", "figures") });
