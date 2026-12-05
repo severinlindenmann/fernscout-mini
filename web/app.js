@@ -571,7 +571,7 @@
     /* f01: the plan is framed on its stops (sheet padding, max zoom 3); with no stops the world at zoom 1.5 */
     if (!o.keep) {
       const pts = PLAN.map(s => [s.lat, shL(s.lon)]);
-      if (pts.length) fitB(L.latLngBounds(pts), { maxZoom: 3, fly: o.fly, pads: desktop() ? pads() : { tl: [24, 72], br: [24, sheetH() + 16] } });
+      if (pts.length) fitB(L.latLngBounds(pts), { maxZoom: 3, fly: o.fly, pads: desktop() ? pads() : { tl: [24, 72], br: [96, sheetH() + 16] } }); /* br 96: room for the names right of the last stops */
       else map.setView([20, 10], 1.5, { animate: false });
     }
     $('#planPill').hidden = true;
@@ -1043,7 +1043,7 @@
       b.hidden = b.dataset.t === 'budget' ? (!hasBudget() || planTabs) : ((planTabs || looking) && b.dataset.t === 'weather');
     });
     placeTabInd();
-    { const cv = INDEX && INDEX.trips.find(x => x.id === TRIP.id), tc = $('#tcover'); tc.hidden = !(cv && cv.cover && !plan); if (!tc.hidden) tc.src = Mini.img(cv.cover, 160); }
+    { const cv = INDEX && INDEX.trips.find(x => TRIP && x.id === TRIP.id), tc = $('#tcover'); tc.hidden = !(cv && cv.cover && !plan); if (!tc.hidden) tc.src = Mini.img(cv.cover, 160); }
     if (looking) { $('#acc').innerHTML = `${I('log-in', 18)}<span>${esc(t('signInB'))}</span>`; $('#acc').title = t('signInB'); $('#acc').setAttribute('aria-label', t('signInB')); } else {
     $('#acc').innerHTML = `${I('circle-user', 18)}<span>${esc(S.guest ? S.guest.name : myName())}</span>`; $('#acc').title = t('menu'); $('#acc').setAttribute('aria-label', t('menu')); if (Mini.LOOK) { const nm = S.guest ? S.guest.name : myName(); $('#acc').title = nm; $('#acc').setAttribute('aria-label', t('accL', nm)); } }
     $('#hint').hidden = !(S.hint && tab === 'days' && mapMode === 'trip') || false || false; $('#hintT').textContent = t('hintDay'); $('#hintX').innerHTML = I('x', 16, 2); $('#hintX').setAttribute('aria-label', t('hintX'));
@@ -1057,7 +1057,7 @@
     { /* PER-24: a clear way to the other trips, not only the small arrow next to the title */ let ot = $('#otherTrips'); if (!ot) { ot = document.createElement('button'); ot.id = 'otherTrips'; ot.type = 'button'; ot.className = 'btn line'; $('#phead .sub').after(ot); ot.onclick = () => $('#title').click(); }
       ot.innerHTML = I('map', 18, 2) + `<span>${esc(uiT('otherTrips'))}</span>`; ot.hidden = mapMode !== 'trip'; }
     $('#hmap').innerHTML = I('map', 22); $('#hmap').setAttribute('aria-label', t('overview')); $('#pkc').innerHTML = I('chevron-up', 20, 2); $('#grabT').textContent = uiT('moreB');
-    { const jn = $('#jumpNew'), E = TRIP.entries, last = E[E.length - 1]; if (jn && last && !plan) { jn.innerHTML = `<span><b>${esc(uiT('newest'))}</b> · ${esc(fd(last.date))} · ${title(last)}</span>${I('chevron-down', 18, 2)}`; jn.onclick = () => selectDay(E.length - 1, true); } }
+    { const jn = $('#jumpNew'), E = TRIP ? TRIP.entries : [], last = E[E.length - 1]; if (jn && last && !plan) { jn.innerHTML = `<span><b>${esc(uiT('newest'))}</b> · ${esc(fd(last.date))} · ${title(last)}</span>${I('chevron-down', 18, 2)}`; jn.onclick = () => selectDay(E.length - 1, true); } }
     renderDayHd(); placeHup(); if (!replaying) requestAnimationFrame(snapRows); /* the head changed height: realign the rows */
     dataHead();
   }
@@ -1066,7 +1066,7 @@
   /* the opened day gets its own header (B, D) or a bar under a one-line trip header (C); the other rows step aside */
   function renderDayHd() {
     const el = $('#dayhd'); if (!el) return;
-    const on = openIdx >= 0 && tab === 'days' && mapMode === 'trip' && !!TRIP.entries[openIdx];
+    const on = openIdx >= 0 && tab === 'days' && mapMode === 'trip' && !!TRIP && !!TRIP.entries[openIdx];
     document.body.classList.toggle('dayopen', on); if (!on) { el.innerHTML = ''; return; }
     const e = TRIP.entries[openIdx], n = TRIP.entries.length, arrow = (id, ic, lab, dis) => `<button type="button" class="dnav" id="${id}" aria-label="${esc(lab)}"${dis ? ' disabled' : ''}>${I(ic, 22, 2)}</button>`;
     el.innerHTML = `<button type="button" class="dback txt" id="dBack" aria-label="${esc(t('allDaysL'))}">${I('arrow-left', 18, 2)}<span>${esc(t('allDays'))}</span></button>` +
@@ -1775,6 +1775,7 @@
   const tripsOpen = (id, el) => { if (id === '__plan') { openPlan(); return; } openTrip(id, el); };
   /* the list of all trips as its own full-height sheet */
   function openTripsSheet() {
+    if (!TRIP) return; /* only the plan is public: there is no other trip to pick */
     const m = tripsMeta();
     openSheet(`<div class="shead tsh"><h2>${esc(t('tripsH'))}</h2><span class="muted">${esc(t('tripsSince', m.n, m.y))}</span><button class="round tsx" id="tsx" aria-label="${esc(t('close'))}">${I('x', 20, 2)}</button></div><div class="tsbody" id="tsb">${Mini.LOOK ? `<button class="allbtn" id="allGo">${I('globe', 20)}<span><b>${esc(t('allMap'))}</b><small>${esc((() => { const tt = INDEX.trips.filter(x => (x.from || '') <= TODAY), cc = new Set(tt.flatMap(x => x.countries || [])); return t('nTrips', tt.length) + ' · ' + t('nLands', cc.size); })())}</small></span>${I('chevron-right', 18)}</button>` : ''}${tripsHTML()}</div>`, null, 'tripsheet');
     const root = $('#tsb'); bindTrips(root, (id, el) => { popLayer(); setTimeout(() => tripsOpen(id, el), 280); });
@@ -1789,7 +1790,7 @@
   function renderPlanBody() {
     const pb = $('#pbody'), q = "b", left = daysTo('2027-03-01');
     const mon = s => new Date('2027-' + s.from + 'T12:00:00').toLocaleDateString(loc(), { month: 'long' });
-    const back = `<button class="ghostlink" id="planBack">${I('arrow-left', 16, 2)}<span>${esc(t('backTo', LIVET.title))}</span></button>`;
+    const back = LIVET ? `<button class="ghostlink" id="planBack">${I('arrow-left', 16, 2)}<span>${esc(t('backTo', LIVET.title))}</span></button>` : '';
     const all = PLAN.map((s2, i) => ({ ...s2, k: 'p' + i })).concat(OPTS.map((o, i) => ({ ...o, k: 'o' + i, opt: true }))).sort((a, b) => a.from.localeCompare(b.from) || (a.opt ? 1 : 0) - (b.opt ? 1 : 0));
     const wxs = s2 => s2.tx != null ? `<small>${Math.round(s2.tn)}–${deg(s2.tx)}</small>` : '';
     const rows = all.map(s2 => `<li${s2.opt ? ' class="opt"' : ''}><button type="button" class="pgo" data-k="${s2.k}"><span class="pn">${esc(s2.n)}${s2.opt ? ' <em>offen</em>' : ''}<small>${esc(s2.opt ? s2.why || cName(s2.c) : cName(s2.c))}</small></span><span class="pm">${esc(mon(s2))}${wxs(s2)}</span></button></li>`).join('');
@@ -2322,6 +2323,8 @@
     if (!started) {
       started = true; if (haloLayer) { haloLayer.remove(); haloLayer = null; }
       setSnap('mid', { refocus: false });
+      if (!TRIP) { mapMode = 'plan'; tab = 'plan'; } /* only the 2027 plan is public (no trip for this visitor): it is the page */
+      document.body.classList.toggle('planonly', !TRIP);
       renderHead(); renderTab(); buildTicks(); map.invalidateSize(); bootDone();
       justSignedIn = false;
       /* r7 (owner G): open what matters now: a running trip, else the planned trip, else the newest one.
@@ -2344,7 +2347,7 @@
         await showTrip({ fly: was, duration: 0.8 });renderHead();
       }
       /* PER-24: once per browser, three steps for the first visit */
-      if (!S.howto && !replaying) setTimeout(() => { if (S.howto || replaying || stranger()) return; S.howto = 1; save();
+      if (!S.howto && !replaying) setTimeout(() => { if (S.howto || replaying || stranger() || !TRIP) return; S.howto = 1; save();
         openSheet(`<h2>${esc(uiT('howH'))}</h2><ol class="howto"><li>${esc(uiT('how1'))}</li><li>${esc(uiT('how2'))}</li><li>${esc(uiT('how3'))}</li></ol><div class="acts2"><button class="btn dark" id="howOk">${esc(uiT('howOk'))}</button></div>`);
         $('#howOk').onclick = popLayer; $('#howOk').focus({ preventScroll: true }); }, 1500);
     } else refreshAll();

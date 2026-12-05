@@ -370,3 +370,6 @@ html:root #grab{height:48px;flex-direction:column;gap:6px}html:root #grab i{widt
 #grabT{font-size:0.875rem;color:var(--mute);font-weight:500}body[data-snap=full] #grabT{display:none}
 html:root body.hcol #grab{height:6px}
 .howto{margin:14px 0 6px 20px;display:grid;gap:12px;font-size:1.0625rem;line-height:1.45}
+/* only the 2027 plan is public: its short title is never cut next to the sign-in button */
+html:root body[data-mode=plan] #title .ttt{white-space:normal;overflow:visible}
+html:root body.planonly #title svg{display:none}html:root body.planonly #title,html:root body.planonly #title .ttb{cursor:default}
