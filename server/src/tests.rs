@@ -1604,7 +1604,9 @@ async fn stranger_json_has_nothing_guest_only() {
     assert_eq!(idx.status, 200);
     no_secret("index", &idx.body);
     let trips = idx.json()["trips"].as_array().unwrap().clone();
-    assert_eq!(trips.len(), 1, "only the public trip is listed");
+    // the example content has more public trips; the guest-only one must not be among them
+    assert!(trips.iter().all(|r| r["id"] != "geheimreise"), "the guest-only trip is not listed");
+    assert!(trips.iter().any(|r| r["id"] == TRIP));
     let p = t.get(&format!("/api/trips/{TRIP}.json"), &[]).await;
     assert_eq!(p.status, 200);
     no_secret("public trip", &p.body);
@@ -1629,7 +1631,7 @@ async fn stranger_json_has_nothing_guest_only() {
     }
     assert_eq!(pj["people"], json!(["Test"]), "only the nickname of a person");
     // index counts are counts of what a stranger can open, not of everything
-    let row = &trips[0];
+    let row = trips.iter().find(|r| r["id"] == TRIP).unwrap();
     assert_eq!(row["days"], json!(2));
     let photos: usize = pj["entries"].as_array().unwrap().iter().map(|e| e["media"].as_array().unwrap().len()).sum();
     assert_eq!(row["photos"], json!(photos));
@@ -1790,7 +1792,7 @@ async fn a_trip_with_only_guest_days_shows_no_track_hint() {
         std::fs::write(&p, v.to_string()).unwrap();
     }
     let idx = t.get("/api/index.json", &[]).await.json();
-    let row = &idx["trips"][0];
+    let row = idx["trips"].as_array().unwrap().iter().find(|r| r["id"] == TRIP).unwrap();
     assert_eq!(row["days"], json!(0));
     assert_eq!(row["photos"], json!(0));
     assert_eq!(row["hasTrack"], json!(false), "no hint that a route exists");
