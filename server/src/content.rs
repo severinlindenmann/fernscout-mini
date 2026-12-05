@@ -261,6 +261,7 @@ pub fn build_trip(content: &Path, id: &str, cfg: &Value, stamp: u64) -> Result<T
 /// What a visitor without a session gets: no costs, no budget, no guest-only days or photos, and nothing
 /// derived from them (track pieces of guest days, their countries, a guest photo as cover).
 fn public_view(t: &Value) -> Value {
+    let guest_dates: HashSet<String> = t["entries"].as_array().into_iter().flatten().filter(|e| e["vis"] != "public").filter_map(|e| e["date"].as_str().map(String::from)).collect();
     let mut t = t.clone();
     let o = t.as_object_mut().unwrap();
     o.remove("budget");
@@ -276,7 +277,9 @@ fn public_view(t: &Value) -> Value {
         }
     }
     let es = o["entries"].as_array().cloned().unwrap_or_default();
-    let days: HashSet<String> = es.iter().filter_map(|e| e["date"].as_str().map(String::from)).collect();
+    // a track piece is public only when its date has a public entry and no guest entry: a guest entry on the
+    // same date (a side trip) would otherwise show where it was through the route
+    let days: HashSet<String> = es.iter().filter_map(|e| e["date"].as_str().map(String::from)).filter(|d| !guest_dates.contains(d)).collect();
     if let Some(Value::Array(segs)) = o.get_mut("track") {
         segs.retain(|s| s["day"].as_str().map(|d| days.contains(d)).unwrap_or(false));
     }
@@ -310,7 +313,8 @@ fn index_row(t: &Value, public: bool) -> Value {
     row.insert("days".into(), json!(es.len()));
     row.insert("photos".into(), json!(es.iter().map(|e| e["media"].as_array().map(|m| m.len()).unwrap_or(0)).sum::<usize>()));
     row.insert("center".into(), if lls.is_empty() { Value::Null } else { json!([lls.iter().map(|l| l.0).sum::<f64>() / n, lls.iter().map(|l| l.1).sum::<f64>() / n]) });
-    row.insert("hasTrack".into(), json!(!t["track"].is_null()));
+    // an empty list (every piece was a guest day) is no track: do not hint that one exists
+    row.insert("hasTrack".into(), json!(t["track"].as_array().map(|a| !a.is_empty()).unwrap_or(false)));
     let route = route_of(t);
     if route.len() > 1 {
         row.insert("route".into(), json!(route));

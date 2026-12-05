@@ -73,6 +73,7 @@ pub async fn media(State(app): S, Path((trip, day, file)): Path<(String, String,
         *req.headers_mut() = headers.clone();
         let mut resp = ServeFile::new(&path).oneshot(req).await.map_err(|_| err(500, "serve"))?.into_response();
         resp.headers_mut().insert(header::CACHE_CONTROL, cc.parse().unwrap());
+        resp.headers_mut().insert(header::VARY, crate::VARY_READER.parse().unwrap());
         return Ok(resp);
     };
 
@@ -83,6 +84,7 @@ pub async fn media(State(app): S, Path((trip, day, file)): Path<(String, String,
     h.insert(header::ETAG, etag.parse().unwrap());
     h.insert(header::CACHE_CONTROL, cc.parse().unwrap());
     h.insert(header::CONTENT_TYPE, "image/jpeg".parse().unwrap());
+    h.insert(header::VARY, crate::VARY_READER.parse().unwrap());
     if headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()) == Some(etag.as_str()) {
         return Ok((StatusCode::NOT_MODIFIED, h).into_response());
     }

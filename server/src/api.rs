@@ -14,8 +14,9 @@ use tokio::io::AsyncWriteExt;
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
+/// Answers of token and reader endpoints (sync, GPS, now, comments, sign-in): never cached anywhere.
 pub fn json(v: Value) -> Response {
-    ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-store")], v.to_string()).into_response()
+    ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "private, no-store")], v.to_string()).into_response()
 }
 
 // ---------- tokens ----------
