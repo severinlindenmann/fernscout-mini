@@ -29,7 +29,7 @@
   /* kept in this browser: language, theme, text size, hints, which days were seen. Who is signed in comes from the
      server (api/me), the preview state from api/preview. */
   const KEY = 'fernscout-mini';
-  const defaults = () => ({ guest: null, known: null, lang: 'de', local: false, as: 'guest', synced: false, hint: false, seen: {}, lastVisit: null, theme: null, fs: 'l' }); /* text size Gross by default (owner, 29 Nov) */
+  const defaults = () => ({ guest: null, known: null, lang: 'de', local: false, as: 'guest', synced: false, hint: false, seen: {}, lastVisit: null, theme: null, fs: 'l', pos: null, seenTo: {} }); /* PER-21: pos = {trip, date} last looked at; seenTo = newest day seen per trip */ /* text size Gross by default (owner, 29 Nov) */
   let S = defaults();
   try { S = { ...defaults(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -538,7 +538,8 @@
     map.setMinZoom(1.5);
     applyVisited();
     const n = TRIP.entries.length, play = o.play && !reduced();
-    thread = Mini.thread(map, TRIP, { start: o.keep ? curIdx : play ? 0 : n - 1 });
+    const from = play ? Math.max(0, Math.min(n - 2, o.from || 0)) : 0; /* PER-21: replay only the days that are new */
+    thread = Mini.thread(map, TRIP, { start: o.keep ? curIdx : play ? from : n - 1 });
     if (openIdx >= 0 && thread) thread.focus(TRIP.entries[openIdx].date);
     if (!o.keep) { const fr = overviewFrame(); fitB(fr.b, { fly: o.fly, pads: fr.pads, maxZoom: fr.maxZoom, duration: o.duration }); }
     if (TRIP.id === LIVE && PLAN) { planLayer = drawPlan(false); planVis(); }
@@ -550,7 +551,7 @@
     pinSig = '';renderPins(); requestAnimationFrame(() => typeof declutter === 'function' && declutter());
     setPlayIcon(false);
     if (o.keep) return;
-    if (play) { updateDayUI(0, true); if (o.fly) setTimeout(() => { if (started && thread && mapMode === 'trip' && !replaying) replay(); }, 1150); else replay(); }
+    if (play) { updateDayUI(from, true); if (o.fly) setTimeout(() => { if (started && thread && mapMode === 'trip' && !replaying) replay(from); }, 1150); else replay(from); }
     else updateDayUI(n - 1, true);
   }
   function showPlan(o = {}) {
@@ -949,9 +950,11 @@
     }
   }
   const rbkHTML = r => `<b>${esc(t('rbk', r.i, r.n))}</b>`;
+  /* PER-21: the trip and day the reader looked at last; the next visit opens there */
+  function rememberPos(i) { const e = TRIP && TRIP.entries[i]; if (!e || mapMode !== 'trip') return; S.pos = { trip: TRIP.id, date: e.date }; save(); }
   function selectDay(i, scrollList) {
     if (!thread) return;
-    stopReplay(); dismissHint();
+    stopReplay(); dismissHint(); rememberPos(i);
     thread.to(i, clamp(260 + 150 * Math.abs(i - thread.day), 380, 900), () => {
       pinSig = '';renderPins();
     }); updateDayUI(i, true); focusDay(i); renderDayLabel();
@@ -1783,7 +1786,7 @@
     TRIP = tr; curIdx = tr.entries.length - 1; openIdx = -1; tab = 'days'; Object.keys(scrollMem).forEach(k => { scrollMem[k] = undefined; });
     /* the list crossfades while the map flies from the old trip to the new one (decides how) */
     swap(() => { renderHead(); renderDays(); buildTicks(); }, 1, 'trip', src);
-    await showTrip({ fly: started }); renderHead();
+    await showTrip({ fly: started }); renderHead(); rememberPos(TRIP.entries.length - 1);
     if (!desktop()) collapse();
   }
 
@@ -2286,13 +2289,25 @@
       started = true; if (haloLayer) { haloLayer.remove(); haloLayer = null; }
       setSnap('mid', { refocus: false });
       renderHead(); renderTab(); buildTicks(); map.invalidateSize(); bootDone();
-      const play = justSignedIn; justSignedIn = false;
-      /* r7 (owner G): open what matters now: a running trip, else the planned trip, else the newest one */
-      const sv = startView();
-      if (sv === 'plan') { openPlan(); }
+      justSignedIn = false;
+      /* r7 (owner G): open what matters now: a running trip, else the planned trip, else the newest one.
+         PER-21: new days on the live trip since this browser last saw it: replay from the last seen day to the newest
+         (never from the start). Nothing new: back to the trip and day the reader looked at last. First visit: no replay. */
+      const sv = startView(), E = LIVET ? LIVET.entries : [], seen = S.seenTo && LIVET ? S.seenTo[LIVET.id] : null;
+      const fresh = seen ? E.findIndex(e => e.date > seen) : -1;
+      const pos = S.pos && INDEX.trips.some(x => x.id === S.pos.trip) ? S.pos : null;
+      if (LIVET && E.length) { S.seenTo = { ...(S.seenTo || {}), [LIVET.id]: E[E.length - 1].date }; save(); }
+      const dayOf = d => TRIP.entries.findIndex(e => e.date === d);
+      if (fresh >= 0 && sv === LIVE) {
+        await showTrip({ play: true, from: fresh - 1, fly: was, duration: 0.8 }); renderHead();
+      } else if (pos && fresh < 0) {
+        if (pos.trip !== TRIP.id) await openTrip(pos.trip); else { await showTrip({ fly: was, duration: 0.8 }); renderHead(); }
+        const i = dayOf(pos.date); if (i >= 0 && i < TRIP.entries.length - 1) selectDay(i, true);
+      }
+      else if (sv === 'plan') { openPlan(); }
       else if (sv !== LIVE) { openTrip(sv); }
       else {
-        await showTrip({ play, fly: was, duration: 0.8 });renderHead();
+        await showTrip({ fly: was, duration: 0.8 });renderHead();
       }
     } else refreshAll();
     ourTime();
