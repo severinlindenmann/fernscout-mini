@@ -174,3 +174,4 @@ html:root body.hcol #grabT{display:none} /* the collapsed 6 px handle showed hal
 @media (max-width:399px){.wf-b{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:12px}
   html:root #ctl :is(#replay,#fit,#here){padding:0 9px;gap:4px}}
 @media (max-width:359px){html:root #ctl #fit span{display:none}html:root #ctl #fit{padding:0 12px}} /* name stays in aria-label and title */
+@media (max-width:379px){html[lang=hu]:root #ctl #fit span{display:none}html[lang=hu]:root #ctl #fit{padding:0 12px}} /* the Hungarian words are longer */
