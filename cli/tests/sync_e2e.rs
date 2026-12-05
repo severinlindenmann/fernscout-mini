@@ -137,7 +137,7 @@ fn first_sync_sends_everything_second_sends_nothing() {
     assert_eq!(r1.sent.len(), n_content);
     assert_eq!(r1.logs_sent.len(), 2, "gps and weather logs go up once");
     let line = &r1.lines(true)[0];
-    assert!(line.starts_with("2 neue Reisen, 7 neue Tage, 6 Fotos, 1 Route, Einstellungen geändert, 3 Figuren, GPS und Wetter · 22 Dateien · "), "{line}");
+    assert!(line.starts_with("2 neue Reisen, 7 neue Tage, 6 Fotos, 1 Route, Einstellungen geändert, Reiseplan geändert, 3 Figuren, GPS und Wetter · 23 Dateien · "), "{line}");
     assert_same(&srv, &dir);
     assert!(dir.join(".mini/inbox.json").is_file());
 
