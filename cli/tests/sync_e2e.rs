@@ -137,7 +137,7 @@ fn first_sync_sends_everything_second_sends_nothing() {
     assert_eq!(r1.sent.len(), n_content);
     assert_eq!(r1.logs_sent.len(), 2, "gps and weather logs go up once");
     let line = &r1.lines(true)[0];
-    assert!(line.starts_with("1 neue Reise, 3 neue Tage, 6 Fotos, 1 Route, Einstellungen geändert, GPS und Wetter · 14 Dateien · "), "{line}");
+    assert!(line.starts_with("2 neue Reisen, 7 neue Tage, 6 Fotos, 1 Route, Einstellungen geändert, 3 Figuren, GPS und Wetter · 22 Dateien · "), "{line}");
     assert_same(&srv, &dir);
     assert!(dir.join(".mini/inbox.json").is_file());
 
@@ -444,12 +444,14 @@ fn an_empty_top_folder_is_never_deleted_without_asking() {
     std::fs::create_dir_all(dir.join("figures")).unwrap();
     std::fs::write(dir.join("figures/a.json"), "{}").unwrap();
     run(&c, &dir);
-    // figures/ gone here (unmounted, renamed): only one file, but still asked
+    // the example content has figures of its own: every file of the folder counts
+    let n = std::fs::read_dir(dir.join("figures")).unwrap().count();
+    // figures/ gone here (unmounted, renamed): only a few files, but still asked
     std::fs::remove_dir_all(dir.join("figures")).unwrap();
     let asked = AtomicBool::new(false);
     let r = sync::run(&c, &opts(&dir), &Shared::default(), &|_| { asked.store(true, Ordering::SeqCst); false }).unwrap();
     assert!(asked.load(Ordering::SeqCst));
-    assert_eq!(r.delete_skipped, 1);
+    assert_eq!(r.delete_skipped, n);
     assert!(srv.data.join("content/figures/a.json").is_file());
 }
 
@@ -757,7 +759,8 @@ fn sign_up_through(srv: &Srv, link: &str, name: &str, email: &str, mail_no: usiz
     let r = agent.get(link).call().unwrap();
     assert_eq!(r.status(), 303);
     let cookie = r.header("set-cookie").unwrap().split(';').next().unwrap().to_string();
-    assert_eq!(r.header("location"), Some("../"));
+    // back to the site (the link may also pass its code as ?invite=, for pages that send no cookies)
+    assert!(r.header("location").unwrap().starts_with("../"), "{:?}", r.header("location"));
     agent.post(&format!("{}api/auth/start", srv.url)).set("cookie", &cookie).send_json(json!({"name": name, "email": email})).unwrap();
     let code = mailed_code(srv, mail_no)?;
     let ok = agent.post(&format!("{}api/auth/verify", srv.url)).send_json(json!({"email": email, "code": code})).unwrap();
