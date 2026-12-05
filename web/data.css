@@ -168,3 +168,9 @@ body.rz-cover #phead{padding-left:96px}
 html:root .trip.two b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}
 #rcard .rc-t b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.25}
 #scrub #sdNo{margin-left:10px} /* the knob at the end reaches 9 px past the track */
+/* PER-51: everything fits on a phone (360 px and narrower too) */
+.daynav .btn{min-width:0;padding:0 10px;gap:6px;white-space:normal;line-height:1.2;text-align:center}.daynav .btn svg{flex:none}
+html:root body.hcol #grabT{display:none} /* the collapsed 6 px handle showed half the words */
+@media (max-width:399px){.wf-b{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:12px}
+  html:root #ctl :is(#replay,#fit,#here){padding:0 9px;gap:4px}}
+@media (max-width:359px){html:root #ctl #fit span{display:none}html:root #ctl #fit{padding:0 12px}} /* name stays in aria-label and title */
