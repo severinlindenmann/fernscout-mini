@@ -1,0 +1,119 @@
+{
+ "_comment": "Dummy plan of a next big trip for tests and the example site. Nothing real.",
+ "stops": [
+  {
+   "c": "FR",
+   "n": "Lyon",
+   "lat": 45.76,
+   "lon": 4.84,
+   "d": 3,
+   "from": "03-01",
+   "to": "03-03",
+   "tx": 13.1,
+   "tn": 3.2,
+   "rain": 30,
+   "sun": 5.6
+  },
+  {
+   "c": "FR",
+   "n": "Marseille",
+   "lat": 43.3,
+   "lon": 5.37,
+   "d": 3,
+   "from": "03-04",
+   "to": "03-06",
+   "tx": 15.0,
+   "tn": 6.1,
+   "rain": 20,
+   "sun": 7.1
+  },
+  {
+   "c": "FR",
+   "n": "Nizza",
+   "n_en": "Nice",
+   "lat": 43.7,
+   "lon": 7.27,
+   "d": 3,
+   "from": "03-07",
+   "to": "03-09",
+   "tx": 15.2,
+   "tn": 7.4,
+   "rain": 22,
+   "sun": 6.8
+  },
+  {
+   "c": "IT",
+   "n": "Genua",
+   "n_en": "Genoa",
+   "lat": 44.41,
+   "lon": 8.93,
+   "d": 3,
+   "from": "03-10",
+   "to": "03-12",
+   "tx": 14.6,
+   "tn": 7.9,
+   "rain": 30,
+   "sun": 5.9
+  },
+  {
+   "c": "IT",
+   "n": "Florenz",
+   "n_en": "Florence",
+   "lat": 43.77,
+   "lon": 11.26,
+   "d": 5,
+   "from": "03-13",
+   "to": "03-17",
+   "tx": 16.0,
+   "tn": 5.2,
+   "rain": 28,
+   "sun": 6.0
+  },
+  {
+   "c": "IT",
+   "n": "Rom",
+   "n_en": "Rome",
+   "lat": 41.9,
+   "lon": 12.5,
+   "d": 4,
+   "from": "03-18",
+   "to": "03-21",
+   "tx": 17.1,
+   "tn": 6.6,
+   "rain": 25,
+   "sun": 6.7,
+   "visibility": "guest"
+  }
+ ],
+ "options": [
+  {
+   "c": "FR",
+   "n": "Korsika",
+   "n_en": "Corsica",
+   "lat": 42.04,
+   "lon": 9.01,
+   "from": "03-22",
+   "when": "Ende März",
+   "when_en": "End of March",
+   "why": "Mit der Fähre ab Livorno, falls Zeit bleibt.",
+   "why_en": "By ferry from Livorno if there is time.",
+   "tx": 16.0,
+   "tn": 7.0,
+   "rain": 25
+  },
+  {
+   "c": "IT",
+   "n": "Sardinien",
+   "n_en": "Sardinia",
+   "lat": 39.22,
+   "lon": 9.12,
+   "from": "03-22",
+   "when": "Ende März",
+   "why": "Nur bei gutem Wetter.",
+   "tx": 17.0,
+   "tn": 8.0,
+   "rain": 30,
+   "visibility": "guest"
+  }
+ ]
+}

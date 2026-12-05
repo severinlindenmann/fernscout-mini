@@ -6,3 +6,4 @@
 - Repo: github.com/severinlindenmann/fernscout-mini (private). Push only your own branch and open a pull request; never push to main, never merge. No publish to the internet, nothing that costs money: ask the owner through orch ask.
 - Headless Chromium always with --use-mock-keychain --password-store=basic.
 - Work in your own git worktree and branch (git worktree add ../fernscout-mini-<ticket> -b <ticket-id>-<short>), small commits, PR to main.
+- Web changes: run `web/test/verify.sh` before saying done (stamps, syntax, languages, then browser checks on phone and desktop: screens, German text in en/hu, overlaps, replay, accessibility, approved pictures). Paste its last lines into the ticket handover. Details: web/test/README.md.

@@ -44,10 +44,10 @@ pub fn safe_name(c: &str) -> bool {
     safe_parts(c).map(|p| p.len() == 1).unwrap_or(false)
 }
 
-/// Paths the sync API may touch (relative to content/).
+/// Paths the sync API may touch (relative to content/). guests.json is the invite list (never served to readers).
 pub fn sync_allowed(parts: &[&str]) -> bool {
     match parts {
-        ["config.json"] => true,
+        ["config.json"] | ["guests.json"] | ["plan.json"] => true,
         [root, _, ..] => matches!(*root, "trips" | "gps" | "weather" | "figures"),
         _ => false,
     }
@@ -73,8 +73,13 @@ pub fn atomic_write(path: &Path, data: &[u8]) -> std::io::Result<()> {
     })
 }
 
-/// "YYYY-MM" for a unix timestamp (UTC), Hinnant civil-from-days.
+/// "YYYY-MM" for a unix timestamp (UTC).
 pub fn year_month(t: i64) -> String {
+    date(t)[..7].to_string()
+}
+
+/// "YYYY-MM-DD" for a unix timestamp (UTC), Hinnant civil-from-days.
+pub fn date(t: i64) -> String {
     let z = t.div_euclid(86400) + 719468;
     let era = z.div_euclid(146097);
     let doe = z.rem_euclid(146097);
@@ -84,15 +89,16 @@ pub fn year_month(t: i64) -> String {
     let mp = (5 * doy + 2) / 153;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = if m <= 2 { y + 1 } else { y };
-    format!("{y:04}-{m:02}")
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    format!("{y:04}-{m:02}-{d:02}")
 }
 
+/// Bytes from the OS random source. Panics if it cannot be read: codes, links, sessions and the fallback
+/// secret must never be predictable.
 pub fn random_bytes(n: usize) -> Vec<u8> {
     use std::io::Read;
     let mut b = vec![0u8; n];
-    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
-        let _ = f.read_exact(&mut b);
-    }
+    std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b)).expect("cannot read /dev/urandom");
     b
 }
 
@@ -138,4 +144,25 @@ pub fn merge_jsonl(existing: &str, incoming: &str) -> (String, usize) {
         out.push('\n');
     }
     (out, added)
+}
+
+/// "10.213.0.0/16" or a plain address (a /32 or /128): for MINI_TRUSTED_PROXIES.
+pub fn parse_net(s: &str) -> Option<(std::net::IpAddr, u8)> {
+    let (a, n) = match s.split_once('/') { Some((a, n)) => (a, Some(n)), None => (s, None) };
+    let ip: std::net::IpAddr = a.parse().ok()?;
+    let max = if ip.is_ipv4() { 32 } else { 128 };
+    let bits = match n { Some(n) => n.parse::<u8>().ok().filter(|b| *b <= max)?, None => max };
+    Some((ip, bits))
+}
+
+/// Whether `ip` lies in the range (same family only).
+pub fn in_net(ip: &std::net::IpAddr, net: &(std::net::IpAddr, u8)) -> bool {
+    use std::net::IpAddr::*;
+    let (a, b, bits) = match (ip, net.0) {
+        (V4(x), V4(y)) => (u32::from(*x) as u128, u32::from(y) as u128, 32u32),
+        (V6(x), V6(y)) => (u128::from(*x), u128::from(y), 128u32),
+        _ => return false,
+    };
+    let keep = net.1 as u32;
+    keep == 0 || (a >> (bits - keep)) == (b >> (bits - keep))
 }

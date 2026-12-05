@@ -1,0 +1,3 @@
+# a content folder: the owner's contacts and mini's own state never go into git
+content/private/
+content/.mini/

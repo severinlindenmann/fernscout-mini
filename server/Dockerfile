@@ -6,6 +6,8 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 RUN mkdir src && echo 'fn main(){}' > src/main.rs && cargo build --release && rm -rf src target/release/server target/release/deps/server*
 COPY src ./src
+# the dependency step left a newer placeholder build: make cargo rebuild the real program
+RUN touch src/main.rs
 RUN cargo build --release
 
 FROM debian:bookworm-slim

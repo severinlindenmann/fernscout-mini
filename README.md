@@ -7,7 +7,7 @@ A tiny iPhone app uploads GPS a few times a day. Claude skills ship in `skills/`
 | Folder | What |
 |---|---|
 | `server/` | Rust (axum) server: reads the content folder, image variants, sync API, GPS, sign-in, comments |
-| `cli/` | `mini` command: preview, sync (token from the Keychain) |
+| `cli/` | `mini` command: login (token in the Keychain), preview, sync; see `cli/README.md` |
 | `web/` | the reader front end (built from the round-7 mockup) |
 | `ios/` | iPhone GPS uploader |
 | `skills/` | Claude skills: new day, preview, sync, privacy check, setup server, generate figures |

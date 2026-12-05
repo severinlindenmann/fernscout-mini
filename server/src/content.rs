@@ -14,6 +14,12 @@ pub struct TripData {
     pub index_public: Option<Value>,
     /// "trip/day/file" of media a public visitor may see.
     pub public_media: HashSet<String>,
+    /// ids of published entries (what comments and reactions may point at).
+    pub day_ids: HashSet<String>,
+    /// "<entry id>/<file name>" of every photo and video of a published entry (what photo hearts may point at).
+    pub photo_ids: HashSet<String>,
+    /// file name in content/figures/ that draws this trip's travellers (own file, else the default party).
+    pub figure: Option<String>,
 }
 
 fn read_json(p: &Path) -> Option<Value> {
@@ -53,9 +59,39 @@ pub fn file_stamp(p: &Path) -> u64 {
     h.finish()
 }
 
+/// Size+mtime of every .svg in content/figures (the trip JSON names the figure file and its version).
+pub fn figures_stamp(content: &Path) -> u64 {
+    let mut h = DefaultHasher::new();
+    if let Ok(rd) = std::fs::read_dir(content.join("figures")) {
+        let mut v: Vec<_> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().map(|e| e == "svg").unwrap_or(false)).collect();
+        v.sort();
+        for p in v {
+            file_sig(&p, &mut h);
+        }
+    }
+    h.finish()
+}
+
+/// Version of a file for `?v=` (changes when its size or mtime changes).
+pub fn file_v(p: &Path) -> Option<String> {
+    let meta = std::fs::metadata(p).ok()?;
+    let mut h = DefaultHasher::new();
+    meta.len().hash(&mut h);
+    meta.modified().ok().hash(&mut h);
+    Some(format!("{:010x}", h.finish() & 0xff_ffff_ffff))
+}
+
+pub const DEFAULT_FIGURE: &str = "party-default.svg";
+
+/// A figure file name the server may serve: one plain name ending in .svg.
+pub fn figure_name_ok(n: &str) -> bool {
+    crate::util::safe_name(n) && n.len() > 4 && n.ends_with(".svg")
+}
+
 fn vis_of(item: Option<&str>, parent_public: bool) -> bool {
-    // public only if the parent is public AND the item does not say guest/private
-    parent_public && !matches!(item, Some("guest") | Some("private"))
+    // public only if the parent is public AND the item says nothing or "public"; any other value (a typo,
+    // "Guest", "friends") counts as guest, so a mistake never makes something public
+    parent_public && matches!(item, None | Some("public"))
 }
 
 fn str_of<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
@@ -85,8 +121,8 @@ pub fn build_trip(content: &Path, id: &str, cfg: &Value, stamp: u64) -> Result<T
     let default_vis = str_of(cfg, "visibility").unwrap_or("guest");
     let trip_public = match str_of(&t, "visibility") {
         Some("public") => true,
-        Some("guest") | Some("private") => false,
-        _ => default_vis == "public",
+        None => default_vis == "public",
+        _ => false,
     };
 
     let mut files: Vec<_> = std::fs::read_dir(tdir.join("entries"))
@@ -96,6 +132,7 @@ pub fn build_trip(content: &Path, id: &str, cfg: &Value, stamp: u64) -> Result<T
 
     let base_cur = t.pointer("/costs/budget/currency").and_then(|c| c.as_str()).unwrap_or("CHF").to_string();
     let mut entries = vec![];
+    let mut photo_ids = HashSet::new();
     let mut total = 0.0;
     for ep in files {
         let Some(e) = read_json(&ep) else { continue };
@@ -125,6 +162,7 @@ pub fn build_trip(content: &Path, id: &str, cfg: &Value, stamp: u64) -> Result<T
             let mut h = DefaultHasher::new();
             meta.len().hash(&mut h);
             meta.modified().ok().hash(&mut h);
+            photo_ids.insert(format!("{slug}/{}", parts[2]));
             media.push(json!({
                 "src": format!("media/{rel}"),
                 "v": format!("{:010x}", h.finish() & 0xff_ffff_ffff),
@@ -193,10 +231,20 @@ pub fn build_trip(content: &Path, id: &str, cfg: &Value, stamp: u64) -> Result<T
     trip.insert("countries".into(), json!(countries));
     trip.insert("entries".into(), Value::Array(entries));
     trip.insert("track".into(), track.unwrap_or(Value::Null));
+    // the travellers: trip.json "figures" names a file in content/figures, else <id>.svg, else the default party
+    let fdir = content.join("figures");
+    let figure = str_of(&t, "figures").map(|f| f.trim_start_matches("figures/").to_string()).filter(|f| figure_name_ok(f))
+        .into_iter().chain([format!("{id}.svg"), DEFAULT_FIGURE.to_string()])
+        .find(|f| figure_name_ok(f) && fdir.join(f).is_file());
+    trip.insert("figures".into(), match &figure {
+        Some(f) => json!(format!("figures/{f}?v={}", file_v(&fdir.join(f)).unwrap_or_default())),
+        None => Value::Null,
+    });
     let full = Value::Object(trip);
 
     let public = trip_public.then(|| public_view(&full));
     let public_media = public.as_ref().map(media_set).unwrap_or_default();
+    let day_ids = full["entries"].as_array().into_iter().flatten().filter_map(|e| e["id"].as_str().map(String::from)).collect();
     Ok(TripData {
         stamp,
         guest_json: serde_json::to_string(&full).map_err(|e| e.to_string())?,
@@ -204,10 +252,14 @@ pub fn build_trip(content: &Path, id: &str, cfg: &Value, stamp: u64) -> Result<T
         index_guest: index_row(&full, false),
         index_public: public.as_ref().map(|p| index_row(p, true)),
         public_media,
+        day_ids,
+        photo_ids,
+        figure,
     })
 }
 
-/// What a visitor without a guest token gets: no costs, no budget, no guest-only days or photos.
+/// What a visitor without a session gets: no costs, no budget, no guest-only days or photos, and nothing
+/// derived from them (track pieces of guest days, their countries, a guest photo as cover).
 fn public_view(t: &Value) -> Value {
     let mut t = t.clone();
     let o = t.as_object_mut().unwrap();
@@ -222,6 +274,18 @@ fn public_view(t: &Value) -> Value {
                 ms.retain(|m| m["vis"] == "public");
             }
         }
+    }
+    let es = o["entries"].as_array().cloned().unwrap_or_default();
+    let days: HashSet<String> = es.iter().filter_map(|e| e["date"].as_str().map(String::from)).collect();
+    if let Some(Value::Array(segs)) = o.get_mut("track") {
+        segs.retain(|s| s["day"].as_str().map(|d| days.contains(d)).unwrap_or(false));
+    }
+    let countries: std::collections::BTreeSet<String> = es.iter().filter_map(|e| e["cc"].as_str().map(String::from)).collect();
+    o.insert("countries".into(), json!(countries));
+    let images: Vec<String> = es.iter().flat_map(|e| e["media"].as_array().cloned().unwrap_or_default()).filter(|m| m["type"] == "image").filter_map(|m| m["src"].as_str().map(String::from)).collect();
+    let cover_ok = o["cover"].as_str().map(|c| images.iter().any(|i| i == c)).unwrap_or(false);
+    if !cover_ok {
+        o.insert("cover".into(), json!(images.first()));
     }
     t
 }
@@ -247,14 +311,123 @@ fn index_row(t: &Value, public: bool) -> Value {
     row.insert("photos".into(), json!(es.iter().map(|e| e["media"].as_array().map(|m| m.len()).unwrap_or(0)).sum::<usize>()));
     row.insert("center".into(), if lls.is_empty() { Value::Null } else { json!([lls.iter().map(|l| l.0).sum::<f64>() / n, lls.iter().map(|l| l.1).sum::<f64>() / n]) });
     row.insert("hasTrack".into(), json!(!t["track"].is_null()));
+    let route = route_of(t);
+    if route.len() > 1 {
+        row.insert("route".into(), json!(route));
+    }
     Value::Object(row)
 }
 
-pub fn build_index(cfg: &Value, rows: Vec<&Value>) -> String {
+/// A thin line through the trip for the trip list and the map of earlier trips: per date the track pieces of
+/// that date, else the places of its entries; simplified (Douglas-Peucker, ~1 km) to at most ROUTE_MAX points,
+/// rounded to 3 decimals. Built from the view it is given, so a visitor's line has public days only.
+pub const ROUTE_MAX: usize = 40;
+pub fn route_of(t: &Value) -> Vec<[f64; 2]> {
+    let pt = |v: &Value| Some([v[0].as_f64()?, v[1].as_f64()?]).filter(|p| p[0].abs() <= 90.0 && p[1].abs() <= 180.0);
+    let mut by_date: std::collections::BTreeMap<String, (Vec<[f64; 2]>, Vec<(String, [f64; 2])>)> = Default::default();
+    for s in t["track"].as_array().into_iter().flatten() {
+        let d = s["day"].as_str().unwrap_or("").to_string();
+        by_date.entry(d).or_default().0.extend(s["pts"].as_array().into_iter().flatten().filter_map(pt));
+    }
+    for e in t["entries"].as_array().into_iter().flatten() {
+        let Some(p) = pt(&e["ll"]) else { continue };
+        let d = e["date"].as_str().unwrap_or("").to_string();
+        by_date.entry(d).or_default().1.push((e["time"].as_str().unwrap_or("").to_string(), p));
+    }
+    let mut pts: Vec<[f64; 2]> = vec![];
+    for (_, (track, mut places)) in by_date {
+        if !track.is_empty() {
+            pts.extend(track);
+        } else {
+            places.sort_by(|a, b| a.0.cmp(&b.0));
+            pts.extend(places.into_iter().map(|p| p.1));
+        }
+    }
+    pts.dedup();
+    let mut eps = 0.01;
+    let mut out = simplify(&pts, eps);
+    while out.len() > ROUTE_MAX {
+        eps *= 2.0;
+        out = simplify(&pts, eps);
+    }
+    let r3 = |x: f64| (x * 1000.0).round() / 1000.0;
+    let mut out: Vec<[f64; 2]> = out.into_iter().map(|p| [r3(p[0]), r3(p[1])]).collect();
+    out.dedup();
+    out
+}
+
+fn simplify(p: &[[f64; 2]], eps: f64) -> Vec<[f64; 2]> {
+    if p.len() < 3 {
+        return p.to_vec();
+    }
+    let (a, b) = (p[0], p[p.len() - 1]);
+    let dist = |q: [f64; 2]| {
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let l2 = dx * dx + dy * dy;
+        if l2 == 0.0 {
+            return ((q[0] - a[0]).powi(2) + (q[1] - a[1]).powi(2)).sqrt();
+        }
+        let u = (((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2).clamp(0.0, 1.0);
+        ((q[0] - a[0] - u * dx).powi(2) + (q[1] - a[1] - u * dy).powi(2)).sqrt()
+    };
+    let (i, d) = p[1..p.len() - 1].iter().enumerate().map(|(i, q)| (i + 1, dist(*q))).fold((0, -1.0), |m, x| if x.1 > m.1 { x } else { m });
+    if d <= eps {
+        return vec![a, b];
+    }
+    let mut l = simplify(&p[..=i], eps);
+    l.pop();
+    l.extend(simplify(&p[i..], eps));
+    l
+}
+
+// ---------- the plan of the next big trip (content/plan.json) ----------
+
+pub struct PlanData {
+    /// the plan for a signed-in reader, None when there is no usable plan
+    pub guest: Option<String>,
+    /// the plan for a visitor, None when it is guest-only (or missing)
+    pub public: Option<String>,
+}
+
+const STOP_KEYS: [&str; 14] = ["c", "n", "n_en", "lat", "lon", "d", "from", "to", "tx", "tn", "rain", "sun", "note", "note_en"];
+const OPTION_KEYS: [&str; 14] = ["c", "n", "n_en", "lat", "lon", "from", "to", "when", "when_en", "why", "why_en", "tx", "tn", "rain"];
+
+/// content/plan.json: `{"visibility": "public"|"guest", "stops": [...], "options": [...]}` or a bare list of stops.
+/// Visibility like a trip (missing: config `visibility`, default guest; any other value: guest). A stop or option
+/// with its own `visibility` other than `public` is left out for visitors. Only the known fields are passed on.
+pub fn build_plan(p: &Path, cfg: &Value) -> PlanData {
+    let none = PlanData { guest: None, public: None };
+    let Some(v) = read_json(p) else { return none };
+    let (meta, stops, options) = match &v {
+        Value::Array(a) => (json!({}), a.clone(), vec![]),
+        Value::Object(o) => (v.clone(), o.get("stops").and_then(|s| s.as_array()).cloned().unwrap_or_default(), o.get("options").and_then(|s| s.as_array()).cloned().unwrap_or_default()),
+        _ => return none,
+    };
+    let default_vis = str_of(cfg, "visibility").unwrap_or("guest");
+    let public = match str_of(&meta, "visibility") {
+        Some("public") => true,
+        None => default_vis == "public",
+        _ => false,
+    };
+    let clean = |items: &[Value], keys: &[&str], public_only: bool| -> Vec<Value> {
+        items.iter().filter(|i| i.is_object() && i["lat"].is_number() && i["lon"].is_number())
+            .filter(|i| !public_only || matches!(str_of(i, "visibility"), None | Some("public")))
+            .map(|i| Value::Object(keys.iter().filter_map(|k| i.get(*k).map(|x| (k.to_string(), x.clone()))).collect()))
+            .collect()
+    };
+    let view = |public_only: bool| {
+        let s = clean(&stops, &STOP_KEYS, public_only);
+        (!s.is_empty()).then(|| json!({"vis": if public { "public" } else { "guest" }, "stops": s, "options": clean(&options, &OPTION_KEYS, public_only)}).to_string())
+    };
+    PlanData { guest: view(false), public: if public { view(true) } else { None } }
+}
+
+pub fn build_index(cfg: &Value, rows: Vec<&Value>, plan: bool) -> String {
     let mut rows: Vec<Value> = rows.into_iter().cloned().collect();
     rows.sort_by(|a, b| b["from"].as_str().unwrap_or("").cmp(a["from"].as_str().unwrap_or("")));
     serde_json::to_string(&json!({
-        "title": cfg.get("title"), "tagline": cfg.get("tagline"), "locales": cfg.get("locales"),
-        "currency": cfg.get("baseCurrency"), "trips": rows
+        "title": cfg.get("title"), "tagline": cfg.get("tagline"),
+        "locales": cfg.get("languages").or_else(|| cfg.get("locales")),
+        "currency": cfg.get("currency").or_else(|| cfg.get("baseCurrency")), "plan": plan, "trips": rows
     })).unwrap_or_default()
 }

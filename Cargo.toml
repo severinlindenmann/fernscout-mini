@@ -1,0 +1,13 @@
+[workspace]
+# server/ = the site (also runs alone in its Docker image), cli/ = the `mini` command on the laptop.
+members = ["server", "cli"]
+resolver = "2"
+
+# Same release profile as server/Cargo.toml (cargo reads only this one in the workspace; the Docker image
+# builds server/ on its own and uses that one).
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

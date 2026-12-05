@@ -10,7 +10,7 @@ use image::{DynamicImage, ImageDecoder};
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
-pub const WIDTHS: [u32; 3] = [640, 1280, 2000];
+pub const WIDTHS: [u32; 4] = [320, 640, 1280, 2000];
 
 pub fn resize_jpeg(src: &[u8], w: u32) -> Result<Vec<u8>, String> {
     use fast_image_resize::{images::Image, FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer};
@@ -42,7 +42,7 @@ pub fn resize_jpeg(src: &[u8], w: u32) -> Result<Vec<u8>, String> {
 const IMMUTABLE: &str = "max-age=31536000, immutable";
 
 pub async fn media(State(app): S, Path((trip, day, file)): Path<(String, String, String)>, headers: HeaderMap, Query(q): Q) -> Res {
-    let guest = crate::api::guest_name(&app, &headers, &q).is_some();
+    let guest = crate::auth::reader(&app, &headers, &q).is_some();
     let rel = format!("{trip}/{day}/{file}");
     if util::safe_parts(&rel).is_none() {
         return Err(err(404, "not found"));
@@ -64,7 +64,7 @@ pub async fn media(State(app): S, Path((trip, day, file)): Path<(String, String,
 
     let w: Option<u32> = match q.get("w") {
         None => None,
-        Some(s) => Some(*s.parse::<u32>().ok().filter(|w| WIDTHS.contains(w)).as_ref().ok_or_else(|| err(400, "w must be 640, 1280 or 2000"))?),
+        Some(s) => Some(*s.parse::<u32>().ok().filter(|w| WIDTHS.contains(w)).as_ref().ok_or_else(|| err(400, "w must be 320, 640, 1280 or 2000"))?),
     };
     let is_img = matches!(ext.as_str(), "jpg" | "jpeg" | "png");
     let (Some(w), true) = (w, is_img) else {

@@ -1,0 +1,17 @@
+{
+ "id": "probereise-2025",
+ "title": "Probereise",
+ "tagline": "Ein früherer Ausflug, nur Text",
+ "intro": "Second demo trip without photos: it shows the line of an earlier trip.",
+ "dates": {
+  "from": "2025-06-10",
+  "to": "2025-06-13"
+ },
+ "visibility": "public",
+ "people": [
+  {
+   "name": "Test Person",
+   "nickname": "Test"
+  }
+ ]
+}
