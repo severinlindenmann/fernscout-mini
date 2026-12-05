@@ -179,6 +179,10 @@
   Object.assign(T2.de, { peekB: 'Als Gast umschauen', choiceFine: 'Familie und Freunde melden sich mit ihrer E-Mail an. Als Gast siehst du, wo wir sind und was wir öffentlich teilen.', backB: 'Zurück', peekNote: 'Du schaust als Gast', mailLead: 'Gib deine E-Mail ein. Wir schicken dir einen Code.' });
   Object.assign(T2.en, { peekB: 'Look around as a guest', choiceFine: 'Family and friends sign in with their email. As a guest you see where we are and what we share publicly.', backB: 'Back', peekNote: 'You are looking as a guest', mailLead: 'Enter your email. We will send you a code.' });
   Object.assign(T2.hu, { peekB: 'Körülnézek vendégként', choiceFine: 'A család és a barátok az e-mail-címükkel lépnek be. Vendégként azt látod, hol vagyunk, és amit nyilvánosan megosztunk.', backB: 'Vissza', peekNote: 'Vendégként nézelődsz', mailLead: 'Add meg az e-mail-címed. Küldünk egy kódot.' });
+  /* PER-48: sign-in is invite only (guest.allow "invited", the default); say so, and who to ask */
+  Object.assign(T2.de, { inviteOnly: 'Nur auf Einladung', mailLeadInv: 'Schon dabei? Nimm die E-Mail-Adresse, mit der du eingeladen wurdest. Wir schicken dir einen Code.', askInvite: 'Noch keine Einladung? Frag Severin.', choiceFineInv: 'Nur auf Einladung: Familie und Freunde melden sich mit der E-Mail an, mit der sie eingeladen wurden. Als Gast siehst du, wo wir sind und was wir öffentlich teilen.', noMailInv: 'Keine Mail bekommen? Dann ist diese Adresse nicht eingeladen. Nimm die Adresse, mit der du schon dabei bist, oder frag Severin nach einer Einladung.' });
+  Object.assign(T2.en, { inviteOnly: 'Invite only', mailLeadInv: 'Already joined? Use the email address you were invited with. We will send you a code.', askInvite: 'No invite yet? Ask Severin.', choiceFineInv: 'Invite only: family and friends sign in with the email they were invited with. As a guest you see where we are and what we share publicly.', noMailInv: 'No email? Then this address is not invited. Use the address you already joined with, or ask Severin for an invite.' });
+  Object.assign(T2.hu, { inviteOnly: 'Csak meghívással', mailLeadInv: 'Már csatlakoztál? Add meg azt az e-mail-címet, amelyre a meghívót kaptad. Küldünk egy kódot.', askInvite: 'Még nincs meghívód? Kérj egyet Severintől.', choiceFineInv: 'Csak meghívással: a család és a barátok azzal az e-mail-címmel lépnek be, amelyre a meghívót kapták. Vendégként azt látod, hol vagyunk, és amit nyilvánosan megosztunk.', noMailInv: 'Nem jött levél? Akkor ez a cím nincs meghívva. Használd azt a címet, amellyel már csatlakoztál, vagy kérj meghívót Severintől.' });
   const uiT = (k, ...a) => { const v = T2[S.lang] && T2[S.lang][k] != null ? T2[S.lang][k] : T2.de[k]; return typeof v === 'function' ? v(...a) : v; };
   const t = (k, ...a) => {
     if (k === 'by') return uiT('by_lc');
@@ -2136,6 +2140,8 @@
   const EM = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   const maskMail = m => { const [u, d] = m.split('@'); return (u.length <= 2 ? u[0] + '…' : u.slice(0, 2) + '…') + '@' + d; };
   /* steps: choice (two buttons), mail (e-mail only), start (invite link: first name + e-mail), code, back */
+  /* inv: only invited addresses get a mail (api/auth/me 'allow'; the server answers the same either way) */
+  let inv = true;
   let authStep = 'choice', authFrom = 'mail', authTo = null, resendT = 0, authBusy = false, acT = 0, peek = false;
   const authMsg = txt => { const m = $('#amsg'); if (!m) return; m.classList.add('bad'); m.innerHTML = I('circle-alert', 16, 2) + `<span>${esc(txt)}</span>`; };
   const authErr = e => e.status === 429 ? uiT('tooMany') : e.status === 0 ? uiT('offline') : uiT('sendFail');
@@ -2157,6 +2163,7 @@
         <div class="arow"><input id="acode" class="acode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="123456"><button class="btn dark" type="submit">${esc(t('signInB'))}</button></div>
         <div class="amsg" id="amsg" role="status"></div>
         <div class="alinks"><button type="button" class="tlink" id="aresend">${esc(t('resendB'))}</button><button type="button" class="tlink" id="aback">${esc(t('otherMail'))}</button></div>
+        ${inv && !INVITE ? `<p class="afine">${esc(uiT('noMailInv'))}</p>` : ''}
       </form>`;
     else if (authStep === 'back' && k) h = `<form id="af3" class="af" novalidate>
         <p class="alead">${t('welcomeBack', esc(k.name), esc(maskMail(k.email)))}</p>
@@ -2167,14 +2174,16 @@
     else if (authStep === 'choice') h = `<div class="af achoice">
         <button class="btn dark full" type="button" id="aIn">${esc(t('signInB'))}</button>
         <button class="btn line full" type="button" id="aPeek">${I('map', 20, 2)}<span>${esc(uiT('peekB'))}</span></button>
-        <p class="afine">${esc(uiT('choiceFine'))}</p>
+        <p class="afine">${esc(uiT(inv ? 'choiceFineInv' : 'choiceFine'))}</p>
       </div>`;
     else if (authStep === 'mail') h = `<form id="af4" class="af" novalidate>
-        <p class="alead">${esc(uiT('mailLead'))}</p>
+        ${inv ? `<p class="ionly">${I('lock', 16, 2)}<span>${esc(uiT('inviteOnly'))}</span></p>` : ''}
+        <p class="alead">${esc(uiT(inv ? 'mailLeadInv' : 'mailLead'))}</p>
         <label for="amail">${esc(t('emailL'))}</label><input id="amail" required type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="${esc(t('mailPh'))}" value="${esc(authTo ? authTo.email : '')}">
         <div class="amsg" id="amsg" role="status"></div>
         <button class="btn dark full" type="submit">${esc(t('sendCodeB'))}</button>
         <p class="afine">${esc(t('codeFine'))}</p>
+        ${inv ? `<p class="afine">${esc(uiT('askInvite'))}</p>` : ''}
         <div class="alinks"><button type="button" class="tlink" id="aback2">${esc(uiT('backB'))}</button></div>
       </form>`;
     else h = `<form id="af1" class="af" novalidate>
@@ -2495,6 +2504,7 @@
     if (!S.guest) {
       try {
         const me = await Api.me();
+        if (me.allow) inv = me.allow !== 'anyone';
         if (me.signedIn) S.guest = { name: me.name, email: me.email, until: S.until || 0 };
         else if (me.expired) S.known = { name: me.name, email: me.email };
       } catch (e) { /* offline: show what the browser has */ }
