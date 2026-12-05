@@ -10,6 +10,8 @@
  "live": {
   "enabled": true,
   "delayHours": 6,
-  "precision": "exact"
+  "precision": "exact",
+  "public": true,
+  "publicPrecision": "city"
  }
 }

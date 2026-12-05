@@ -419,6 +419,35 @@ async fn now_is_delayed_and_needs_sign_in() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn public_live_place_is_a_big_city_unless_the_owner_says_exact() {
+    let t = setup().await;
+    let now = crate::util::now_secs();
+    let ym = crate::util::year_month(now);
+    // a point near Lake Balaton, 7 h ago; the live one an hour ago is never shown
+    t.write(&format!("gps/{ym}.jsonl"), &format!("[{}, 46.9612, 17.8851]\n[{}, 47.5, 19.0]\n", now - 7 * 3600, now - 3600));
+    let r = t.get("/api/live", &[]).await;
+    assert_eq!(r.status, 200, "no sign-in needed");
+    let r = r.json();
+    assert_eq!((r["place"].as_str(), r["precision"].as_str(), r["lat"].as_f64()), (Some("Siófok"), Some("city"), Some(46.905)), "{r}");
+    assert_eq!(r["t"].as_i64().unwrap() % 3600, 0, "to the hour");
+    assert!(r["t"].as_i64().unwrap() <= now - 6 * 3600);
+    // exact on request: the readers' point, named after a city close by
+    t.set_config(|c| c["live"]["publicPrecision"] = json!("exact"));
+    let r = t.get("/api/live", &[]).await.json();
+    assert_eq!((r["lat"].as_f64(), r["place"].as_str()), (Some(46.9612), Some("Siófok")));
+    // far from every big city: a 1-degree grid, no name
+    t.set_config(|c| c["live"]["publicPrecision"] = json!("city"));
+    t.write(&format!("gps/{ym}.jsonl"), &format!("[{}, -10.4, -150.6]\n", now - 7 * 3600));
+    let r = t.get("/api/live", &[]).await.json();
+    assert_eq!((r["lat"].as_f64(), r["lon"].as_f64(), r["place"].is_null()), (Some(-10.0), Some(-151.0), true));
+    // hidden around home, off when the owner says so
+    t.set_config(|c| c["live"]["hideAround"] = json!([{"lat": -10.4, "lon": -150.6, "radiusM": 5000}]));
+    assert!(t.get("/api/live", &[]).await.json()["position"].is_null());
+    t.set_config(|c| c["live"]["public"] = json!(false));
+    assert_eq!(t.get("/api/live", &[]).await.json(), json!({"enabled": false}));
+}
+
 // ---------- the readers' forecast (api/weather, weather/forecast.json) ----------
 
 /// A stand-in for the open-meteo forecast; counts its calls, answers 500 while `down` is set.

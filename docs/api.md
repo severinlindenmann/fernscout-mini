@@ -55,7 +55,8 @@ The sync token cannot post GPS points and the GPS token cannot sync.
 
 `title`, `tagline`, `languages` (or `locales`), `currency` (or `baseCurrency`), `visibility` (`public` | `guest`,
 default for trips without one, default `guest`), `live.enabled`, `live.delayHours` (6), `live.precision`
-(`town` | `exact`), `live.hideAround[] {lat, lon, radiusM}`, `guest.allow` (`invited` | `anyone`, default
+(`town` | `exact`), `live.hideAround[] {lat, lon, radiusM}`, `live.public` (`false` hides the place from visitors,
+default shown), `live.publicPrecision` (`city` = nearest big city, the default, | `exact`), `guest.allow` (`invited` | `anyone`, default
 `invited`), `guest.sessionDays` (365), `guest.comments` and `guest.reactions` (`false` turns them off).
 Changes take effect on the next request.
 
@@ -380,6 +381,15 @@ The newest GPS point at least `live.delayHours` old, never the live one.
 - `{"enabled": true, "delayHours": 6, "position": null, "hidden": true}` inside a `hideAround` circle,
   `"position": null` without `hidden` when there is no point yet, `{"enabled": false}` when live is off.
 - `weather` is the logged weather at or before that time (within 24 h), else `null`.
+
+### `GET api/live` (anyone, PER-20)
+The place for visitors who are not signed in (the dot on the start page). Same delay and `hideAround` as `api/now`.
+- `{"enabled": true, "delayHours": 6, "t": 1795917600, "lat": 46.905, "lon": 18.058, "place": "Siófok", "cc": "HU", "precision": "city"}`
+- By default the point becomes the nearest big city within 300 km (`server/src/cities.rs`), else a 1-degree grid
+  with `"place": null, "precision": "region"`. `live.publicPrecision: "exact"` gives the `api/now` point and the name
+  of a city within 60 km (or `null`). `t` is cut to the hour; no weather.
+- `"position": null` inside a `hideAround` circle or without a point yet; `{"enabled": false}` when `live.enabled`
+  or `live.public` is `false`.
 
 ### `GET api/weather`
 The forecast for the place readers see, kept by the server in `weather/forecast.json`. The reader's browser
