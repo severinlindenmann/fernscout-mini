@@ -1810,8 +1810,9 @@
 
   /* ==================== FERN-36 draft: ALLE REISEN ====================
      Every country we have been to, tinted; the selected trip's countries stronger; one photo pin per trip at the
-     middle of its route; a strip of trip cards at the bottom; 'Zurück' returns to the trip that was open. */
-  let allLayer = null, allSel = null, allBack = null, allYear = null;
+     middle of its route; under the map (on the desktop to the right) every trip in a list by year, one tap opens it
+     (PER-23, the owner picked draft B); a tap on a pin marks its row; 'Zurück' returns to the trip that was open. */
+  let allLayer = null, allSel = null, allBack = null;
   /* PER-23: where a trip really was. The middle of the box around its route put Thailand near Dubai (the box holds the
      flight from home); now: the route point with the most other points within 300 km, and the part of the route
      within 1500 km of it (the trip without the way there and back) */
@@ -1825,16 +1826,12 @@
   function openAll() {
     stopReplay(); clearOverlays(); if (tripsLayer) { tripsLayer.remove(); tripsLayer = null; }
     mapMode = 'all'; allBack = TRIP && TRIP.id; document.body.classList.add('allv');
-    /* PER-23 drafts behind ?all=A|B|C (the owner picks one): A quiet (no lines, one tap opens), B a list by year under
-       the map, C year buttons that show one year at a time. All three: no lines from home, bigger words. */
-    const AD = /^[abc]$/i.test(q.get('all') || '') ? q.get('all').toUpperCase() : ''; allYear = null;
     const trips = INDEX.trips.filter(allDone), cc = [...new Set(trips.flatMap(t => t.countries || []))];
     map.setMinZoom(1); map.setWrap(true); map.setVisited([], cc, 'tint2'); /* FERN-43: tint the visited countries, as the legend says */
     allLayer = L.layerGroup().addTo(map);
-    const lines = {}, pins = {}, spots = [];
+    const pins = {}, spots = [];
     trips.forEach(tr => {
       const R = ROUTES[tr.id]; if (!R || R.length < 1) return;
-      if (R.length > 1 && !AD) lines[tr.id] = routeLine(tr.id, { weight: 2, color: cssv('--sv-line-strong'), opacity: 0.9 }).addTo(allLayer);
       spots.push({ tr, ll: tripArea(R).getCenter() });
     });
     /* pins closer than 52 px become one pin with a count; tapping it zooms in until they part */
@@ -1842,7 +1839,7 @@
     const drawPins = () => {
       pinLayer2.clearLayers(); Object.keys(pins).forEach(k => delete pins[k]);
       const groups = [];
-      spots.filter(s => !allYear || (s.tr.from || '').slice(0, 4) === allYear).forEach(s => { const pt = map.latLngToLayerPoint(s.ll); const g = s.tr.id !== allSel && groups.find(g => !g.sel && g.pt.distanceTo(pt) < 52); if (g) g.items.push(s); else groups.push({ pt, items: [s], sel: s.tr.id === allSel }); });
+      spots.forEach(s => { const pt = map.latLngToLayerPoint(s.ll); const g = s.tr.id !== allSel && groups.find(g => !g.sel && g.pt.distanceTo(pt) < 52); if (g) g.items.push(s); else groups.push({ pt, items: [s], sel: s.tr.id === allSel }); });
       groups.forEach(g => {
         const first = g.items[0].tr, many = g.items.length > 1, cov = first.cover ? Mini.img(first.cover, 160) : '';
         const ll = many ? L.latLngBounds(g.items.map(s => s.ll)).getCenter() : g.items[0].ll;
@@ -1852,7 +1849,7 @@
           if (!many) { allPick(first.id, true); return; }
           const b = L.latLngBounds(g.items.flatMap(s => ROUTES[s.tr.id]));
           const z = Math.min(map.getBoundsZoom(b, false, L.point(80, 240)), 12);
-          if (z > map.getZoom() + 0.5) fitB(b, { fly: true, duration: .8, maxZoom: 12, pads: { tl: [40, 90], br: [40, 150] } });
+          if (z > map.getZoom() + 0.5) fitB(b, { fly: true, duration: .8, maxZoom: 12, pads: allPads() });
           else allPick(first.id, true);
         });
         g.items.forEach(s => { pins[s.tr.id] = m; });
@@ -1861,36 +1858,29 @@
     };
     map.on('zoomend', drawPins); allLayer._off = () => map.off('zoomend', drawPins); allLayer._redraw = drawPins; drawPins();
     const n = trips.length, k = cc.length;
-    let ui = $('#allui'); if (ui) ui.remove(); ui = document.createElement('div'); ui.id = 'allui'; if (AD) ui.className = 'v' + AD;
-    const card = tr => `<button class="allcard" data-id="${esc(tr.id)}" data-y="${esc((tr.from || '').slice(0, 4))}">${tr.cover ? `<img alt="" src="${esc(Mini.img(tr.cover, 160))}">` : `<span class="ph">${I('map-pin', 18)}</span>`}<span class="t"><b>${clean(tr.title)}</b><small>${esc(rangeTxt(tr.from, tr.to))}${(tr.countries || []).length ? ' <span class="nw">· ' + (tr.countries || []).map(cName).join(', ') + '</span>' : ''}</small></span>${AD ? `<span class="chev">${I('chevron-right', 20, 2)}</span>` : `<span class="go">${esc(t('openT'))}</span>`}</button>`;
+    let ui = $('#allui'); if (ui) ui.remove(); ui = document.createElement('div'); ui.id = 'allui';
+    const card = tr => `<button class="allcard" data-id="${esc(tr.id)}" data-y="${esc((tr.from || '').slice(0, 4))}">${tr.cover ? `<img alt="" src="${esc(Mini.img(tr.cover, 160))}">` : `<span class="ph">${I('map-pin', 18)}</span>`}<span class="t"><b>${clean(tr.title)}</b><small>${esc(rangeTxt(tr.from, tr.to))}${(tr.countries || []).length ? ' <span class="nw">· ' + (tr.countries || []).map(cName).join(', ') + '</span>' : ''}</small></span><span class="chev">${I('chevron-right', 20, 2)}</span></button>`;
     const years = [...new Set(trips.map(tr => (tr.from || '').slice(0, 4)).filter(Boolean))].sort().reverse();
-    const strip = AD === 'B' ? `<div class="alllist" id="allstrip">${years.map(y => `<h3>${y}</h3>` + trips.filter(tr => (tr.from || '').startsWith(y)).map(card).join('')).join('')}</div>`
-      : `<div class="allstrip" id="allstrip">${trips.map(card).join('')}</div>`;
-    const yearBar = AD === 'C' ? `<div class="allyears" id="allyears"><button class="on" data-y="">${esc(uiT('allYears'))}</button>${years.map(y => `<button data-y="${y}">${y}</button>`).join('')}</div>` : '';
+    const list = `<div class="alllist" id="allstrip">${years.map(y => `<h3>${y}</h3>` + trips.filter(tr => (tr.from || '').startsWith(y)).map(card).join('')).join('')}</div>`;
     ui.innerHTML = `<div class="allbar"><button class="btn light" id="allX">${I('arrow-left', 18, 2)}<span>${esc(t('back'))}</span></button>
         <div class="allh"><b>${esc(t('allT'))}</b><small>${esc(t('nTrips', n))} · ${esc(t('nLands', k))}</small></div>
         <div class="alleg"><span><i class="lv"></i>${esc(t('visited'))}</span><span><i class="ls"></i>${esc(t('selected'))}</span></div></div>
-      ${yearBar}${strip}`;
+      ${list}`;
     document.body.appendChild(ui);
     $('#allX').onclick = () => closeAll();
-    $$('.allcard', ui).forEach(c => c.onclick = e => { const id = c.dataset.id; if (AD || e.target.closest('.go') || allSel === id) { closeAll(id); return; } allPick(id, false); }); /* drafts: one tap opens */
-    $$('#allyears button', ui).forEach(b => b.onclick = () => { allYear = b.dataset.y || null; $$('#allyears button').forEach(x => x.classList.toggle('on', x === b));
-      $$('#allstrip .allcard').forEach(c => { c.hidden = !!allYear && c.dataset.y !== allYear; }); drawPins();
-      const vis = spots.filter(sp => !allYear || (sp.tr.from || '').startsWith(allYear)).map(sp => sp.ll);
-      if (vis.length) fitB(L.latLngBounds(vis), { fly: true, duration: .8, maxZoom: 6, pads: { tl: [60, 150], br: [60, 170] } }); });
-    allLayer._lines = lines; allLayer._pins = pins; allLayer._cc = cc;
-    const pts = trips.flatMap(tr => ROUTES[tr.id] || []);
-    const fitPts = AD ? spots.map(sp => sp.ll) : pts, listPad = AD === 'B' ? (desktop() ? { tl: [40, 90], br: [440, 40] } : { tl: [30, 90], br: [30, Math.round(innerHeight * 0.5) + 20] }) : { tl: [40, AD === 'C' ? 150 : 90], br: [40, 150] };
-    if (fitPts.length) fitB(L.latLngBounds(fitPts), { fly: true, duration: 1, maxZoom: 5, pads: listPad });
+    $$('.allcard', ui).forEach(c => c.onclick = () => closeAll(c.dataset.id));
+    allLayer._pins = pins; allLayer._cc = cc;
+    if (spots.length) fitB(L.latLngBounds(spots.map(sp => sp.ll)), { fly: true, duration: 1, maxZoom: 5, pads: allPads() });
   }
+  /* the map part left free by the bar on top and the list (below on the phone, to the right on the desktop) */
+  const allPads = () => desktop() ? { tl: [40, 90], br: [440, 40] } : { tl: [30, 90], br: [30, Math.round(innerHeight * 0.5) + 20] };
   function allPick(id, fromMap) {
     if (!allLayer) return; allSel = id; const tr = INDEX.trips.find(x => x.id === id); if (!tr) return;
-    Object.entries(allLayer._lines).forEach(([k, l]) => { l.setStyle(k === id ? { color: AC(), weight: 3 } : { color: cssv('--sv-line-strong'), weight: 2 }); if (k === id) l.bringToFront(); });
     allLayer._redraw();
     map.setVisited(tr.countries || [], allLayer._cc, 'tint2');
     $$('#allstrip .allcard').forEach(c => c.classList.toggle('sel', c.dataset.id === id));
-    const card = $(`#allstrip .allcard[data-id="${id}"]`); if (card && fromMap) card.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', inline: 'center', block: 'nearest' });
-    const R = ROUTES[id]; if (R && R.length) fitB(tripArea(R), { fly: true, duration: .8, maxZoom: 7, pads: { tl: [40, 90], br: [40, 150] } });
+    const card = $(`#allstrip .allcard[data-id="${id}"]`); if (card && fromMap) card.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'center' });
+    const R = ROUTES[id]; if (R && R.length) fitB(tripArea(R), { fly: true, duration: .8, maxZoom: 7, pads: allPads() });
   }
   function closeAll(openId) {
     if (allLayer) { allLayer._off(); allLayer.remove(); allLayer = null; } allSel = null; const ui = $('#allui'); if (ui) ui.remove();

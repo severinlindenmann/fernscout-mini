@@ -262,23 +262,25 @@ body.allv #panel,body.allv #ctl,body.allv #scrub,body.allv #ourtime,body.allv #r
 #allui .alleg{display:flex;gap:12px;font-size:.8125rem;color:var(--sv-muted)}#allui .alleg span{display:flex;align-items:center;gap:6px}
 #allui .alleg i{width:12px;height:12px;border-radius:3px;display:inline-block}#allui .alleg .lv{background:color-mix(in srgb,var(--red) 22%,var(--sv-surface))}#allui .alleg .ls{background:color-mix(in srgb,var(--red) 55%,var(--sv-surface))}
 @media (max-width:520px){#allui .alleg{display:none}}
-#allui .allstrip{pointer-events:auto;position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 12px);display:flex;gap:10px;overflow-x:auto;padding:4px 12px;scroll-snap-type:x mandatory;scrollbar-width:none}
-#allui .allstrip::-webkit-scrollbar{display:none}
-@media (min-width:900px){#allui .allstrip{justify-content:center}#allui .allbar{left:50%;right:auto;transform:translateX(-50%);width:min(720px,calc(100vw - 48px))}}
-.allcard{scroll-snap-align:center;flex:none;width:min(300px,78vw);display:flex;align-items:center;gap:10px;padding:8px 10px 8px 8px;border:0;border-radius:14px;background:var(--sv-surface);color:var(--sv-ink);text-align:left;font:inherit;cursor:pointer;box-shadow:0 2px 12px rgba(0,0,0,.14),0 0 0 2px transparent}
-.allcard.sel{box-shadow:0 2px 12px rgba(0,0,0,.14),0 0 0 2px var(--red)}
-.allcard img,.allcard .ph{flex:none;width:52px;height:52px;border-radius:8px;object-fit:cover;background:var(--sv-surface-2);display:grid;place-items:center;color:var(--sv-muted)}
-.allcard .t{flex:1;min-width:0;display:flex;flex-direction:column}.allcard .t b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.allcard .t small{color:var(--sv-muted);font-size:.8125rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.allcard .go{flex:none;font-size:.8125rem;font-weight:600;color:var(--red);padding:8px 4px}
+/* PER-23: every trip in a list by year, the lower half on the phone, a column on the right on the desktop; one tap opens */
+#allui .alllist{pointer-events:auto;position:absolute;left:0;right:0;bottom:0;height:50vh;overflow-y:auto;background:var(--sv-bg);border-radius:14px 14px 0 0;box-shadow:0 -2px 16px rgba(0,0,0,.25);padding:4px 12px calc(16px + env(safe-area-inset-bottom))}
+#allui .alllist h3{font-size:1rem;color:var(--sv-muted);margin:16px 4px 8px;font-weight:600}
+@media (min-width:900px){#allui .alllist{left:auto;top:0;width:420px;height:auto;border-radius:0;padding-top:80px}#allui .allbar{left:24px;right:444px}}
+.allcard{width:100%;margin-bottom:8px;display:flex;align-items:center;gap:10px;padding:10px;border:0;border-radius:14px;background:var(--sv-surface);color:var(--sv-ink);text-align:left;font:inherit;cursor:pointer;box-shadow:0 0 0 2px transparent}
+.allcard.sel{box-shadow:0 0 0 2px var(--red)}
+.allcard img,.allcard .ph{flex:none;width:64px;height:64px;border-radius:8px;object-fit:cover;background:var(--sv-surface-2);display:grid;place-items:center;color:var(--sv-muted)}
+.allcard .t{flex:1;min-width:0;display:flex;flex-direction:column}.allcard .t b{font-size:1.0625rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.allcard .t small{color:var(--sv-muted);font-size:.9375rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.allcard .chev{flex:none;color:var(--sv-muted);display:grid;place-items:center}
 .allpin{background:none;border:0}
 .allpin .ap{position:absolute;inset:0;border-radius:50%;overflow:hidden;background:var(--sv-surface);box-shadow:0 0 0 3px var(--sv-surface),0 2px 8px rgba(0,0,0,.3);display:grid;place-items:center;color:var(--sv-muted)}
 .allpin .ap img{width:100%;height:100%;object-fit:cover}
 .allpin.sel .ap{box-shadow:0 0 0 3px var(--red),0 2px 8px rgba(0,0,0,.3)}
-.allpin .al{position:absolute;left:50%;top:46px;transform:translateX(-50%);white-space:nowrap;font:600 12px/1 var(--f);color:var(--sv-ink);background:var(--sv-surface);padding:4px 7px;border-radius:999px;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.allpin .al{position:absolute;left:50%;top:46px;transform:translateX(-50%);white-space:nowrap;font:600 14px/1 var(--f);color:var(--sv-ink);background:var(--sv-surface);padding:5px 9px;border-radius:999px;box-shadow:0 1px 4px rgba(0,0,0,.18)}
 
 .allpin .an{position:absolute;right:-6px;top:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--red);color:#fff;font:700 12px/20px var(--f);text-align:center;box-shadow:0 0 0 2px var(--sv-surface)}
-/* the map credit sits above the card strip while Alle Reisen is open (the top bar covers the top corners) */
-body.allv .leaflet-top.leaflet-left,body.allv .leaflet-bottom.leaflet-right{top:auto;bottom:calc(env(safe-area-inset-bottom) + 92px);right:0;left:auto}
+/* the map credit and buttons sit above the list while Alle Reisen is open (the top bar covers the top corners) */
+body.allv .leaflet-top.leaflet-left,body.allv .leaflet-bottom.leaflet-right{top:auto;bottom:calc(50vh + 12px);right:0;left:auto}
+@media (min-width:900px){body.allv .leaflet-top.leaflet-left,body.allv .leaflet-bottom.leaflet-right{bottom:12px;right:420px}}
 
 /* FERN-36 draft: replay speed button */
 .rspd{display:none}
@@ -326,21 +328,6 @@ html.lk .atag,html.lk .ptag{display:table;margin:3px 0 1px}
 html.lk .trip.on::before{content:none}
 html.lk .trip.on{background:var(--sv-surface-2);border-radius:12px;margin-left:-8px;margin-right:-8px;padding-left:8px;padding-right:8px;width:calc(100% + 16px);border-bottom-color:transparent}
 html.lk:root .trip.on,html.lk:root .trip.two.on{padding-left:8px;padding-right:8px}
-
-/* PER-23 drafts (?all=A|B|C): no lines from home, bigger words, one tap opens a trip */
-#allui[class^=v] .allpin .al{font-size:14px;padding:5px 9px}
-#allui[class^=v] .allcard .t b{font-size:1.0625rem}#allui[class^=v] .allcard .t small{font-size:.9375rem}
-#allui[class^=v] .allcard .chev{flex:none;color:var(--sv-muted);display:grid;place-items:center}
-#allui.vB .alllist{pointer-events:auto;position:absolute;left:0;right:0;bottom:0;height:50vh;overflow-y:auto;background:var(--sv-bg);border-radius:14px 14px 0 0;box-shadow:0 -2px 16px rgba(0,0,0,.25);padding:4px 12px calc(16px + env(safe-area-inset-bottom))}
-#allui.vB .alllist h3{font-size:1rem;color:var(--sv-muted);margin:16px 4px 8px;font-weight:600}
-#allui.vB .allcard{width:100%;margin-bottom:8px;box-shadow:none;padding:10px}#allui.vB .allcard img,#allui.vB .allcard .ph{width:64px;height:64px}
-#allui.vB .allcard.sel{box-shadow:0 0 0 2px var(--red)}
-@media (min-width:900px){#allui.vB .alllist{left:auto;top:0;width:420px;height:auto;border-radius:0;padding-top:80px}#allui.vB .allbar{left:24px;right:444px;transform:none;width:auto}}
-#allui .allyears{pointer-events:auto;position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 80px);display:flex;gap:8px;overflow-x:auto;padding:4px 12px;scrollbar-width:none}
-#allui .allyears::-webkit-scrollbar{display:none}
-#allui .allyears button{flex:none;min-height:44px;padding:0 18px;border-radius:999px;border:0;background:var(--sv-surface);color:var(--sv-ink);font:600 1rem var(--f);box-shadow:0 2px 8px rgba(0,0,0,.18)}
-#allui .allyears button.on{background:var(--red);color:var(--sv-on-accent)}
-@media (min-width:900px){#allui .allyears{justify-content:center}}
 
 /* PER-25: smaller credit; folded to a round '©' after a few seconds, a tap opens it again */
 html.lk .leaflet-control-attribution{font-size:9px;cursor:pointer;transition:opacity .3s}
