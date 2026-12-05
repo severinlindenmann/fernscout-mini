@@ -865,8 +865,8 @@
     if (pinLayer) { pinLayer.remove(); pinLayer = null; }
     const fr = overviewFrame(), m = rModel(), zs = legZooms(fr); rCardShow(true);
     const far = map.getZoom() > 9.5, fresh = from === 0;
-    thread.setDay(from); updateDayUI(from, true); followList(from, true);
-
+    /* PER-57: from the start the head waits at the start of the line while photos and tiles load (up to 1.2 s), not on stop 1 */
+    thread.setDay(Mini.LOOK && fresh && thread.lead > 0 ? -1 : from); updateDayUI(from, true); followList(from, true);
 
     camK = -2; camZ = null; camZs = null;
     const go = () => {
