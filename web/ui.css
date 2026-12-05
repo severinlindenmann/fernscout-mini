@@ -294,6 +294,8 @@ html:root .rn-meta svg{opacity:.8}
 body.peek #map{pointer-events:auto}
 #peekBar{position:fixed;z-index:720;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:12px;
   max-width:calc(100% - 32px);padding:6px 6px 6px 18px;border-radius:999px;background:var(--sv-bg);box-shadow:0 0 0 1px var(--sv-line-strong),0 6px 24px rgba(0,0,0,.25);font-size:1rem;color:var(--sv-muted)}
+/* PER-19: a visitor on the trip page: the account button says Anmelden in words */
+html.lk:root body.looking #acc{width:auto;max-width:none;padding:0 16px 0 12px;gap:8px;border-radius:999px}html.lk:root body.looking #acc span{position:static;width:auto;height:auto;clip:auto}
 #peekBar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#peekBar .btn{border-radius:999px;flex:none}
 
 /* ---- r7.1 from the reader reviews ---- */
