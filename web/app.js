@@ -165,6 +165,9 @@
   Object.assign(T.en, { fsL: 'Text size', fsN: 'Normal', fsLg: 'Large', fsXl: 'Very large', until: d => `signed in until ${d}` });
   Object.assign(T.hu, { fsL: 'Betűméret', fsN: 'Normál', fsLg: 'Nagy', fsXl: 'Nagyon nagy', until: d => `bejelentkezve eddig: ${d}` });
   /* PER-19: the start page offers two ways in; signing in asks only the e-mail (the name only on an invite link) */
+  Object.assign(T2.de, { liveNear: c => `Gerade bei ${c}`, liveLast: c => `Zuletzt bei ${c}`, liveHere: 'Hier sind wir gerade' });
+  Object.assign(T2.en, { liveNear: c => `Right now near ${c}`, liveLast: c => `Last near ${c}`, liveHere: 'This is where we are' });
+  Object.assign(T2.hu, { liveNear: c => `Most ${c} közelében`, liveLast: c => `Legutóbb ${c} közelében`, liveHere: 'Itt vagyunk most' });
   Object.assign(T2.de, { peekB: 'Als Gast umschauen', choiceFine: 'Familie und Freunde melden sich mit ihrer E-Mail an. Als Gast siehst du, wo wir gerade sind.', backB: 'Zurück', peekNote: 'Du schaust als Gast', mailLead: 'Gib deine E-Mail ein. Wir schicken dir einen Code.' });
   Object.assign(T2.en, { peekB: 'Look around as a guest', choiceFine: 'Family and friends sign in with their email. As a guest you see where we are right now.', backB: 'Back', peekNote: 'You are looking as a guest', mailLead: 'Enter your email. We will send you a code.' });
   Object.assign(T2.hu, { peekB: 'Körülnézek vendégként', choiceFine: 'A család és a barátok az e-mail-címükkel lépnek be. Vendégként azt látod, hol vagyunk most.', backB: 'Vissza', peekNote: 'Vendégként nézelődsz', mailLead: 'Add meg az e-mail-címed. Küldünk egy kódot.' });
@@ -305,7 +308,7 @@
     return segs;
   }
   let OPTS = [], pastLayer = null, TRIP = null, LIVET = null, thread = null, dots = null, planLayer = null, pinLayer = null, haloLayer = null;
-  let PV = null, NOWPOS = null, NOWT = 0, phoneMark = null, buildTicks = () => {};
+  let PV = null, NOWPOS = null, NOWT = 0, LIVEPUB = null, phoneMark = null, buildTicks = () => {};
   let camAnim = 0, camZ = null, camK = -1; /* FERN-36 draft camera */
   let replaying = false, replayRaf = 0, started = false, justSignedIn = false, ended = false;
   let mapMode = 'trip'; // trip | plan
@@ -394,6 +397,7 @@
   /* ==================== MAP FRAMING (r5): pads, fit, focus, overview frame, day zoom, home leg ==================== */
   function pads() {
     const mr = mapEl.getBoundingClientRect(), pr = panel.getBoundingClientRect();
+    if (stranger() && peek) return { tl: [20, 60], br: [20, 110] }; /* PER-19 guest view: the whole map but the bar */
     if (stranger()) {
       /* FERN-37: the free area is what is right of the landing panel (its real edge, not a guessed 560 px), and the dot
          with its 'Zuletzt in' label (about 150 px to the right of the dot) is centred in it, not the dot alone */
@@ -2190,7 +2194,7 @@
     peek = on; document.body.classList.toggle('peek', on);
     const lan = $('#landing'), pb = $('#peekBar'); clearTimeout(lan._t);
     $('#peekT').textContent = uiT('peekNote'); $('#peekIn').textContent = t('signInB');
-    if (on) { lan.classList.add('leave'); lan._t = setTimeout(() => { lan.hidden = true; lan.classList.remove('leave'); }, reduced() ? 0 : 400); pb.hidden = false; $('#peekIn').focus({ preventScroll: true }); }
+    if (on) { lan.classList.add('leave'); lan._t = setTimeout(() => { lan.hidden = true; lan.classList.remove('leave'); if (LIVEPUB) teaser(); /* the dot to the middle of the free map */ }, reduced() ? 0 : 400); pb.hidden = false; $('#peekIn').focus({ preventScroll: true }); }
     else { pb.hidden = true; lan.classList.remove('leave'); lan.hidden = false; }
   }
   $('#peekIn').onclick = () => { setPeek(false); authStep = 'mail'; authRender(0); setTimeout(() => $('#amail') && $('#amail').focus({ preventScroll: true }), 50); };
@@ -2198,6 +2202,7 @@
   function teaser() {
     const e = LIVET && LIVET.entries.filter(x => x.ll).slice(-1)[0];
     clearOverlays(); mapMode = 'trip';
+    if (LIVEPUB) { liveDot(LIVEPUB); return; }
     if (!e) { map.setVisited([], [], 'soft'); map.invalidateSize({ pan: false }); map.setView([25, 10], 1.5, { animate: false }); return; }
     const ll = e.ll;
     /* what strangers see coloured: current trip country only; no fill plus a label */
@@ -2212,6 +2217,16 @@
       if (pts.length > 1) L.polyline(pts, { color: AC(), weight: 3, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(haloLayer);
       L.marker(ll, { interactive: false, icon: L.divIcon({ className: 'tmw', html: '<span class="tm-pulse"></span><span class="tm-dot big"></span>', iconSize: [10, 10], iconAnchor: [5, 5] }) }).addTo(haloLayer);
     }L.marker(ll, { interactive: false, icon: L.divIcon({ className: 'tlabw', html: `<span class="tlab">${esc(LIVET.to < TODAY ? t('lastInC', cName(cur[0])) : t('nowIn', cName(cur[0])))}</span>`, iconSize: [0, 0], iconAnchor: [-16, -10] }) }).addTo(haloLayer);
+  }
+  /* PER-20: the public place, a little zoomed in: a blinking red dot and one line 'Gerade bei Budapest · vor 7 Std.' */
+  function liveDot(lp) {
+    const ll = [lp.lat, lp.lon], h = Math.max(1, Math.round((Date.now() - lp.t * 1000) / 3600000));
+    map.setVisited(lp.cc ? [lp.cc] : [], lp.cc ? [lp.cc] : [], 'soft');
+    map.invalidateSize({ pan: false }); focusLL(ll, lp.precision === 'exact' ? 7 : 6, { instant: true });
+    haloLayer = L.layerGroup().addTo(map);
+    L.marker(ll, { interactive: false, icon: L.divIcon({ className: 'tmw livepub', html: '<span class="tm-pulse"></span><span class="tm-pulse p2"></span><span class="tm-dot big"></span>', iconSize: [14, 14], iconAnchor: [7, 7] }) }).addTo(haloLayer);
+    const where = lp.place ? uiT(h > 72 ? 'liveLast' : 'liveNear', lp.place) : uiT('liveHere'); /* older than 3 days: not 'right now' */
+    L.marker(ll, { interactive: false, icon: L.divIcon({ className: 'tlabw', html: `<span class="tlab lplab">${esc(where)}<span class="tlago"> · ${esc(h < 48 ? t('ago').h(h) : t('ago').d(Math.round(h / 24)))}</span></span>`, iconSize: [0, 0], iconAnchor: [0, 0] }) }).addTo(haloLayer);
   }
   function startView() {
     const run = INDEX.trips.find(tr => tr.from && tr.from <= TODAY && (tr.to || TODAY) >= TODAY);
@@ -2450,6 +2465,9 @@
     const now = S.guest || S.local ? await Api.now().catch(() => null) : null; if (now && now.delayHours) DELAY_H = now.delayHours;
     NOWPOS = now && now.enabled && now.lat != null ? [now.lat, now.lon] : null; /* delayed and coarse (api/now) */
     NOWT = NOWPOS && now.t ? now.t * 1000 : 0;
+    /* PER-20: a visitor sees where we are as a blinking dot, at the nearest big city unless the owner says exact */
+    const lp = !S.guest && !S.local ? await Api.live().catch(() => null) : null;
+    LIVEPUB = lp && lp.enabled && lp.lat != null ? lp : null;
   }
   /* the running trip, else the newest one that has started */
   function pickLive() {

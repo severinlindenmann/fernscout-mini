@@ -73,6 +73,8 @@
 
   /* ---------- where we are (delayed, coarse) ---------- */
   A.now = () => opt(req('api/now'));
+  /* PER-20: the place for visitors (no sign-in), by default only the nearest big city */
+  A.live = () => opt(req('api/live'));
   /* the forecast the server keeps for that place (FERN-38): the page never asks a weather service itself */
   A.weather = () => opt(req('api/weather'));
 
