@@ -15,7 +15,10 @@ on open PR branches and the live app was built from side branches. So:
   side branch. The CI check `base-is-main` fails a PR that targets anything else.
 - Need code from a PR that is not merged yet? Get that PR merged first (or wait for it), then branch from main.
 - When the checks are green, merge your own PR into main yourself (`gh pr merge <n> --merge --delete-branch`), then pull
-  main. Merging into main does not deploy anything. Red: fix it; do not merge red, and do not leave it open.
+  main. Red: fix it; do not merge red, and do not leave it open.
+- A merge into main goes live: the Personal workspace deploys main to travel.severin.io within about 5 minutes and
+  rolls back when the live page does not come up (tools/deploy-travel.sh, PER-29; owner's choice, 5 Dec 2026). So
+  before you merge, also run `web/test/verify.sh` for web changes and look at the change in the browser.
 - Before you hand a ticket over, none of your PRs are left open, except drafts the owner must look at first
   (say so in the ticket with the PR link).
 - Going live is separate: the live app is built only from main, and publishing it needs the owner's OK through orch ask.
