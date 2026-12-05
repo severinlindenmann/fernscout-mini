@@ -41,7 +41,10 @@
   const INVITE = /^[a-z0-9-]{4,40}$/.test(q.get('invite') || '') ? q.get('invite') : null;
   S.guest = null; S.local = false; /* never trusted from storage: set at boot by the server */
   /* guest-only by default: somebody who is not signed in sees the landing page */
-  const stranger = () => S.local ? S.as === 'stranger' : !S.guest;
+  /* PER-19: 'Als Gast umschauen' (looking) opens the trip page with what the server gives a visitor: the trips,
+     days and photos marked public. No comments, hearts, weather or clock; the account button signs in. */
+  let looking = false;
+  const stranger = () => (S.local ? S.as === 'stranger' : !S.guest) && !looking;
   const myName = () => (S.guest && S.guest.name) || '';
   /* days newer than the last visit get a 'neu' dot */
   const LAST_VISIT = S.lastVisit || TODAY;
@@ -173,9 +176,9 @@
   Object.assign(T2.de, { liveNear: c => `Gerade bei ${c}`, liveLast: c => `Zuletzt bei ${c}`, liveHere: 'Hier sind wir gerade' });
   Object.assign(T2.en, { liveNear: c => `Right now near ${c}`, liveLast: c => `Last near ${c}`, liveHere: 'This is where we are' });
   Object.assign(T2.hu, { liveNear: c => `Most ${c} közelében`, liveLast: c => `Legutóbb ${c} közelében`, liveHere: 'Itt vagyunk most' });
-  Object.assign(T2.de, { peekB: 'Als Gast umschauen', choiceFine: 'Familie und Freunde melden sich mit ihrer E-Mail an. Als Gast siehst du, wo wir gerade sind.', backB: 'Zurück', peekNote: 'Du schaust als Gast', mailLead: 'Gib deine E-Mail ein. Wir schicken dir einen Code.' });
-  Object.assign(T2.en, { peekB: 'Look around as a guest', choiceFine: 'Family and friends sign in with their email. As a guest you see where we are right now.', backB: 'Back', peekNote: 'You are looking as a guest', mailLead: 'Enter your email. We will send you a code.' });
-  Object.assign(T2.hu, { peekB: 'Körülnézek vendégként', choiceFine: 'A család és a barátok az e-mail-címükkel lépnek be. Vendégként azt látod, hol vagyunk most.', backB: 'Vissza', peekNote: 'Vendégként nézelődsz', mailLead: 'Add meg az e-mail-címed. Küldünk egy kódot.' });
+  Object.assign(T2.de, { peekB: 'Als Gast umschauen', choiceFine: 'Familie und Freunde melden sich mit ihrer E-Mail an. Als Gast siehst du, wo wir sind und was wir öffentlich teilen.', backB: 'Zurück', peekNote: 'Du schaust als Gast', mailLead: 'Gib deine E-Mail ein. Wir schicken dir einen Code.' });
+  Object.assign(T2.en, { peekB: 'Look around as a guest', choiceFine: 'Family and friends sign in with their email. As a guest you see where we are and what we share publicly.', backB: 'Back', peekNote: 'You are looking as a guest', mailLead: 'Enter your email. We will send you a code.' });
+  Object.assign(T2.hu, { peekB: 'Körülnézek vendégként', choiceFine: 'A család és a barátok az e-mail-címükkel lépnek be. Vendégként azt látod, hol vagyunk, és amit nyilvánosan megosztunk.', backB: 'Vissza', peekNote: 'Vendégként nézelődsz', mailLead: 'Add meg az e-mail-címed. Küldünk egy kódot.' });
   const uiT = (k, ...a) => { const v = T2[S.lang] && T2[S.lang][k] != null ? T2[S.lang][k] : T2.de[k]; return typeof v === 'function' ? v(...a) : v; };
   const t = (k, ...a) => {
     if (k === 'by') return uiT('by_lc');
@@ -1037,11 +1040,12 @@
     $$('#tabs button').forEach(b => {
       const on = b.dataset.t === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on);
       b.textContent = planTabs && b.dataset.t === 'days' ? t('stages') : t(b.dataset.t);
-      b.hidden = b.dataset.t === 'budget' ? (!hasBudget() || planTabs) : (planTabs && b.dataset.t === 'weather');
+      b.hidden = b.dataset.t === 'budget' ? (!hasBudget() || planTabs) : ((planTabs || looking) && b.dataset.t === 'weather');
     });
     placeTabInd();
     { const cv = INDEX && INDEX.trips.find(x => x.id === TRIP.id), tc = $('#tcover'); tc.hidden = !(cv && cv.cover && !plan); if (!tc.hidden) tc.src = Mini.img(cv.cover, 160); }
-    $('#acc').innerHTML = `${I('circle-user', 18)}<span>${esc(S.guest ? S.guest.name : myName())}</span>`; $('#acc').title = t('menu'); $('#acc').setAttribute('aria-label', t('menu')); if (Mini.LOOK) { const nm = S.guest ? S.guest.name : myName(); $('#acc').title = nm; $('#acc').setAttribute('aria-label', t('accL', nm)); }
+    if (looking) { $('#acc').innerHTML = `${I('log-in', 18)}<span>${esc(t('signInB'))}</span>`; $('#acc').title = t('signInB'); $('#acc').setAttribute('aria-label', t('signInB')); } else {
+    $('#acc').innerHTML = `${I('circle-user', 18)}<span>${esc(S.guest ? S.guest.name : myName())}</span>`; $('#acc').title = t('menu'); $('#acc').setAttribute('aria-label', t('menu')); if (Mini.LOOK) { const nm = S.guest ? S.guest.name : myName(); $('#acc').title = nm; $('#acc').setAttribute('aria-label', t('accL', nm)); } }
     $('#hint').hidden = !(S.hint && tab === 'days' && mapMode === 'trip') || false || false; $('#hintT').textContent = t('hintDay'); $('#hintX').innerHTML = I('x', 16, 2); $('#hintX').setAttribute('aria-label', t('hintX'));
     const fl = t('overview');
     $('#fit').innerHTML = I(Mini.LOOK ? 'scan' : 'globe', 18) + (EASY ? `<span>${esc(t('fit'))}</span>` : fl); $('#fit').title = t('fit'); $('#fit').setAttribute('aria-label', t('fit'));
@@ -1405,7 +1409,7 @@
   let CM = {}, RX = {}, socialFor = null;
   async function loadSocial() {
     const id = TRIP && TRIP.id; CM = {}; RX = {}; socialFor = id;
-    if (!id || stranger()) return;
+    if (!id || stranger() || looking) return;
     const [cs, rx] = await Promise.all([Api.comments(id).catch(() => []), Api.reactions(id).catch(() => ({}))]);
     if (socialFor !== id) return;
     for (const c of cs || []) (CM[c.day] = CM[c.day] || []).push(c);
@@ -1423,6 +1427,7 @@
     return n === 1 ? sentence(uiT('you')) : `${sentence(uiT('you'))} ${uiT('and')} ${uiT('others', n - 1)}`;
   };
   function social(e) {
+    if (looking) return ''; /* a visitor reads, comments and hearts are for readers */
     const cs = comments(e), mine = c => c.mine;
     /* heading + initials */
     const item = c => {
@@ -1465,6 +1470,7 @@
   let WXD, wxAsk = null;
   const dayName = (d, i) => i === 0 ? t('today') : new Date(d + 'T12:00:00').toLocaleDateString(loc(), { weekday: 'short' }).replace('.', '');
   function fetchWx() {
+    if (looking) return Promise.resolve(null);
     if (WXD !== undefined) return Promise.resolve(WXD);
     return wxAsk || (wxAsk = Api.weather().then(r => r && r.forecast && r.forecast.current ? r.forecast : null, () => null).then(d => (WXD = d)));
   }
@@ -2115,7 +2121,7 @@
       sh.ontouchend = () => { if (y0 == null) return; y0 = null; sh.style.transition = ''; if (dy > 90 && !desktop()) { sh.style.translate = '0 100%'; popLayer(); setTimeout(() => { sh.style.translate = ''; }, 400); } else sh.style.translate = ''; };
     }
   }
-  $('#acc').onclick = accSheet;
+  $('#acc').onclick = () => looking ? toSignIn() : accSheet();
   /* ---------- theme: dark by default, light on request; the map follows ---------- */
   const curTheme = () => document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
   function setTheme(th) {
@@ -2148,7 +2154,7 @@
     finally { authBusy = false; if (btn) btn.disabled = false; }
   }
   /* after a sign-in: load what a reader may see and open it */
-  async function afterSignIn() { authStep = 'choice'; stopReplay(); await loadData(); applyAccess(); }
+  async function afterSignIn() { authStep = 'choice'; looking = false; stopReplay(); await loadData(); applyAccess(); }
   function authRender(dir) {
     const box = $('#auth'); if (!box) return; const k = S.known;
     let h = '';
@@ -2230,10 +2236,14 @@
     peek = on; document.body.classList.toggle('peek', on);
     const lan = $('#landing'), pb = $('#peekBar'); clearTimeout(lan._t);
     $('#peekT').textContent = uiT('peekNote'); $('#peekIn').textContent = t('signInB');
+    /* something is public: the trip page itself, with the account button as the way to sign in */
+    if (on && (TRIP || PLAN)) { looking = true; pb.hidden = true; applyAccess(); return; }
+    if (!on && looking) { looking = false; started = false; stopReplay(); popLayer(); applyAccess(); }
     if (on) { lan.classList.add('leave'); lan._t = setTimeout(() => { lan.hidden = true; lan.classList.remove('leave'); if (LIVEPUB) teaser(); /* the dot to the middle of the free map */ }, reduced() ? 0 : 400); pb.hidden = false; $('#peekIn').focus({ preventScroll: true }); }
     else { pb.hidden = true; lan.classList.remove('leave'); lan.hidden = false; }
   }
-  $('#peekIn').onclick = () => { setPeek(false); authStep = 'mail'; authRender(0); setTimeout(() => $('#amail') && $('#amail').focus({ preventScroll: true }), 50); };
+  const toSignIn = () => { setPeek(false); authStep = 'mail'; authRender(0); setTimeout(() => $('#amail') && $('#amail').focus({ preventScroll: true }), 50); };
+  $('#peekIn').onclick = toSignIn;
   /* a quiet teaser: the country, one soft halo, no exact position */
   function teaser() {
     const e = LIVET && LIVET.entries.filter(x => x.ll).slice(-1)[0];
@@ -2278,7 +2288,7 @@
     const el = $('#ourtime'); if (!el) return;
     /* FERN-37: the same position as the 'Zuletzt in' line (the phone's, when it is newer than the last day) */
     const e = phoneNow() || (LIVET && LIVET.entries.filter(x => x.ll).slice(-1)[0]);
-    if (!e || stranger() || !started) { el.hidden = true; return; }
+    if (!e || stranger() || looking || !started) { el.hidden = true; return; }
     otPlace = town(e);
     const key = e.ll.join(',');
     /* FERN-38: the server's forecast is for the same place rule (phone position, else the last placed day) */
@@ -2305,8 +2315,9 @@
     ['#panel', '#ctl', '#ourtime'].forEach(q2 => { const el = document.querySelector(q2); if (el) el.inert = st; });
     mapEl.setAttribute('role', 'region'); mapEl.setAttribute('aria-roledescription', t('mapRole')); mapEl.setAttribute('aria-label', t('mapOf', st || !TRIP ? '' : plain(TRIP.title)));
     document.body.classList.toggle('stranger', st);
+    document.body.classList.toggle('looking', looking);
     clearTimeout(lan._t);
-    if (!st && peek) { peek = false; document.body.classList.remove('peek'); $('#peekBar').hidden = true; }
+    if (!st && peek && !looking) { peek = false; document.body.classList.remove('peek'); $('#peekBar').hidden = true; }
     if (st && !peek) { lan.classList.remove('leave'); lan.hidden = false; }
     else if (!lan.hidden) { lan.classList.add('leave'); lan._t = setTimeout(() => { lan.hidden = true; lan.classList.remove('leave'); }, reduced() ? 0 : 400); }
     ownerBar();
