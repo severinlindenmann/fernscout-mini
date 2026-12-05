@@ -42,7 +42,7 @@ function watch(page) {
 /* map tiles come from Esri; for stable pictures and no outside calls the checks draw empty tiles */
 async function blankTiles(page) {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64');
-  await page.route(/arcgisonline\.com/, r => r.fulfill({ status: 200, contentType: 'image/png', body: png }));
+  await page.route(/arcgisonline\.com/, r => r.fulfill({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } /* like Esri; the map asks for tiles with CORS */, body: png }));
 }
 const isPhone = page => page.viewportSize().width < 900;
 async function startReplay(page) { if (isPhone(page)) await page.locator('#replay').click(); else await page.locator('#sdPlay').click(); }
