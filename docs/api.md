@@ -94,6 +94,9 @@ The trip list, newest first.
 `costTotalCHF` and `budget` only for readers. Guest-only trips are missing for visitors.
 
 - `plan`: `true` when `GET api/plan.json` has a plan for this caller. The page asks for the plan only then.
+- `center`: where the trip happened, for its pin on the map of all trips: the middle of the busiest cluster of
+  days (every day counts; days more than 500 km from the busiest one are left out, so one photo at the home
+  airport does not move it), 4 decimals. `null` when no day has a place.
 - `route`: a thin line through the trip for the trip list and the map of earlier trips, `[[lat, lon], …]`
   with 3 decimals and at most 40 points. Per date it follows that date's track pieces, else the places of its
   entries (by time); then it is simplified (about 1 km). It is built from the same view as the trip JSON, so a
