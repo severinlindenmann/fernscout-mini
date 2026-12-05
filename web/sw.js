@@ -5,7 +5,7 @@
    - sign-in, comments, hearts, position, preview and weather: network only, never cached here
    The page clears every cache when the reader signs out (guest-only photos and days must not stay behind).
    Caches are versioned so an update replaces them cleanly. */
-const V = 'mini-1';
+const V = 'mini-2'; /* mini-2: drops the mini-1 caches full of opaque tiles */
 const IMG = V + '-img', TILE = V + '-tile', DATA = V + '-data';
 const MAX = { [IMG]: 900, [TILE]: 1500 };
 
@@ -23,18 +23,24 @@ async function trim(name) {
   const c = await caches.open(name), ks = await c.keys(), max = MAX[name] || 0;
   if (max && ks.length > max) for (const k of ks.slice(0, ks.length - max)) await c.delete(k);
 }
+/* a full storage must not break the page: on QuotaExceededError empty the photo and tile caches and go on */
+function store(c, req, res, name) {
+  return c.put(req, res).then(() => name && trim(name)).catch(e => {
+    if (e && e.name === 'QuotaExceededError') return Promise.all([IMG, TILE].map(n => caches.delete(n)));
+  });
+}
 async function cacheFirst(req, name) {
   const c = await caches.open(name), hit = await c.match(req);
   if (hit) return hit;
   const res = await fetch(req);
-  if (res.ok || res.type === 'opaque') { c.put(req, res.clone()); trim(name); }
+  if (res.ok) store(c, req, res.clone(), name); /* opaque answers are not kept: Chrome counts each as ~7 MB */
   return res;
 }
 async function networkFirst(req) {
   const c = await caches.open(DATA);
   try {
     const res = await Promise.race([fetch(req), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 2500))]);
-    if (res.ok) c.put(req, res.clone());
+    if (res.ok) store(c, req, res.clone());
     return res;
   } catch (e) { const hit = await c.match(req); if (hit) return hit; throw e; }
 }
@@ -51,5 +57,5 @@ self.addEventListener('fetch', e => {
 /* the page can ask to warm the cache: postMessage({ warm: [urls] }) */
 self.addEventListener('message', e => {
   const urls = (e.data && e.data.warm) || []; if (!urls.length) return;
-  e.waitUntil(caches.open(IMG).then(async c => { for (const u of urls) { if (!(await c.match(u))) { try { const r = await fetch(u); if (r.ok) await c.put(u, r); } catch (x) { /* offline */ } } } trim(IMG); }));
+  e.waitUntil(caches.open(IMG).then(async c => { for (const u of urls) { if (!(await c.match(u))) { try { const r = await fetch(u); if (r.ok) await store(c, u, r); } catch (x) { /* offline */ } } } trim(IMG); }));
 });

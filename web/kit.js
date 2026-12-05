@@ -153,7 +153,8 @@
     map.setBase = () => {
       [baseL, labL].forEach(l => l && l.remove());baseL = labL = null;
       const th = isDark() ? 'Dark_Gray' : 'Light_Gray';
-      const common = { minZoom: 4, maxZoom: 15, /* detail from zoom 4, also during the replay (owner, 29 Nov) */ maxNativeZoom: 16, detectRetina: false, noWrap: true, keepBuffer: 1, updateWhenIdle: true };
+      /* crossOrigin: Esri sends CORS, so sw.js caches real tiles; without it each opaque tile counts ~7 MB of storage in Chrome (QuotaExceededError) */
+      const common = { crossOrigin: '', minZoom: 4, maxZoom: 15, /* detail from zoom 4, also during the replay (owner, 29 Nov) */ maxNativeZoom: 16, detectRetina: false, noWrap: true, keepBuffer: 1, updateWhenIdle: true };
       baseL = L.tileLayer(ESRI(th + '_Base'), { ...common, ...(M.LOOK ? { updateWhenIdle: false, updateInterval: 150, keepBuffer: 4 } : {}), opacity: 0.7, attribution: M.LOOK ? 'Esri, HERE, Garmin, © OpenStreetMap, GIS User Community' : 'Esri' }).addTo(map);
       labL = L.tileLayer(ESRI(th + '_Reference'), { ...common, minZoom: 13, pane: 'labels' }).addTo(map);
     };
