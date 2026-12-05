@@ -164,6 +164,10 @@
   Object.assign(T.de, { fsL: 'Schriftgrösse', fsN: 'Normal', fsLg: 'Gross', fsXl: 'Sehr gross', until: d => `angemeldet bis ${d}` });
   Object.assign(T.en, { fsL: 'Text size', fsN: 'Normal', fsLg: 'Large', fsXl: 'Very large', until: d => `signed in until ${d}` });
   Object.assign(T.hu, { fsL: 'Betűméret', fsN: 'Normál', fsLg: 'Nagy', fsXl: 'Nagyon nagy', until: d => `bejelentkezve eddig: ${d}` });
+  /* PER-19: the start page offers two ways in; signing in asks only the e-mail (the name only on an invite link) */
+  Object.assign(T2.de, { peekB: 'Als Gast umschauen', choiceFine: 'Familie und Freunde melden sich mit ihrer E-Mail an. Als Gast siehst du, wo wir gerade sind.', backB: 'Zurück', peekNote: 'Du schaust als Gast', mailLead: 'Gib deine E-Mail ein. Wir schicken dir einen Code.' });
+  Object.assign(T2.en, { peekB: 'Look around as a guest', choiceFine: 'Family and friends sign in with their email. As a guest you see where we are right now.', backB: 'Back', peekNote: 'You are looking as a guest', mailLead: 'Enter your email. We will send you a code.' });
+  Object.assign(T2.hu, { peekB: 'Körülnézek vendégként', choiceFine: 'A család és a barátok az e-mail-címükkel lépnek be. Vendégként azt látod, hol vagyunk most.', backB: 'Vissza', peekNote: 'Vendégként nézelődsz', mailLead: 'Add meg az e-mail-címed. Küldünk egy kódot.' });
   const uiT = (k, ...a) => { const v = T2[S.lang] && T2[S.lang][k] != null ? T2[S.lang][k] : T2.de[k]; return typeof v === 'function' ? v(...a) : v; };
   const t = (k, ...a) => {
     if (k === 'by') return uiT('by_lc');
@@ -2092,7 +2096,8 @@
      button 'Neuen Link schicken'. api/auth/start, api/auth/verify; the mailed link comes back as ?signin= (whoAmI). */
   const EM = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   const maskMail = m => { const [u, d] = m.split('@'); return (u.length <= 2 ? u[0] + '…' : u.slice(0, 2) + '…') + '@' + d; };
-  let authStep = 'start', authTo = null, resendT = 0, authBusy = false, acT = 0;
+  /* steps: choice (two buttons), mail (e-mail only), start (invite link: first name + e-mail), code, back */
+  let authStep = 'choice', authFrom = 'mail', authTo = null, resendT = 0, authBusy = false, acT = 0, peek = false;
   const authMsg = txt => { const m = $('#amsg'); if (!m) return; m.classList.add('bad'); m.innerHTML = I('circle-alert', 16, 2) + `<span>${esc(txt)}</span>`; };
   const authErr = e => e.status === 429 ? uiT('tooMany') : e.status === 0 ? uiT('offline') : uiT('sendFail');
   /* ask the server for a code; true when the mail is on its way */
@@ -2103,7 +2108,7 @@
     finally { authBusy = false; if (btn) btn.disabled = false; }
   }
   /* after a sign-in: load what a reader may see and open it */
-  async function afterSignIn() { authStep = 'start'; stopReplay(); await loadData(); applyAccess(); }
+  async function afterSignIn() { authStep = 'choice'; stopReplay(); await loadData(); applyAccess(); }
   function authRender(dir) {
     const box = $('#auth'); if (!box) return; const k = S.known;
     let h = '';
@@ -2120,6 +2125,19 @@
         <button class="btn dark full" type="submit">${esc(t('newLinkB'))}</button>
         <div class="alinks"><button type="button" class="tlink" id="anot">${esc(t('notMe', k.name))}</button></div>
       </form>`;
+    else if (authStep === 'choice') h = `<div class="af achoice">
+        <button class="btn dark full" type="button" id="aIn">${esc(t('signInB'))}</button>
+        <button class="btn line full" type="button" id="aPeek">${I('map', 20, 2)}<span>${esc(uiT('peekB'))}</span></button>
+        <p class="afine">${esc(uiT('choiceFine'))}</p>
+      </div>`;
+    else if (authStep === 'mail') h = `<form id="af4" class="af" novalidate>
+        <p class="alead">${esc(uiT('mailLead'))}</p>
+        <label for="amail">${esc(t('emailL'))}</label><input id="amail" required type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="${esc(t('mailPh'))}" value="${esc(authTo ? authTo.email : '')}">
+        <div class="amsg" id="amsg" role="status"></div>
+        <button class="btn dark full" type="submit">${esc(t('sendCodeB'))}</button>
+        <p class="afine">${esc(t('codeFine'))}</p>
+        <div class="alinks"><button type="button" class="tlink" id="aback2">${esc(uiT('backB'))}</button></div>
+      </form>`;
     else h = `<form id="af1" class="af" novalidate>
         <label for="aname">${esc(t('first'))}</label><input id="aname" required type="text" autocomplete="given-name" maxlength="30" placeholder="${esc(uiT('namePh'))}" value="${esc(authTo ? authTo.name : '')}">
         <label for="amail">${esc(t('emailL'))}</label><input id="amail" required type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="${esc(t('mailPh'))}" value="${esc(authTo ? authTo.email : '')}">
@@ -2133,12 +2151,22 @@
     if (dir && !reduced()) { ln.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: 220, easing: EASE }); fade(box.firstElementChild, [{ opacity: 0, transform: `translateX(${dir * 16}px)` }, { opacity: 1, transform: 'none' }], 220); }
     void old;
     const msg = (txt, bad = true, field) => { const m = $('#amsg'); $$('#auth input').forEach(i => { i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); }); if (txt && bad && field) { const f = $(field); f.setAttribute('aria-invalid', 'true'); f.setAttribute('aria-describedby', 'amsg'); } m.classList.toggle('bad', bad); m.innerHTML = txt ? (bad ? I('circle-alert', 16, 2) : I('check', 16, 2)) + `<span>${esc(txt)}</span>` : ''; };
-    if (authStep === 'start') {
+    if (authStep === 'choice') {
+      $('#aIn').onclick = () => { authStep = 'mail'; authRender(1); setTimeout(() => $('#amail') && $('#amail').focus({ preventScroll: true }), 240); };
+      $('#aPeek').onclick = () => setPeek(true);
+    } else if (authStep === 'mail') {
+      $('#af4').onsubmit = async e => { e.preventDefault(); const m = $('#amail').value.trim();
+        if (!EM.test(m)) { msg(uiT('mailBad'), true, '#amail'); $('#amail').focus(); return; }
+        if (!await sendCode('', m, $('#af4 button[type=submit]'), msg)) return;
+        authTo = { name: '', email: m }; authFrom = 'mail'; authStep = 'code'; authRender(1); setTimeout(() => $('#acode') && $('#acode').focus({ preventScroll: true }), 240); };
+      $('#amail').addEventListener('input', () => msg(''));
+      $('#aback2').onclick = () => { authStep = 'choice'; authRender(-1); };
+    } else if (authStep === 'start') {
       $('#af1').onsubmit = async e => { e.preventDefault(); const n = plain($('#aname').value), m = $('#amail').value.trim();
         if (!n) { msg(t('needName'), true, '#aname'); $('#aname').focus(); return; }
         if (!EM.test(m)) { msg(uiT('mailBad'), true, '#amail'); $('#amail').focus(); return; }
         if (!await sendCode(n, m, $('#af1 button[type=submit]'), msg)) return;
-        authTo = { name: n, email: m }; authStep = 'code'; authRender(1); setTimeout(() => $('#acode') && $('#acode').focus({ preventScroll: true }), 240); };
+        authTo = { name: n, email: m }; authFrom = 'start'; authStep = 'code'; authRender(1); setTimeout(() => $('#acode') && $('#acode').focus({ preventScroll: true }), 240); };
       $$('#af1 input').forEach(i => i.addEventListener('input', () => msg('')));
     } else if (authStep === 'code') {
       const ok = async () => {
@@ -2149,14 +2177,23 @@
       };
       $('#acode').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); msg(''); clearTimeout(acT); if (e.target.value.length === 6) acT = setTimeout(ok, 150); });
       $('#af2').onsubmit = e => { e.preventDefault(); clearTimeout(acT); /* FERN-36: Enter right after the 6th digit sent the code twice */ const v = $('#acode').value; if (v.length !== 6) { msg('Der Code hat 6 Ziffern.', true, '#acode'); $('#acode').focus(); return; } ok(); };
-      $('#aback').onclick = () => { authStep = 'start'; authRender(-1); };
+      $('#aback').onclick = () => { authStep = authFrom; authRender(-1); };
       const rs = $('#aresend'); rs.onclick = async () => { if (!await sendCode(authTo.name, authTo.email, null, msg)) return; msg(t('codeOnWay'), false); rs.disabled = true; let n = 30; clearInterval(resendT); resendT = setInterval(() => { n--; rs.textContent = n > 0 ? t('resendIn', n) : t('resendB'); if (n <= 0) { clearInterval(resendT); rs.disabled = false; } }, 1000); };
     } else if (authStep === 'back') {
-      $('#af3').onsubmit = async e => { e.preventDefault(); if (!await sendCode(S.known.name, S.known.email, $('#af3 button[type=submit]'), msg)) return; authTo = { ...S.known }; authStep = 'code'; authRender(1); };
-      $('#anot').onclick = () => { S.known = null; save(); authTo = null; authStep = 'start'; authRender(-1); };
+      $('#af3').onsubmit = async e => { e.preventDefault(); if (!await sendCode(S.known.name, S.known.email, $('#af3 button[type=submit]'), msg)) return; authTo = { ...S.known }; authFrom = 'mail'; authStep = 'code'; authRender(1); };
+      $('#anot').onclick = () => { S.known = null; save(); authTo = null; authStep = INVITE ? 'start' : 'choice'; authRender(-1); };
     }
   }
-  function authInit() { authStep = S.known && !S.guest ? 'back' : 'start'; authTo = null; authRender(0); }
+  function authInit() { authStep = INVITE ? 'start' : S.known && !S.guest ? 'back' : 'choice'; authTo = null; authRender(0); }
+  /* PER-19 'Als Gast umschauen': the landing steps aside, the map can be moved, a small bar leads back to sign-in */
+  function setPeek(on) {
+    peek = on; document.body.classList.toggle('peek', on);
+    const lan = $('#landing'), pb = $('#peekBar'); clearTimeout(lan._t);
+    $('#peekT').textContent = uiT('peekNote'); $('#peekIn').textContent = t('signInB');
+    if (on) { lan.classList.add('leave'); lan._t = setTimeout(() => { lan.hidden = true; lan.classList.remove('leave'); }, reduced() ? 0 : 400); pb.hidden = false; $('#peekIn').focus({ preventScroll: true }); }
+    else { pb.hidden = true; lan.classList.remove('leave'); lan.hidden = false; }
+  }
+  $('#peekIn').onclick = () => { setPeek(false); authStep = 'mail'; authRender(0); setTimeout(() => $('#amail') && $('#amail').focus({ preventScroll: true }), 50); };
   /* a quiet teaser: the country, one soft halo, no exact position */
   function teaser() {
     const e = LIVET && LIVET.entries.filter(x => x.ll).slice(-1)[0];
@@ -2218,10 +2255,11 @@
     mapEl.setAttribute('role', 'region'); mapEl.setAttribute('aria-roledescription', t('mapRole')); mapEl.setAttribute('aria-label', t('mapOf', st || !TRIP ? '' : plain(TRIP.title)));
     document.body.classList.toggle('stranger', st);
     clearTimeout(lan._t);
-    if (st) { lan.classList.remove('leave'); lan.hidden = false; }
+    if (!st && peek) { peek = false; document.body.classList.remove('peek'); $('#peekBar').hidden = true; }
+    if (st && !peek) { lan.classList.remove('leave'); lan.hidden = false; }
     else if (!lan.hidden) { lan.classList.add('leave'); lan._t = setTimeout(() => { lan.hidden = true; lan.classList.remove('leave'); }, reduced() ? 0 : 400); }
     ownerBar();
-    if (st) { started = false; stopReplay(); teaser(); authInit(); ourTime(); bootDone(); return; }
+    if (st) { started = false; stopReplay(); teaser(); if (!peek) authInit(); ourTime(); bootDone(); return; }
     /* FERN-36: a reader with nothing to show (no trip yet, or the browser did not send the session) gets a line on the
        landing instead of a page that stops at an error */
     if (!TRIP && !PLAN) {
