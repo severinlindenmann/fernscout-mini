@@ -12,11 +12,11 @@
 In Dec 2026, 16 PRs sat open for a week: helpers were not allowed to merge, nobody was asked, new work was stacked
 on open PR branches and the live app was built from side branches. So:
 - Every PR goes to main. Never base a branch or a PR on another PR's branch, and never build or deploy from a
-  side branch. (A CI check for this is waiting to be added.)
+  side branch. The CI check `base-is-main` fails a PR that targets anything else.
 - Need code from a PR that is not merged yet? Get that PR merged first (or wait for it), then branch from main.
 - When the checks are green, merge your own PR into main yourself (`gh pr merge <n> --merge --delete-branch`), then pull
   main. Merging into main does not deploy anything. Red: fix it; do not merge red, and do not leave it open.
 - Before you hand a ticket over, none of your PRs are left open, except drafts the owner must look at first
   (say so in the ticket with the PR link).
 - Going live is separate: the live app is built only from main, and publishing it needs the owner's OK through orch ask.
-- Checks: `cargo test --workspace` and `sh skills/run-tests.sh`, both green before you push and before you merge.
+- Checks (`.github/workflows/ci.yml`, on every PR): `cargo test --workspace` and `sh skills/run-tests.sh`. Run both before you push; merge only when CI is green.
