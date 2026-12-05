@@ -321,7 +321,7 @@
   }
   let OPTS = [], pastLayer = null, TRIP = null, LIVET = null, thread = null, dots = null, planLayer = null, pinLayer = null, haloLayer = null;
   let PV = null, NOWPOS = null, NOWT = 0, LIVEPUB = null, phoneMark = null, buildTicks = () => {};
-  let camAnim = 0, camZ = null, camBase = null, camK = -1; /* FERN-36 draft camera; camBase: the replay's own zoom (PER-22) */
+  let camAnim = 0, camZ = null, camZs = null, camK = -1; /* FERN-36 draft camera; camZs: the zoom of every replay day (PER-49) */
   let replaying = false, replayRaf = 0, started = false, justSignedIn = false, ended = false;
   let mapMode = 'trip'; // trip | plan
   let curIdx = 0, tab = 'days', openIdx = -1, rowEls = [];
@@ -711,6 +711,9 @@
   const ease = u => u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
   const elToX = (el, m) => { let acc = 0; for (let k = 0; k < m.d.length; k++) { if (el < acc + m.d[k]) { const u = Math.min(1, (el - acc) / (m.d[k] * 0.62)); return k + ease(u); } acc += m.d[k]; } return m.n - 1; };
   const xToEl = (x, m) => { let acc = 0; const k0 = Math.floor(x); for (let k = 0; k < k0 && k < m.d.length; k++) acc += m.d[k]; return acc; };
+  /* PER-49: the leg whose beat holds replay time el. Not floor(x): x is already k + 1 while the day rests, and the camera
+     then left for the next day during the rest, so a day was never seen at its own zoom */
+  const elToK = (el, m) => { let acc = 0; for (let k = 0; k < m.d.length; k++) { acc += m.d[k]; if (el < acc) return k; } return m.d.length - 1; };
   /* r7.1 camera (owner: "yanky, not matching the map, jumping around"). One clock drives the line and the camera:
      every frame the camera aims at the head and at a zoom that fits the current leg, both smoothed with a critically
      damped follow (the "lerp" camera of cinematic route animations), applied with setView without animation. No
@@ -761,22 +764,34 @@
   }
   /* the camera of a leg: the free part of the map, the zoom at which leg i fits, and the centre that puts it there */
   function legRoom() { const p = pads(); return { p, sz: map.getSize(), room: L.point(p.tl[0] + p.br[0] + 60, p.tl[1] + p.br[1] + 60) }; }
-  function legFitZ(i, room) { const bb = legFrame(i); const zz = bb ? map.getBoundsZoom(bb, false, room) : NaN; return isFinite(zz) ? clamp(zz, 2.5, 11) : NaN; }
-  /* one zoom for the whole replay (Codex + owner: no zooming in and out per day): the closest zoom at which every
-     ordinary day fits, at least 7.5. Only a day that does not fit at that zoom (a long flight) zooms out for itself. */
-  function legBaseZ(room) { const zs = TRIP.entries.slice(0, -1).map((_, i) => legFitZ(i, room)).filter(isFinite); return Math.max(7.5, Math.min(11, ...zs.filter(v => v >= 7.5), 11)); }
+  function legFitZ(i, room) { const bb = legFrame(i); const zz = bb ? map.getBoundsZoom(bb, false, room) : NaN; return isFinite(zz) ? clamp(zz, 2.5, 13) : NaN; }
+  /* PER-49 (owner: "on a day with a smaller route zoom closer, or further"): every day gets the zoom its own route
+     needs, from a walk of a few km (zoom 13) to a long flight. Before, one zoom for the whole trip (the closest at which
+     every day fits, max 11) left a third of all days as a dot (Ungarn 2026 day 6, Balatonfüred: 3 % of the map).
+     Calm (FERN-36, no zooming in and out for nothing): a day that does not move keeps the zoom it has (zoom 11 after a
+     flight); the camera zooms out as soon as a route does not fit, but in only for more than 0.75 steps. */
+  function camPlan(room) {
+    const zs = []; let cur = NaN;
+    for (let k = 0; k < TRIP.entries.length - 1; k++) {
+      const bb = legFrame(k); let z = legFitZ(k, room);
+      if (!bb || !isFinite(z)) { zs.push(NaN); continue; }
+      if (Mini.dist([bb.getSouth(), bb.getWest()], [bb.getNorth(), bb.getEast()]) < 0.3) z = isFinite(cur) && cur >= 9 ? cur : 11; /* stays put */
+      else if (isFinite(cur) && z > cur - 0.2 && z < cur + 0.75) z = cur;
+      zs.push(z); cur = z;
+    }
+    return zs;
+  }
   function legCenter(b, z, { p, sz }) { const cx = (p.tl[0] + sz.x - p.br[0]) / 2, cy = (p.tl[1] + sz.y - p.br[1]) / 2; return map.unproject(map.project(b.getCenter(), z).subtract([cx - sz.x / 2, cy - sz.y / 2]), z); }
   function camLeg(k, dur) {
     const b = legFrame(k); if (!b) return;
     const lr = legRoom();
-    if (camBase === null) camBase = legBaseZ(lr.room);
-    /* PER-22: a long flight (Zürich to Hungary) zooms out for its own leg only; the next day comes back to the replay's
-       zoom. Before, the flight's zoom became the zoom of every later day and the replay stayed far out. */
-    let z = legFitZ(k, lr.room); if (!isFinite(z)) return; z = z < camBase - 0.5 ? z : camBase;
+    if (camZs === null) camZs = camPlan(lr.room);
+    let z = camZs[k]; if (!isFinite(z)) return;
     const cur = map.getZoom(), sz = lr.sz;
+    if (Math.abs(z - cur) < 0.05) z = cur;
     const c = legCenter(b, z, lr);
     cancelAnimationFrame(camAnim);
-    if (Math.abs(z - cur) < 0.5) z = cur; camZ = z; if (Math.abs(z - cur) > 0.05) { map.flyTo(c, z, { duration: Math.max(0.7, dur / 1000), easeLinearity: 0.25 }); return; }
+    camZ = z; if (Math.abs(z - cur) > 0.05) { map.flyTo(c, z, { duration: Math.max(0.7, dur / 1000), easeLinearity: 0.25 }); return; }
     if (map.warmTiles) map.warmTiles(c); /* FERN-43: tiles for where the pan ends load during the pan, not after it */
     const pane = map.getPane('mapPane'), from = L.DomUtil.getPosition(pane), d = map.latLngToContainerPoint(c).subtract(sz.divideBy(2));
     if (d.x * d.x + d.y * d.y < 1) return;
@@ -853,14 +868,14 @@
     thread.setDay(from); updateDayUI(from, true); followList(from, true);
 
 
-    camK = -2; camZ = null; camBase = null;
+    camK = -2; camZ = null; camZs = null;
     const go = () => {
       const A = Mini.LOOK && from === 0 && thread.lead > 0 ? m.d[0] * 0.8 : 0; /* FERN-36 draft: the replay starts where the line starts: the way to stop 1 */
       let vt = xToEl(from, m) - A, tPrev = performance.now(); let last = performance.now(); /* vt: replay time, runs rSpeed times as fast as the clock */ cam.on = true; cam.vx = cam.vy = 0; cam.zoomAt = 0; document.body.classList.add('replaying');
       const step = now => {
         vt += (now - tPrev) * (Mini.LOOK ? rSpeed : 1); tPrev = now; const el = vt, x = el < 0 ? -1 + ease(1 + el / A) : el < m.T0 ? elToX(el, m) : n - 1, k = x < 0 ? -1 : Math.min(n - 2, Math.floor(x)), f = x - k, x0 = Math.max(0, x);
         const zt = zs[k]; void f; /* each leg has one zoom; the damping makes the change between legs soft */
-        thread.setDay(x); if (Mini.LOOK) { if (k !== camK && el < m.T0) { camK = k; camLeg(k, (k < 0 ? -el * 0.9 : m.d[k] * 0.62 - (el - xToEl(k, m))) / rSpeed); } } else camStep(thread.headLatLng(), zt, now - last, now); last = now;
+        thread.setDay(x); if (Mini.LOOK) { const kc = el < 0 ? -1 : elToK(el, m); if (kc !== camK && el < m.T0) { camK = kc; camLeg(kc, Math.max(300, kc < 0 ? -el * 0.9 : m.d[kc] * 0.62 - (el - xToEl(kc, m))) / rSpeed); } } else camStep(thread.headLatLng(), zt, now - last, now); last = now;
         updateDayUI(x0, false); rCard(x0); rUI.x = x0;
         if (el < m.T0) replayRaf = requestAnimationFrame(step); else finishReplay();
       };
@@ -882,9 +897,9 @@
   let rTileImgs = [];
   function rTiles() {
     if (!map.tileUrls || !Mini.LOOK) return [];
-    const lr = legRoom(), zb = legBaseZ(lr.room), urls = new Set();
+    const lr = legRoom(), zs = camPlan(lr.room), urls = new Set();
     for (let k = 0; k < TRIP.entries.length - 1 && urls.size < 300; k++) {
-      const b = legFrame(k); let z = legFitZ(k, lr.room); if (!b || !isFinite(z)) continue; z = z < zb - 0.5 ? z : zb;
+      const b = legFrame(k), z = zs[k]; if (!b || !isFinite(z)) continue;
       map.tileUrls(legCenter(b, z, lr), z).forEach(u => urls.add(u));
     }
     rTileImgs = [...urls].map(u => { const im = new Image(); im.src = u; return im; }); /* kept, so the requests are not dropped */
