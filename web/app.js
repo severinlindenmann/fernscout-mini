@@ -2210,6 +2210,8 @@
     let el = $('#snote'); if (!el) { el = document.createElement('div'); el.id = 'snote'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
     el.textContent = txt; el.classList.add('show'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 1800);
   }
+  /* PER-17: the head script hid everything until now (html.boot); one frame later the panel is in place */
+  const bootDone = () => requestAnimationFrame(() => document.documentElement.classList.remove('boot'));
   async function applyAccess() {
     const st = stranger(), lan = $('#landing'), was = document.body.classList.contains('stranger');
     ['#panel', '#ctl', '#ourtime'].forEach(q2 => { const el = document.querySelector(q2); if (el) el.inert = st; });
@@ -2219,18 +2221,18 @@
     if (st) { lan.classList.remove('leave'); lan.hidden = false; }
     else if (!lan.hidden) { lan.classList.add('leave'); lan._t = setTimeout(() => { lan.hidden = true; lan.classList.remove('leave'); }, reduced() ? 0 : 400); }
     ownerBar();
-    if (st) { started = false; stopReplay(); teaser(); authInit(); ourTime(); return; }
+    if (st) { started = false; stopReplay(); teaser(); authInit(); ourTime(); bootDone(); return; }
     /* FERN-36: a reader with nothing to show (no trip yet, or the browser did not send the session) gets a line on the
        landing instead of a page that stops at an error */
     if (!TRIP && !PLAN) {
       clearTimeout(lan._t); lan.classList.remove('leave'); lan.hidden = false; document.body.classList.add('stranger');
       const a = $('#auth'); if (a) a.innerHTML = `<p class="muted" role="status">${esc(uiT('noTrip', myName()))}</p>`;
-      return;
+      bootDone(); return;
     }
     if (!started) {
       started = true; if (haloLayer) { haloLayer.remove(); haloLayer = null; }
       setSnap('mid', { refocus: false });
-      renderHead(); renderTab(); buildTicks(); map.invalidateSize();
+      renderHead(); renderTab(); buildTicks(); map.invalidateSize(); bootDone();
       const play = justSignedIn; justSignedIn = false;
       /* r7 (owner G): open what matters now: a running trip, else the planned trip, else the newest one */
       const sv = startView();
@@ -2429,7 +2431,7 @@
   addEventListener('resize', placeTabInd);
   if (!stranger() && TRIP) { renderHead(); renderDays(); buildTicks(); }
   else buildTicks();
-  await applyAccess();
+  await applyAccess(); bootDone();
   dataInit();
   if (linkMsg) authMsg(linkMsg);
 })();
