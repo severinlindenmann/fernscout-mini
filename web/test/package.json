@@ -1,0 +1,14 @@
+{
+  "name": "fernscout-mini-web-checks",
+  "private": true,
+  "description": "Checks a helper runs before saying a web change is done: ./verify.sh",
+  "scripts": {
+    "verify": "sh verify.sh"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.11.0",
+    "@playwright/test": "1.57.0",
+    "acorn": "^8.19.0",
+    "acorn-walk": "^8.3.5"
+  }
+}
