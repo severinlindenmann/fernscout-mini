@@ -246,6 +246,18 @@ html.lk .leaflet-control-attribution{background:color-mix(in srgb,var(--sv-surfa
   html.lk-dock:root #scrub #ctl #fit,html.lk-dock:root #scrub #ctl #here,html.lk-dock:root #scrub #ctl #again{width:40px;min-width:40px;height:40px;min-height:40px;border:0;border-radius:50%}
   html.lk-dock:root #scrub #ctl #fit:hover,html.lk-dock:root #scrub #ctl #here:hover,html.lk-dock:root #scrub #ctl #again:hover{background:var(--sv-surface-2)!important}
   html.lk-dock body.replaying #scrub #ctl{display:none}
+  /* PER-53: the words of PER-24 in the dock: play, overview and Jetzt as pills (they spilled out of 40 px circles);
+     #replay is the phone's play button, the dock has its own (#sdPlay) */
+  html.lk-dock:root #scrub{width:min(860px,calc(100vw - var(--panelw) - 48px))}
+  html.lk-dock:root #scrub #ctl #replay{display:none}
+  html.lk-dock:root #scrub #ctl :is(#fit,#here),html.lk-dock:root #scrub #sdPlay{width:auto;border-radius:20px;padding:0 12px 0 10px;gap:6px;display:inline-flex;align-items:center;white-space:nowrap;font:600 0.9375rem var(--f)}
+  html.lk-dock:root #scrub #sdPlay{padding-right:14px}
+  html.lk-dock body.replaying #scrub #sdPlay{margin-right:8px} /* the knob at the start reaches 9 px before the track */
+}
+/* a narrow desktop: overview and Jetzt back to icons (the name stays in aria-label and title) */
+@media (min-width:900px) and (max-width:1199px){
+  html.lk-dock:root #scrub #ctl :is(#fit,#here){width:40px;padding:0;justify-content:center}
+  html.lk-dock:root #scrub #ctl :is(#fit,#here) span{display:none}
 }
 @media (min-width:900px){html.lk .leaflet-bottom.leaflet-right{right:var(--panelw)}}
 /* FERN-36 draft: the figures name the trip; the small cover photo in the header goes, the title gets the room */
