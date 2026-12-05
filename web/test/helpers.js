@@ -28,7 +28,7 @@ async function open(page, { look = '', lang = 'de' } = {}) {
   const q = look ? `?look=${look}` : '';
   await page.goto(BASE + (q ? q + '&' : '?') + 'signin=' + await signInLink());
   await settle(page);
-  await page.evaluate(l => { for (const k of Object.keys(localStorage)) { try { const v = JSON.parse(localStorage.getItem(k)); if (v && 'lang' in v) { v.lang = l; localStorage.setItem(k, JSON.stringify(v)); } } catch (e) {} } }, lang);
+  await page.evaluate(l => { for (const k of Object.keys(localStorage)) { try { const v = JSON.parse(localStorage.getItem(k)); if (v && 'lang' in v) { v.lang = l; v.howto = 1; /* PER-24: the first-visit steps card stays out of the checks */ localStorage.setItem(k, JSON.stringify(v)); } } catch (e) {} } }, lang);
   await page.goto(BASE + q); await settle(page); /* second load: no auto-replay after sign-in */
 }
 async function settle(page) { try { await page.waitForLoadState('networkidle', { timeout: 10000 }); } catch (e) {} await page.evaluate(() => document.fonts && document.fonts.ready); await page.waitForTimeout(1200); }

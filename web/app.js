@@ -35,9 +35,6 @@
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
   const q = new URLSearchParams(location.search);
   /* a group invite link sends the visitor here with ?invite=<code>; it stays in the address until sign-in */
-  /* PER-24 drafts for older readers behind ?easy=1 (the owner keeps or drops each idea): words on the map buttons, a
-     clear way to other trips, calmer day rows, big previous/next day buttons, arrows in the photo viewer */
-  const EASY = q.get('easy') === '1'; if (EASY) document.documentElement.classList.add('easy');
   const INVITE = /^[a-z0-9-]{4,40}$/.test(q.get('invite') || '') ? q.get('invite') : null;
   S.guest = null; S.local = false; /* never trusted from storage: set at boot by the server */
   /* guest-only by default: somebody who is not signed in sees the landing page */
@@ -171,7 +168,10 @@
   Object.assign(T.en, { fsL: 'Text size', fsN: 'Normal', fsLg: 'Large', fsXl: 'Very large', until: d => `signed in until ${d}` });
   Object.assign(T.hu, { fsL: 'Betűméret', fsN: 'Normál', fsLg: 'Nagy', fsXl: 'Nagyon nagy', until: d => `bejelentkezve eddig: ${d}` });
   /* PER-19: the start page offers two ways in; signing in asks only the e-mail (the name only on an invite link) */
-  Object.assign(T2.de, { easyTrips: 'Andere Reisen ansehen' }); Object.assign(T2.en, { easyTrips: 'See our other trips' }); Object.assign(T2.hu, { easyTrips: 'További utazásaink' });
+  /* PER-24: easier for older readers (owner kept every idea) */
+  Object.assign(T2.de, { otherTrips: 'Andere Reisen ansehen', moreB: 'Mehr anzeigen', howH: 'So geht\'s', how1: 'Tippe auf einen Tag: Die Karte zeigt, wo wir waren.', how2: 'Zieh die Liste nach oben, um mehr Tage zu sehen.', how3: 'Drück auf «Rückblick»: Die Karte fährt die ganze Reise ab.', howOk: 'Verstanden' });
+  Object.assign(T2.en, { otherTrips: 'See our other trips', moreB: 'Show more', howH: 'How it works', how1: 'Tap a day: the map shows where we were.', how2: 'Pull the list up to see more days.', how3: 'Press "Replay": the map follows the whole trip.', howOk: 'Got it' });
+  Object.assign(T2.hu, { otherTrips: 'További utazásaink', moreB: 'Több', howH: 'Így működik', how1: 'Koppints egy napra: a térkép megmutatja, hol voltunk.', how2: 'Húzd fel a listát, hogy több napot láss.', how3: 'Nyomd meg a «Visszatekintés» gombot: a térkép végigköveti az utat.', howOk: 'Értem' });
   Object.assign(T2.de, { allYears: 'Alle' }); Object.assign(T2.en, { allYears: 'All' }); Object.assign(T2.hu, { allYears: 'Mind' });
   Object.assign(T2.de, { liveNear: c => `Gerade bei ${c}`, liveLast: c => `Zuletzt bei ${c}`, liveHere: 'Hier sind wir gerade' });
   Object.assign(T2.en, { liveNear: c => `Right now near ${c}`, liveLast: c => `Last near ${c}`, liveHere: 'This is where we are' });
@@ -656,7 +656,7 @@
   function renderReplayBtn() {
     const b = $('#replay'), againOn = ended && !replaying;
     b.classList.toggle('again', againOn && false);
-    b.innerHTML = I(replaying ? 'pause' : 'play', 20, 2) + (EASY ? `<span>${esc(replaying ? t('pause') : t('replayL'))}</span>` : '');b.setAttribute('aria-label', replaying ? t('pause') : t('play'));
+    b.innerHTML = I(replaying ? 'pause' : 'play', 20, 2) + `<span>${esc(replaying ? t('pause') : t('replayL'))}</span>` /* PER-24: words next to the icons */;b.setAttribute('aria-label', replaying ? t('pause') : t('play'));
     $('#again').hidden = !(againOn);$('#again').innerHTML = I('rotate-ccw', 20, 2);$('#again').setAttribute('aria-label', t('againLong'));$('#again').title = t('againLong');
   }
   function setPlayIcon(on) { replaying = on; renderReplayBtn(); }
@@ -1047,17 +1047,16 @@
     if (looking) { $('#acc').innerHTML = `${I('log-in', 18)}<span>${esc(t('signInB'))}</span>`; $('#acc').title = t('signInB'); $('#acc').setAttribute('aria-label', t('signInB')); } else {
     $('#acc').innerHTML = `${I('circle-user', 18)}<span>${esc(S.guest ? S.guest.name : myName())}</span>`; $('#acc').title = t('menu'); $('#acc').setAttribute('aria-label', t('menu')); if (Mini.LOOK) { const nm = S.guest ? S.guest.name : myName(); $('#acc').title = nm; $('#acc').setAttribute('aria-label', t('accL', nm)); } }
     $('#hint').hidden = !(S.hint && tab === 'days' && mapMode === 'trip') || false || false; $('#hintT').textContent = t('hintDay'); $('#hintX').innerHTML = I('x', 16, 2); $('#hintX').setAttribute('aria-label', t('hintX'));
-    const fl = t('overview');
-    $('#fit').innerHTML = I(Mini.LOOK ? 'scan' : 'globe', 18) + (EASY ? `<span>${esc(t('fit'))}</span>` : fl); $('#fit').title = t('fit'); $('#fit').setAttribute('aria-label', t('fit'));
+    $('#fit').innerHTML = I(Mini.LOOK ? 'scan' : 'globe', 18) + `<span>${esc(t('fit'))}</span>`; $('#fit').title = t('fit'); $('#fit').setAttribute('aria-label', t('fit'));
     { const h = $('#here'); h.innerHTML = I('locate-fixed', 16, 2) + '<span>' + esc(t('nowBtn')) + '</span>'; h.setAttribute('aria-label', t('toHere')); h.title = t('toHere'); h.hidden = mapMode !== 'trip' && mapMode !== 'plan'; }
     $('#planPill').textContent = t('planSoon'); $('#rend').textContent = t('close2'); $('#rmsg').textContent = t('replayEnd');
     $('#rdClose').innerHTML = I('x', 20, 2); $('#rdClose').setAttribute('aria-label', t('close2')); $('#rsPrev').innerHTML = I('skip-back', 20, 2); $('#rsNext').innerHTML = I('skip-forward', 20, 2);
     $('#rsPrev').setAttribute('aria-label', t('prevDay')); $('#rsNext').setAttribute('aria-label', t('nextDay'));
     renderReplayBtn(); renderNow(); fitVis();
     /* header options: map button, chevron, jump row, day header */
-    if (EASY) { let ot = $('#easyTrips'); if (!ot) { ot = document.createElement('button'); ot.id = 'easyTrips'; ot.type = 'button'; ot.className = 'btn line'; $('#phead .sub').after(ot); ot.onclick = () => $('#title').click(); }
-      ot.innerHTML = I('map', 18, 2) + `<span>${esc(uiT('easyTrips'))}</span>`; ot.hidden = mapMode !== 'trip'; }
-    $('#hmap').innerHTML = I('map', 22); $('#hmap').setAttribute('aria-label', t('overview')); $('#pkc').innerHTML = I('chevron-up', 20, 2);
+    { /* PER-24: a clear way to the other trips, not only the small arrow next to the title */ let ot = $('#otherTrips'); if (!ot) { ot = document.createElement('button'); ot.id = 'otherTrips'; ot.type = 'button'; ot.className = 'btn line'; $('#phead .sub').after(ot); ot.onclick = () => $('#title').click(); }
+      ot.innerHTML = I('map', 18, 2) + `<span>${esc(uiT('otherTrips'))}</span>`; ot.hidden = mapMode !== 'trip'; }
+    $('#hmap').innerHTML = I('map', 22); $('#hmap').setAttribute('aria-label', t('overview')); $('#pkc').innerHTML = I('chevron-up', 20, 2); $('#grabT').textContent = uiT('moreB');
     { const jn = $('#jumpNew'), E = TRIP.entries, last = E[E.length - 1]; if (jn && last && !plan) { jn.innerHTML = `<span><b>${esc(uiT('newest'))}</b> · ${esc(fd(last.date))} · ${title(last)}</span>${I('chevron-down', 18, 2)}`; jn.onclick = () => selectDay(E.length - 1, true); } }
     renderDayHd(); placeHup(); if (!replaying) requestAnimationFrame(snapRows); /* the head changed height: realign the rows */
     dataHead();
@@ -1280,7 +1279,7 @@
     }
     const nw = isNew(e) ? `<i class="new${' tag'}" title="${esc(t('newDot'))}" aria-label="${esc(t('newDot'))}">${esc(uiT('neu'))}</i>` : '';
     const qs = '', qsub = '';
-    const rn = `<span class="rn rn-place"><span class="rp">${placeShort(e)}</span></span><span class="rn rn-meta"><span class="wx">${wxh}</span><span class="tr">${tmode ? I(Mini.modeIcon(tmode), 16) : ''}</span><span class="ch">${cost ? chf2(cost) : ''}</span><span class="ph"${n ? ` aria-label="${esc(t('nPhotos', n))}"` : ''}>${n ? I('camera', 14, 1.9) + (EASY ? t('nPhotos', n) : n) : ''}</span></span>`;
+    const rn = `<span class="rn rn-place"><span class="rp">${placeShort(e)}</span></span><span class="rn rn-meta"><span class="wx">${wxh}</span><span class="tr">${tmode ? I(Mini.modeIcon(tmode), 16) : ''}</span><span class="ch">${cost ? chf2(cost) : ''}</span><span class="ph"${n ? ` aria-label="${esc(t('nPhotos', n))}"` : ''}>${n ? I('camera', 14, 1.9) + t('nPhotos', n) : ''}</span></span>`;
     return `<article class="row" id="d${i}" data-i="${i}" style="--i:${i}"><button class="rowhead" aria-expanded="false">
       <span class="rd"><b>${d.getDate()}</b><small>${esc(d.toLocaleDateString(loc(), { month: 'short' }).replace('.', ''))}</small></span>
       <span class="rm"><span class="rt"><span>${title(e)}</span>${nw}</span>${qsub}
@@ -1334,9 +1333,10 @@
     h += `<div class="txt">${txtHTML(e)}</div>`;
     if (S.lang === 'hu') h += `<div class="note">${t('untr')}</div>`;
     h += after + details(e, i) + social(e);
-    if (EASY) h += `<div class="easynav"><button type="button" class="btn line" data-go="-1"${i <= 0 ? ' disabled' : ''}>${I('chevron-left', 20, 2)}<span>${esc(t('prevDay'))}</span></button><button type="button" class="btn line" data-go="1"${i >= TRIP.entries.length - 1 ? ' disabled' : ''}><span>${esc(t('nextDay'))}</span>${I('chevron-right', 20, 2)}</button></div>`;
+    /* PER-24: big previous / next day buttons at the end of a day */
+    h += `<div class="daynav"><button type="button" class="btn line" data-go="-1"${i <= 0 ? ' disabled' : ''}>${I('chevron-left', 20, 2)}<span>${esc(t('prevDay'))}</span></button><button type="button" class="btn line" data-go="1"${i >= TRIP.entries.length - 1 ? ' disabled' : ''}><span>${esc(t('nextDay'))}</span>${I('chevron-right', 20, 2)}</button></div>`;
     bd.innerHTML = h;
-    $$('.easynav button', bd).forEach(b => b.onclick = () => toggleRow(i + +b.dataset.go));
+    $$('.daynav button', bd).forEach(b => b.onclick = () => toggleRow(i + +b.dataset.go));
     if (instant) r.classList.add('open'); else if (!r.classList.contains('open')) requestAnimationFrame(() => requestAnimationFrame(() => r.classList.add('open')));
     $$('button[data-k]', bd).forEach(b => b.onclick = ev => { ev.stopPropagation(); lightbox(media, +b.dataset.k, b); });
     fillLike(bd, e);
@@ -1419,7 +1419,7 @@
   const comments = e => (CM[e.id] || []).map(c => ({ id: c.id, who: c.name, text: c.text, at: c.ts * 1000, mine: !!c.mine }));
   const liked = e => !!(RX[e.id] && RX[e.id].mine);
   const likeCount = e => (RX[e.id] && RX[e.id].heart) || 0;
-  const likeHTML = e => `<button class="like ${liked(e) ? 'on' : ''}" aria-pressed="${liked(e)}" aria-label="${t('like')}">${I('heart', 20, 1.9)}<span>${likeCount(e)}</span></button>`;
+  const likeHTML = e => `<button class="like ${liked(e) ? 'on' : ''}" aria-pressed="${liked(e)}" aria-label="${t('like')}">${I('heart', 20, 1.9)}<b class="lw">${esc(t('like'))}</b><span>${likeCount(e)}</span></button>`; /* PER-24: the heart says what it does */
   /* who gave a heart, in words. The server sends the count and whether one is yours, not the names. */
   const likers = e => {
     const n = likeCount(e), me = liked(e); if (!n) return '';
@@ -1441,7 +1441,7 @@
     const acts = `<div class="acts">${likeHTML(e)}<span class="likers">${esc(likers(e))}</span></div>`;
     /* arrow icon in the field */
     const inp = `<input type="text" placeholder="${t('cph')}" aria-label="${t('cph')}" maxlength="300">`;
-    const form = `<form class="fb"><div class="fwrap">${inp}<button class="fsend" type="submit" aria-label="${t('send')}">${I('arrow-up', 18, 2.2)}</button></div></form>`;
+    const form = `<form class="fb"><div class="fwrap">${inp}<button class="fsend" type="submit" aria-label="${t('send')}">${I('arrow-up', 18, 2.2)}<span>${esc(t('send'))}</span></button></div></form>`;
     return `${acts}<div class="cm">${head}${cs.map(item).join('')}${form}</div>`;
   }
 
@@ -2353,6 +2353,10 @@
       else {
         await showTrip({ fly: was, duration: 0.8 });renderHead();
       }
+      /* PER-24: once per browser, three steps for the first visit */
+      if (!S.howto && !replaying) setTimeout(() => { if (S.howto || replaying || stranger()) return; S.howto = 1; save();
+        openSheet(`<h2>${esc(uiT('howH'))}</h2><ol class="howto"><li>${esc(uiT('how1'))}</li><li>${esc(uiT('how2'))}</li><li>${esc(uiT('how3'))}</li></ol><div class="acts2"><button class="btn dark" id="howOk">${esc(uiT('howOk'))}</button></div>`);
+        $('#howOk').onclick = popLayer; $('#howOk').focus({ preventScroll: true }); }, 1500);
     } else refreshAll();
     ourTime();
   }
