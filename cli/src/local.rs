@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 /// Folders and files the server accepts (docs/api.md, "Sync").
 pub const ROOTS: [&str; 4] = ["trips", "gps", "weather", "figures"];
-pub const TOP_FILES: [&str; 2] = ["config.json", "guests.json"];
+pub const TOP_FILES: [&str; 3] = ["config.json", "guests.json", "plan.json"];
 
 #[derive(Clone, Debug)]
 pub struct LocalFile {
@@ -292,17 +292,19 @@ mod tests {
         std::fs::create_dir_all(d.join("private")).unwrap();
         std::fs::write(d.join("private/contacts.json"), r#"{"contacts": []}"#).unwrap();
         assert!(!safe_rel("private/contacts.json"), "the server's rules refuse it too");
+        // the plan of the next big trip syncs like config.json (PER-8)
+        std::fs::write(d.join("plan.json"), r#"{"stops": []}"#).unwrap();
         let mut c = HashCache::load(&d);
         let s = scan(&d, &mut c).unwrap();
         let paths: Vec<&str> = s.files.keys().map(|k| k.as_str()).collect();
-        assert_eq!(paths, ["config.json", "trips/a/entries/x.json", "trips/a/trip.json"]);
+        assert_eq!(paths, ["config.json", "plan.json", "trips/a/entries/x.json", "trips/a/trip.json"]);
         assert_eq!(s.private_trips, ["secret"]);
         assert_eq!(s.bad_names, ["trips/a/bad:name.jpg"]);
         assert_eq!(s.files["config.json"].sha256, server::util::sha_hex(b"{}"));
         c.save();
         // the cache is used the second time (same size + mtime) and still right
         let mut c2 = HashCache::load(&d);
-        assert_eq!(c2.map.len(), 3);
+        assert_eq!(c2.map.len(), 4);
         let s2 = scan(&d, &mut c2).unwrap();
         assert!(!c2.dirty);
         assert_eq!(s2.files["config.json"].sha256, s.files["config.json"].sha256);

@@ -179,6 +179,10 @@
   Object.assign(T2.de, { peekB: 'Als Gast umschauen', choiceFine: 'Familie und Freunde melden sich mit ihrer E-Mail an. Als Gast siehst du, wo wir sind und was wir öffentlich teilen.', backB: 'Zurück', peekNote: 'Du schaust als Gast', mailLead: 'Gib deine E-Mail ein. Wir schicken dir einen Code.' });
   Object.assign(T2.en, { peekB: 'Look around as a guest', choiceFine: 'Family and friends sign in with their email. As a guest you see where we are and what we share publicly.', backB: 'Back', peekNote: 'You are looking as a guest', mailLead: 'Enter your email. We will send you a code.' });
   Object.assign(T2.hu, { peekB: 'Körülnézek vendégként', choiceFine: 'A család és a barátok az e-mail-címükkel lépnek be. Vendégként azt látod, hol vagyunk, és amit nyilvánosan megosztunk.', backB: 'Vissza', peekNote: 'Vendégként nézelődsz', mailLead: 'Add meg az e-mail-címed. Küldünk egy kódot.' });
+  /* PER-48: sign-in is invite only (guest.allow "invited", the default); say so, and who to ask */
+  Object.assign(T2.de, { inviteOnly: 'Nur auf Einladung', mailLeadInv: 'Schon dabei? Nimm die E-Mail-Adresse, mit der du eingeladen wurdest. Wir schicken dir einen Code.', askInvite: 'Noch keine Einladung? Frag Severin.', choiceFineInv: 'Nur auf Einladung: Familie und Freunde melden sich mit der E-Mail an, mit der sie eingeladen wurden. Als Gast siehst du, wo wir sind und was wir öffentlich teilen.', noMailInv: 'Keine Mail bekommen? Dann ist diese Adresse nicht eingeladen. Nimm die Adresse, mit der du schon dabei bist, oder frag Severin nach einer Einladung.' });
+  Object.assign(T2.en, { inviteOnly: 'Invite only', mailLeadInv: 'Already joined? Use the email address you were invited with. We will send you a code.', askInvite: 'No invite yet? Ask Severin.', choiceFineInv: 'Invite only: family and friends sign in with the email they were invited with. As a guest you see where we are and what we share publicly.', noMailInv: 'No email? Then this address is not invited. Use the address you already joined with, or ask Severin for an invite.' });
+  Object.assign(T2.hu, { inviteOnly: 'Csak meghívással', mailLeadInv: 'Már csatlakoztál? Add meg azt az e-mail-címet, amelyre a meghívót kaptad. Küldünk egy kódot.', askInvite: 'Még nincs meghívód? Kérj egyet Severintől.', choiceFineInv: 'Csak meghívással: a család és a barátok azzal az e-mail-címmel lépnek be, amelyre a meghívót kapták. Vendégként azt látod, hol vagyunk, és amit nyilvánosan megosztunk.', noMailInv: 'Nem jött levél? Akkor ez a cím nincs meghívva. Használd azt a címet, amellyel már csatlakoztál, vagy kérj meghívót Severintől.' });
   const uiT = (k, ...a) => { const v = T2[S.lang] && T2[S.lang][k] != null ? T2[S.lang][k] : T2.de[k]; return typeof v === 'function' ? v(...a) : v; };
   const t = (k, ...a) => {
     if (k === 'by') return uiT('by_lc');
@@ -317,7 +321,7 @@
   }
   let OPTS = [], pastLayer = null, TRIP = null, LIVET = null, thread = null, dots = null, planLayer = null, pinLayer = null, haloLayer = null;
   let PV = null, NOWPOS = null, NOWT = 0, LIVEPUB = null, phoneMark = null, buildTicks = () => {};
-  let camAnim = 0, camZ = null, camBase = null, camK = -1; /* FERN-36 draft camera; camBase: the replay's own zoom (PER-22) */
+  let camAnim = 0, camZ = null, camZs = null, camK = -1; /* FERN-36 draft camera; camZs: the zoom of every replay day (PER-49) */
   let replaying = false, replayRaf = 0, started = false, justSignedIn = false, ended = false;
   let mapMode = 'trip'; // trip | plan
   let curIdx = 0, tab = 'days', openIdx = -1, rowEls = [];
@@ -571,7 +575,7 @@
     /* f01: the plan is framed on its stops (sheet padding, max zoom 3); with no stops the world at zoom 1.5 */
     if (!o.keep) {
       const pts = PLAN.map(s => [s.lat, shL(s.lon)]);
-      if (pts.length) fitB(L.latLngBounds(pts), { maxZoom: 3, fly: o.fly, pads: desktop() ? pads() : { tl: [24, 72], br: [24, sheetH() + 16] } });
+      if (pts.length) fitB(L.latLngBounds(pts), { maxZoom: 3, fly: o.fly, pads: desktop() ? pads() : { tl: [24, 72], br: [96, sheetH() + 16] } }); /* br 96: room for the names right of the last stops */
       else map.setView([20, 10], 1.5, { animate: false });
     }
     $('#planPill').hidden = true;
@@ -707,6 +711,9 @@
   const ease = u => u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
   const elToX = (el, m) => { let acc = 0; for (let k = 0; k < m.d.length; k++) { if (el < acc + m.d[k]) { const u = Math.min(1, (el - acc) / (m.d[k] * 0.62)); return k + ease(u); } acc += m.d[k]; } return m.n - 1; };
   const xToEl = (x, m) => { let acc = 0; const k0 = Math.floor(x); for (let k = 0; k < k0 && k < m.d.length; k++) acc += m.d[k]; return acc; };
+  /* PER-49: the leg whose beat holds replay time el. Not floor(x): x is already k + 1 while the day rests, and the camera
+     then left for the next day during the rest, so a day was never seen at its own zoom */
+  const elToK = (el, m) => { let acc = 0; for (let k = 0; k < m.d.length; k++) { acc += m.d[k]; if (el < acc) return k; } return m.d.length - 1; };
   /* r7.1 camera (owner: "yanky, not matching the map, jumping around"). One clock drives the line and the camera:
      every frame the camera aims at the head and at a zoom that fits the current leg, both smoothed with a critically
      damped follow (the "lerp" camera of cinematic route animations), applied with setView without animation. No
@@ -757,22 +764,34 @@
   }
   /* the camera of a leg: the free part of the map, the zoom at which leg i fits, and the centre that puts it there */
   function legRoom() { const p = pads(); return { p, sz: map.getSize(), room: L.point(p.tl[0] + p.br[0] + 60, p.tl[1] + p.br[1] + 60) }; }
-  function legFitZ(i, room) { const bb = legFrame(i); const zz = bb ? map.getBoundsZoom(bb, false, room) : NaN; return isFinite(zz) ? clamp(zz, 2.5, 11) : NaN; }
-  /* one zoom for the whole replay (Codex + owner: no zooming in and out per day): the closest zoom at which every
-     ordinary day fits, at least 7.5. Only a day that does not fit at that zoom (a long flight) zooms out for itself. */
-  function legBaseZ(room) { const zs = TRIP.entries.slice(0, -1).map((_, i) => legFitZ(i, room)).filter(isFinite); return Math.max(7.5, Math.min(11, ...zs.filter(v => v >= 7.5), 11)); }
+  function legFitZ(i, room) { const bb = legFrame(i); const zz = bb ? map.getBoundsZoom(bb, false, room) : NaN; return isFinite(zz) ? clamp(zz, 2.5, 13) : NaN; }
+  /* PER-49 (owner: "on a day with a smaller route zoom closer, or further"): every day gets the zoom its own route
+     needs, from a walk of a few km (zoom 13) to a long flight. Before, one zoom for the whole trip (the closest at which
+     every day fits, max 11) left a third of all days as a dot (Ungarn 2026 day 6, Balatonfüred: 3 % of the map).
+     Calm (FERN-36, no zooming in and out for nothing): a day that does not move keeps the zoom it has (zoom 11 after a
+     flight); the camera zooms out as soon as a route does not fit, but in only for more than 0.75 steps. */
+  function camPlan(room) {
+    const zs = []; let cur = NaN;
+    for (let k = 0; k < TRIP.entries.length - 1; k++) {
+      const bb = legFrame(k); let z = legFitZ(k, room);
+      if (!bb || !isFinite(z)) { zs.push(NaN); continue; }
+      if (Mini.dist([bb.getSouth(), bb.getWest()], [bb.getNorth(), bb.getEast()]) < 0.3) z = isFinite(cur) && cur >= 9 ? cur : 11; /* stays put */
+      else if (isFinite(cur) && z > cur - 0.2 && z < cur + 0.75) z = cur;
+      zs.push(z); cur = z;
+    }
+    return zs;
+  }
   function legCenter(b, z, { p, sz }) { const cx = (p.tl[0] + sz.x - p.br[0]) / 2, cy = (p.tl[1] + sz.y - p.br[1]) / 2; return map.unproject(map.project(b.getCenter(), z).subtract([cx - sz.x / 2, cy - sz.y / 2]), z); }
   function camLeg(k, dur) {
     const b = legFrame(k); if (!b) return;
     const lr = legRoom();
-    if (camBase === null) camBase = legBaseZ(lr.room);
-    /* PER-22: a long flight (Zürich to Hungary) zooms out for its own leg only; the next day comes back to the replay's
-       zoom. Before, the flight's zoom became the zoom of every later day and the replay stayed far out. */
-    let z = legFitZ(k, lr.room); if (!isFinite(z)) return; z = z < camBase - 0.5 ? z : camBase;
+    if (camZs === null) camZs = camPlan(lr.room);
+    let z = camZs[k]; if (!isFinite(z)) return;
     const cur = map.getZoom(), sz = lr.sz;
+    if (Math.abs(z - cur) < 0.05) z = cur;
     const c = legCenter(b, z, lr);
     cancelAnimationFrame(camAnim);
-    if (Math.abs(z - cur) < 0.5) z = cur; camZ = z; if (Math.abs(z - cur) > 0.05) { map.flyTo(c, z, { duration: Math.max(0.7, dur / 1000), easeLinearity: 0.25 }); return; }
+    camZ = z; if (Math.abs(z - cur) > 0.05) { map.flyTo(c, z, { duration: Math.max(0.7, dur / 1000), easeLinearity: 0.25 }); return; }
     if (map.warmTiles) map.warmTiles(c); /* FERN-43: tiles for where the pan ends load during the pan, not after it */
     const pane = map.getPane('mapPane'), from = L.DomUtil.getPosition(pane), d = map.latLngToContainerPoint(c).subtract(sz.divideBy(2));
     if (d.x * d.x + d.y * d.y < 1) return;
@@ -849,14 +868,14 @@
     thread.setDay(from); updateDayUI(from, true); followList(from, true);
 
 
-    camK = -2; camZ = null; camBase = null;
+    camK = -2; camZ = null; camZs = null;
     const go = () => {
       const A = Mini.LOOK && from === 0 && thread.lead > 0 ? m.d[0] * 0.8 : 0; /* FERN-36 draft: the replay starts where the line starts: the way to stop 1 */
       let vt = xToEl(from, m) - A, tPrev = performance.now(); let last = performance.now(); /* vt: replay time, runs rSpeed times as fast as the clock */ cam.on = true; cam.vx = cam.vy = 0; cam.zoomAt = 0; document.body.classList.add('replaying');
       const step = now => {
         vt += (now - tPrev) * (Mini.LOOK ? rSpeed : 1); tPrev = now; const el = vt, x = el < 0 ? -1 + ease(1 + el / A) : el < m.T0 ? elToX(el, m) : n - 1, k = x < 0 ? -1 : Math.min(n - 2, Math.floor(x)), f = x - k, x0 = Math.max(0, x);
         const zt = zs[k]; void f; /* each leg has one zoom; the damping makes the change between legs soft */
-        thread.setDay(x); if (Mini.LOOK) { if (k !== camK && el < m.T0) { camK = k; camLeg(k, (k < 0 ? -el * 0.9 : m.d[k] * 0.62 - (el - xToEl(k, m))) / rSpeed); } } else camStep(thread.headLatLng(), zt, now - last, now); last = now;
+        thread.setDay(x); if (Mini.LOOK) { const kc = el < 0 ? -1 : elToK(el, m); if (kc !== camK && el < m.T0) { camK = kc; camLeg(kc, Math.max(300, kc < 0 ? -el * 0.9 : m.d[kc] * 0.62 - (el - xToEl(kc, m))) / rSpeed); } } else camStep(thread.headLatLng(), zt, now - last, now); last = now;
         updateDayUI(x0, false); rCard(x0); rUI.x = x0;
         if (el < m.T0) replayRaf = requestAnimationFrame(step); else finishReplay();
       };
@@ -878,9 +897,9 @@
   let rTileImgs = [];
   function rTiles() {
     if (!map.tileUrls || !Mini.LOOK) return [];
-    const lr = legRoom(), zb = legBaseZ(lr.room), urls = new Set();
+    const lr = legRoom(), zs = camPlan(lr.room), urls = new Set();
     for (let k = 0; k < TRIP.entries.length - 1 && urls.size < 300; k++) {
-      const b = legFrame(k); let z = legFitZ(k, lr.room); if (!b || !isFinite(z)) continue; z = z < zb - 0.5 ? z : zb;
+      const b = legFrame(k), z = zs[k]; if (!b || !isFinite(z)) continue;
       map.tileUrls(legCenter(b, z, lr), z).forEach(u => urls.add(u));
     }
     rTileImgs = [...urls].map(u => { const im = new Image(); im.src = u; return im; }); /* kept, so the requests are not dropped */
@@ -1043,7 +1062,7 @@
       b.hidden = b.dataset.t === 'budget' ? (!hasBudget() || planTabs) : ((planTabs || looking) && b.dataset.t === 'weather');
     });
     placeTabInd();
-    { const cv = INDEX && INDEX.trips.find(x => x.id === TRIP.id), tc = $('#tcover'); tc.hidden = !(cv && cv.cover && !plan); if (!tc.hidden) tc.src = Mini.img(cv.cover, 160); }
+    { const cv = INDEX && INDEX.trips.find(x => TRIP && x.id === TRIP.id), tc = $('#tcover'); tc.hidden = !(cv && cv.cover && !plan); if (!tc.hidden) tc.src = Mini.img(cv.cover, 160); }
     if (looking) { $('#acc').innerHTML = `${I('log-in', 18)}<span>${esc(t('signInB'))}</span>`; $('#acc').title = t('signInB'); $('#acc').setAttribute('aria-label', t('signInB')); } else {
     $('#acc').innerHTML = `${I('circle-user', 18)}<span>${esc(S.guest ? S.guest.name : myName())}</span>`; $('#acc').title = t('menu'); $('#acc').setAttribute('aria-label', t('menu')); if (Mini.LOOK) { const nm = S.guest ? S.guest.name : myName(); $('#acc').title = nm; $('#acc').setAttribute('aria-label', t('accL', nm)); } }
     $('#hint').hidden = !(S.hint && tab === 'days' && mapMode === 'trip') || false || false; $('#hintT').textContent = t('hintDay'); $('#hintX').innerHTML = I('x', 16, 2); $('#hintX').setAttribute('aria-label', t('hintX'));
@@ -1057,7 +1076,7 @@
     { /* PER-24: a clear way to the other trips, not only the small arrow next to the title */ let ot = $('#otherTrips'); if (!ot) { ot = document.createElement('button'); ot.id = 'otherTrips'; ot.type = 'button'; ot.className = 'btn line'; $('#phead .sub').after(ot); ot.onclick = () => $('#title').click(); }
       ot.innerHTML = I('map', 18, 2) + `<span>${esc(uiT('otherTrips'))}</span>`; ot.hidden = mapMode !== 'trip'; }
     $('#hmap').innerHTML = I('map', 22); $('#hmap').setAttribute('aria-label', t('overview')); $('#pkc').innerHTML = I('chevron-up', 20, 2); $('#grabT').textContent = uiT('moreB');
-    { const jn = $('#jumpNew'), E = TRIP.entries, last = E[E.length - 1]; if (jn && last && !plan) { jn.innerHTML = `<span><b>${esc(uiT('newest'))}</b> · ${esc(fd(last.date))} · ${title(last)}</span>${I('chevron-down', 18, 2)}`; jn.onclick = () => selectDay(E.length - 1, true); } }
+    { const jn = $('#jumpNew'), E = TRIP ? TRIP.entries : [], last = E[E.length - 1]; if (jn && last && !plan) { jn.innerHTML = `<span><b>${esc(uiT('newest'))}</b> · ${esc(fd(last.date))} · ${title(last)}</span>${I('chevron-down', 18, 2)}`; jn.onclick = () => selectDay(E.length - 1, true); } }
     renderDayHd(); placeHup(); if (!replaying) requestAnimationFrame(snapRows); /* the head changed height: realign the rows */
     dataHead();
   }
@@ -1066,7 +1085,7 @@
   /* the opened day gets its own header (B, D) or a bar under a one-line trip header (C); the other rows step aside */
   function renderDayHd() {
     const el = $('#dayhd'); if (!el) return;
-    const on = openIdx >= 0 && tab === 'days' && mapMode === 'trip' && !!TRIP.entries[openIdx];
+    const on = openIdx >= 0 && tab === 'days' && mapMode === 'trip' && !!TRIP && !!TRIP.entries[openIdx];
     document.body.classList.toggle('dayopen', on); if (!on) { el.innerHTML = ''; return; }
     const e = TRIP.entries[openIdx], n = TRIP.entries.length, arrow = (id, ic, lab, dis) => `<button type="button" class="dnav" id="${id}" aria-label="${esc(lab)}"${dis ? ' disabled' : ''}>${I(ic, 22, 2)}</button>`;
     el.innerHTML = `<button type="button" class="dback txt" id="dBack" aria-label="${esc(t('allDaysL'))}">${I('arrow-left', 18, 2)}<span>${esc(t('allDays'))}</span></button>` +
@@ -1775,6 +1794,7 @@
   const tripsOpen = (id, el) => { if (id === '__plan') { openPlan(); return; } openTrip(id, el); };
   /* the list of all trips as its own full-height sheet */
   function openTripsSheet() {
+    if (!TRIP) return; /* only the plan is public: there is no other trip to pick */
     const m = tripsMeta();
     openSheet(`<div class="shead tsh"><h2>${esc(t('tripsH'))}</h2><span class="muted">${esc(t('tripsSince', m.n, m.y))}</span><button class="round tsx" id="tsx" aria-label="${esc(t('close'))}">${I('x', 20, 2)}</button></div><div class="tsbody" id="tsb">${Mini.LOOK ? `<button class="allbtn" id="allGo">${I('globe', 20)}<span><b>${esc(t('allMap'))}</b><small>${esc((() => { const tt = INDEX.trips.filter(x => (x.from || '') <= TODAY), cc = new Set(tt.flatMap(x => x.countries || [])); return t('nTrips', tt.length) + ' · ' + t('nLands', cc.size); })())}</small></span>${I('chevron-right', 18)}</button>` : ''}${tripsHTML()}</div>`, null, 'tripsheet');
     const root = $('#tsb'); bindTrips(root, (id, el) => { popLayer(); setTimeout(() => tripsOpen(id, el), 280); });
@@ -1789,7 +1809,7 @@
   function renderPlanBody() {
     const pb = $('#pbody'), q = "b", left = daysTo('2027-03-01');
     const mon = s => new Date('2027-' + s.from + 'T12:00:00').toLocaleDateString(loc(), { month: 'long' });
-    const back = `<button class="ghostlink" id="planBack">${I('arrow-left', 16, 2)}<span>${esc(t('backTo', LIVET.title))}</span></button>`;
+    const back = LIVET ? `<button class="ghostlink" id="planBack">${I('arrow-left', 16, 2)}<span>${esc(t('backTo', LIVET.title))}</span></button>` : '';
     const all = PLAN.map((s2, i) => ({ ...s2, k: 'p' + i })).concat(OPTS.map((o, i) => ({ ...o, k: 'o' + i, opt: true }))).sort((a, b) => a.from.localeCompare(b.from) || (a.opt ? 1 : 0) - (b.opt ? 1 : 0));
     const wxs = s2 => s2.tx != null ? `<small>${Math.round(s2.tn)}–${deg(s2.tx)}</small>` : '';
     const rows = all.map(s2 => `<li${s2.opt ? ' class="opt"' : ''}><button type="button" class="pgo" data-k="${s2.k}"><span class="pn">${esc(s2.n)}${s2.opt ? ' <em>offen</em>' : ''}<small>${esc(s2.opt ? s2.why || cName(s2.c) : cName(s2.c))}</small></span><span class="pm">${esc(mon(s2))}${wxs(s2)}</span></button></li>`).join('');
@@ -1816,7 +1836,9 @@
   /* PER-23: where a trip really was. The middle of the box around its route put Thailand near Dubai (the box holds the
      flight from home); now: the route point with the most other points within 300 km, and the part of the route
      within 1500 km of it (the trip without the way there and back) */
-  function tripArea(R) {
+  /* PER-54: the server's centre counts every day, so one photo at the home airport cannot pull the pin away */
+  function tripArea(R, c) {
+    if (c) { const near = R.filter(b => Mini.dist(c, b) < 500); return L.latLngBounds(near.length ? near : [c]); }
     if (R.length < 3) return L.latLngBounds(R);
     let best = R[0], bn = -1;
     for (const a of R) { let n = 0; for (const b of R) if (Mini.dist(a, b) < 300) n++; if (n > bn) { bn = n; best = a; } }
@@ -1832,7 +1854,7 @@
     const pins = {}, spots = [];
     trips.forEach(tr => {
       const R = ROUTES[tr.id]; if (!R || R.length < 1) return;
-      spots.push({ tr, ll: tripArea(R).getCenter() });
+      spots.push({ tr, ll: tr.center ? L.latLng(tr.center) : tripArea(R).getCenter() });
     });
     /* pins closer than 52 px become one pin with a count; tapping it zooms in until they part */
     const pinLayer2 = L.layerGroup().addTo(allLayer);
@@ -1880,7 +1902,7 @@
     map.setVisited(tr.countries || [], allLayer._cc, 'tint2');
     $$('#allstrip .allcard').forEach(c => c.classList.toggle('sel', c.dataset.id === id));
     const card = $(`#allstrip .allcard[data-id="${id}"]`); if (card && fromMap) card.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'center' });
-    const R = ROUTES[id]; if (R && R.length) fitB(tripArea(R), { fly: true, duration: .8, maxZoom: 7, pads: allPads() });
+    const R = ROUTES[id]; if (R && R.length) fitB(tripArea(R, tr.center), { fly: true, duration: .8, maxZoom: 7, pads: allPads() });
   }
   function closeAll(openId) {
     if (allLayer) { allLayer._off(); allLayer.remove(); allLayer = null; } allSel = null; const ui = $('#allui'); if (ui) ui.remove();
@@ -2133,6 +2155,8 @@
   const EM = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   const maskMail = m => { const [u, d] = m.split('@'); return (u.length <= 2 ? u[0] + '…' : u.slice(0, 2) + '…') + '@' + d; };
   /* steps: choice (two buttons), mail (e-mail only), start (invite link: first name + e-mail), code, back */
+  /* inv: only invited addresses get a mail (api/auth/me 'allow'; the server answers the same either way) */
+  let inv = true;
   let authStep = 'choice', authFrom = 'mail', authTo = null, resendT = 0, authBusy = false, acT = 0, peek = false;
   const authMsg = txt => { const m = $('#amsg'); if (!m) return; m.classList.add('bad'); m.innerHTML = I('circle-alert', 16, 2) + `<span>${esc(txt)}</span>`; };
   const authErr = e => e.status === 429 ? uiT('tooMany') : e.status === 0 ? uiT('offline') : uiT('sendFail');
@@ -2154,6 +2178,7 @@
         <div class="arow"><input id="acode" class="acode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="123456"><button class="btn dark" type="submit">${esc(t('signInB'))}</button></div>
         <div class="amsg" id="amsg" role="status"></div>
         <div class="alinks"><button type="button" class="tlink" id="aresend">${esc(t('resendB'))}</button><button type="button" class="tlink" id="aback">${esc(t('otherMail'))}</button></div>
+        ${inv && !INVITE ? `<p class="afine">${esc(uiT('noMailInv'))}</p>` : ''}
       </form>`;
     else if (authStep === 'back' && k) h = `<form id="af3" class="af" novalidate>
         <p class="alead">${t('welcomeBack', esc(k.name), esc(maskMail(k.email)))}</p>
@@ -2164,14 +2189,16 @@
     else if (authStep === 'choice') h = `<div class="af achoice">
         <button class="btn dark full" type="button" id="aIn">${esc(t('signInB'))}</button>
         <button class="btn line full" type="button" id="aPeek">${I('map', 20, 2)}<span>${esc(uiT('peekB'))}</span></button>
-        <p class="afine">${esc(uiT('choiceFine'))}</p>
+        <p class="afine">${esc(uiT(inv ? 'choiceFineInv' : 'choiceFine'))}</p>
       </div>`;
     else if (authStep === 'mail') h = `<form id="af4" class="af" novalidate>
-        <p class="alead">${esc(uiT('mailLead'))}</p>
+        ${inv ? `<p class="ionly">${I('lock', 16, 2)}<span>${esc(uiT('inviteOnly'))}</span></p>` : ''}
+        <p class="alead">${esc(uiT(inv ? 'mailLeadInv' : 'mailLead'))}</p>
         <label for="amail">${esc(t('emailL'))}</label><input id="amail" required type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="${esc(t('mailPh'))}" value="${esc(authTo ? authTo.email : '')}">
         <div class="amsg" id="amsg" role="status"></div>
         <button class="btn dark full" type="submit">${esc(t('sendCodeB'))}</button>
         <p class="afine">${esc(t('codeFine'))}</p>
+        ${inv ? `<p class="afine">${esc(uiT('askInvite'))}</p>` : ''}
         <div class="alinks"><button type="button" class="tlink" id="aback2">${esc(uiT('backB'))}</button></div>
       </form>`;
     else h = `<form id="af1" class="af" novalidate>
@@ -2322,6 +2349,8 @@
     if (!started) {
       started = true; if (haloLayer) { haloLayer.remove(); haloLayer = null; }
       setSnap('mid', { refocus: false });
+      if (!TRIP) { mapMode = 'plan'; tab = 'plan'; } /* only the 2027 plan is public (no trip for this visitor): it is the page */
+      document.body.classList.toggle('planonly', !TRIP);
       renderHead(); renderTab(); buildTicks(); map.invalidateSize(); bootDone();
       justSignedIn = false;
       /* r7 (owner G): open what matters now: a running trip, else the planned trip, else the newest one.
@@ -2344,7 +2373,7 @@
         await showTrip({ fly: was, duration: 0.8 });renderHead();
       }
       /* PER-24: once per browser, three steps for the first visit */
-      if (!S.howto && !replaying) setTimeout(() => { if (S.howto || replaying || stranger()) return; S.howto = 1; save();
+      if (!S.howto && !replaying) setTimeout(() => { if (S.howto || replaying || stranger() || !TRIP) return; S.howto = 1; save();
         openSheet(`<h2>${esc(uiT('howH'))}</h2><ol class="howto"><li>${esc(uiT('how1'))}</li><li>${esc(uiT('how2'))}</li><li>${esc(uiT('how3'))}</li></ol><div class="acts2"><button class="btn dark" id="howOk">${esc(uiT('howOk'))}</button></div>`);
         $('#howOk').onclick = popLayer; $('#howOk').focus({ preventScroll: true }); }, 1500);
     } else refreshAll();
@@ -2490,6 +2519,7 @@
     if (!S.guest) {
       try {
         const me = await Api.me();
+        if (me.allow) inv = me.allow !== 'anyone';
         if (me.signedIn) S.guest = { name: me.name, email: me.email, until: S.until || 0 };
         else if (me.expired) S.known = { name: me.name, email: me.email };
       } catch (e) { /* offline: show what the browser has */ }

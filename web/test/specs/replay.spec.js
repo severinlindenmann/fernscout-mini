@@ -27,13 +27,16 @@ test('controls keep the replay in the right state (real clicks)', async ({ page 
 test('camera moves smoothly and starts at the start of the line', async ({ page }) => {
   await blankTiles(page); await open(page, { look: 'E' });
   const lineStart = await page.evaluate(async () => { const t = await (await fetch('api/trips/unterwegs-test.json')).json(); return (t.track && t.track[0] && (t.track[0].pts || t.track[0].points) || [])[0] || null; });
-  await page.evaluate(() => { window.__cam = []; const m = Mini._map; const tick = () => { const c = m.latLngToContainerPoint(m.getCenter()); const o = m.getPixelOrigin(); window.__cam.push({ x: c.x + o.x, y: c.y + o.y, z: m.getZoom(), t: performance.now() }); window.__camRaf = requestAnimationFrame(tick); }; tick(); });
+  await page.evaluate(() => { window.__cam = []; const m = Mini._map; const tick = () => { const c = m.getCenter(); window.__cam.push({ lat: c.lat, lng: c.lng, z: m.getZoom(), t: performance.now() }); window.__camRaf = requestAnimationFrame(tick); }; tick(); });
   await startReplay(page); await page.waitForTimeout(400);
   const head = await page.evaluate(ls => { const h = [...document.querySelectorAll('.leaflet-marker-icon.head')].find(e => e.getBoundingClientRect().width > 0); const r = h && h.getBoundingClientRect(); if (!r || !ls) return null; const p = Mini._map.latLngToContainerPoint(ls); return Math.round(Math.hypot(r.x + r.width / 2 - p.x, r.y + r.height / 2 - p.y)); }, lineStart);
   await page.waitForTimeout(9000);
-  const cam = await page.evaluate(() => { cancelAnimationFrame(window.__camRaf); return window.__cam; });
+  /* PER-49: each frame's move in screen pixels: both centres projected at the later frame's zoom. World pixels of two
+     frames with a slightly different zoom (a zoom flight near its end) differ by 175 px at zoom 11 for 0.001 zoom steps,
+     which read as camera jumps that were not there */
+  const cam = await page.evaluate(() => { cancelAnimationFrame(window.__camRaf); const m = Mini._map; return window.__cam.map((c, i, a) => { const b = a[i + 1] || c, p = m.project([c.lat, c.lng], b.z), q = m.project([b.lat, b.lng], b.z); return { z: c.z, d: p.distanceTo(q) }; }); });
   let vmax = 0, flips = 0, dir = 0, path = 0;
-  for (let i = 1; i < cam.length; i++) { const a = cam[i - 1], b = cam[i]; if (Math.abs(b.z - a.z) < 1e-3) { const d = Math.hypot(b.x - a.x, b.y - a.y); vmax = Math.max(vmax, d); path += d; } const d = Math.sign(Math.round((b.z - a.z) * 1000)); if (d && dir && d !== dir) flips++; if (d) dir = d; }
+  for (let i = 1; i < cam.length; i++) { const a = cam[i - 1], b = cam[i]; { const d = a.d; vmax = Math.max(vmax, d); path += d; } const d = Math.sign(Math.round((b.z - a.z) * 1000)); if (d && dir && d !== dir) flips++; if (d) dir = d; }
   const zSpan = Math.max(...cam.map(c => c.z)) - Math.min(...cam.map(c => c.z));
   /* FERN-43: with a frozen clock Leaflet never animated and this check passed with a still camera */
   expect(zSpan > 0.5 || path > 200, `camera really moves during the replay (zoom span ${zSpan.toFixed(2)}, pan ${Math.round(path)} px)`).toBe(true);
