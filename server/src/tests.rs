@@ -811,9 +811,32 @@ async fn expired_session_greets_by_name() {
 #[tokio::test(flavor = "multi_thread")]
 async fn bad_sign_in_input() {
     let t = setup().await;
-    for b in [json!({"name": "A", "email": "nope"}), json!({"name": "", "email": "a@b.ch"}), json!({"name": "A", "email": "a b@c.ch"}), json!({"name": "A", "email": "a@b"})] {
+    for b in [json!({"name": "A", "email": "nope"}), json!({"name": "A", "email": "a b@c.ch"}), json!({"name": "A", "email": "a@b"})] {
         assert_eq!(t.post("/api/auth/start", &[], b.clone()).await.status, 400, "{b}");
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sign_in_with_only_the_email_keeps_the_known_name() {
+    let t = setup().await;
+    // PER-19: the start page asks only the e-mail; the name comes from guests.json, later from the reader list
+    t.write("guests.json", &json!([{"email": "anna@example.com", "name": "Anna"}]).to_string());
+    assert_eq!(t.post("/api/auth/start", &[], json!({"email": "anna@example.com"})).await.status, 200);
+    let m = t.mail(0).await.expect("mail sent");
+    assert!(m.body.starts_with("Hallo Anna"), "{}", m.body);
+    let r = t.post("/api/auth/verify", &[], json!({"email": "anna@example.com", "code": code_of(&m)})).await.json();
+    assert_eq!(r["name"], "Anna");
+    // again with an empty name: the reader keeps hers
+    t.post("/api/auth/start", &[], json!({"name": "", "email": "anna@example.com"})).await;
+    let m = t.mail(1).await.expect("second mail");
+    assert_eq!(t.post("/api/auth/verify", &[], json!({"email": "anna@example.com", "code": code_of(&m)})).await.json()["name"], "Anna");
+    // approved without a name: the mail greets the part before the @, the reader list keeps no made-up name
+    t.post("/api/readers/approve", &[("authorization", &format!("Bearer {SYNC}"))], json!({"email": "bo@example.com"})).await;
+    t.post("/api/auth/start", &[], json!({"email": "bo@example.com"})).await;
+    assert!(t.mail(2).await.expect("mail to bo").body.starts_with("Hallo bo"));
+    // unknown address: the same answer, no mail
+    assert_eq!(t.post("/api/auth/start", &[], json!({"email": "eve@example.com"})).await.status, 200);
+    assert_eq!(t.mails().len(), 3);
 }
 
 // ---------- comments and reactions ----------
@@ -1293,7 +1316,8 @@ async fn group_link_lets_a_stranger_sign_up_into_the_group() {
     assert_eq!(t.get("/api/me", &[("cookie", &c)]).await.json()["invite"], json!({"group": "family"}));
     assert!(t.get("/api/me", &[]).await.json().get("invite").is_none());
 
-    // a stranger (not in guests.json, allow = invited) signs up from there
+    // a stranger (not in guests.json, allow = invited) signs up from there; through a link the first name is needed
+    assert_eq!(t.post("/api/auth/start", &[("cookie", &c)], json!({"email": "dora@example.ch"})).await.status, 400);
     assert_eq!(t.post("/api/auth/start", &[("cookie", &c)], json!({"name": "Dora", "email": "dora@example.ch"})).await.status, 200);
     let m = t.mail(0).await.expect("link sign-up gets a mail");
     assert_eq!(m.to, "dora@example.ch");

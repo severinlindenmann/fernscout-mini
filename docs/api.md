@@ -206,8 +206,11 @@ A removed reader can never sign in (until approved again) and their sessions end
 ```
 `lang`: `de` (default), `en` or `hu`, the language of the mail. `invite` (optional): the code of a group invite
 link; without it the `mini_invite` cookie set by opening the link counts. The site sends the language it shows; any
-two-letter code is also kept as the reader's language for the weekly teaser (`lang` in the contacts).
-→ `200 {"sent": true, "expiresIn": 900}` for every valid request. `400` bad address or empty name, `429` limit.
+two-letter code is also kept as the reader's language for the weekly teaser (`lang` in the contacts). `name`
+(optional, PER-19): only a sign-up through an invite link must send it; without it the server uses the name it knows
+(reader list, then guests.json) and an empty name never replaces a known one.
+→ `200 {"sent": true, "expiresIn": 900}` for every valid request. `400` bad address, or no name on an invite sign-up;
+`429` limit.
 
 The mail contains the code and the link `<MINI_PUBLIC_URL>?signin=<token>`.
 
