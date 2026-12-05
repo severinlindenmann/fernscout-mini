@@ -373,3 +373,5 @@ html:root body.hcol #grab{height:6px}
 /* only the 2027 plan is public: its short title is never cut next to the sign-in button */
 html:root body[data-mode=plan] #title .ttt{white-space:normal;overflow:visible}
 html:root body.planonly #title svg{display:none}html:root body.planonly #title,html:root body.planonly #title .ttb{cursor:default}
+/* PER-48: 'Nur auf Einladung' above the e-mail field */
+.af .ionly{display:inline-flex;align-self:flex-start;align-items:center;gap:6px;margin:0 0 12px;padding:4px 10px;border:1px solid var(--sv-line-strong);border-radius:999px;font-size:0.875rem;font-weight:600;color:var(--sv-ink);max-width:none}.af .ionly svg{flex:none}
