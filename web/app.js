@@ -309,7 +309,7 @@
   }
   let OPTS = [], pastLayer = null, TRIP = null, LIVET = null, thread = null, dots = null, planLayer = null, pinLayer = null, haloLayer = null;
   let PV = null, NOWPOS = null, NOWT = 0, LIVEPUB = null, phoneMark = null, buildTicks = () => {};
-  let camAnim = 0, camZ = null, camK = -1; /* FERN-36 draft camera */
+  let camAnim = 0, camZ = null, camBase = null, camK = -1; /* FERN-36 draft camera; camBase: the replay's own zoom (PER-22) */
   let replaying = false, replayRaf = 0, started = false, justSignedIn = false, ended = false;
   let mapMode = 'trip'; // trip | plan
   let curIdx = 0, tab = 'days', openIdx = -1, rowEls = [];
@@ -757,8 +757,10 @@
   function camLeg(k, dur) {
     const b = legFrame(k); if (!b) return;
     const lr = legRoom();
-    if (camZ === null) camZ = legBaseZ(lr.room);
-    let z = legFitZ(k, lr.room); if (!isFinite(z)) return; z = z < camZ - 0.5 ? z : camZ;
+    if (camBase === null) camBase = legBaseZ(lr.room);
+    /* PER-22: a long flight (Zürich to Hungary) zooms out for its own leg only; the next day comes back to the replay's
+       zoom. Before, the flight's zoom became the zoom of every later day and the replay stayed far out. */
+    let z = legFitZ(k, lr.room); if (!isFinite(z)) return; z = z < camBase - 0.5 ? z : camBase;
     const cur = map.getZoom(), sz = lr.sz;
     const c = legCenter(b, z, lr);
     cancelAnimationFrame(camAnim);
@@ -839,7 +841,7 @@
     thread.setDay(from); updateDayUI(from, true); followList(from, true);
 
 
-    camK = -2; camZ = null;
+    camK = -2; camZ = null; camBase = null;
     const go = () => {
       const A = Mini.LOOK && from === 0 && thread.lead > 0 ? m.d[0] * 0.8 : 0; /* FERN-36 draft: the replay starts where the line starts: the way to stop 1 */
       let vt = xToEl(from, m) - A, tPrev = performance.now(); let last = performance.now(); /* vt: replay time, runs rSpeed times as fast as the clock */ cam.on = true; cam.vx = cam.vy = 0; cam.zoomAt = 0; document.body.classList.add('replaying');
