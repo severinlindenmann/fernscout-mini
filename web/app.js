@@ -179,6 +179,10 @@
   Object.assign(T2.de, { peekB: 'Als Gast umschauen', choiceFine: 'Familie und Freunde melden sich mit ihrer E-Mail an. Als Gast siehst du, wo wir sind und was wir öffentlich teilen.', backB: 'Zurück', peekNote: 'Du schaust als Gast', mailLead: 'Gib deine E-Mail ein. Wir schicken dir einen Code.' });
   Object.assign(T2.en, { peekB: 'Look around as a guest', choiceFine: 'Family and friends sign in with their email. As a guest you see where we are and what we share publicly.', backB: 'Back', peekNote: 'You are looking as a guest', mailLead: 'Enter your email. We will send you a code.' });
   Object.assign(T2.hu, { peekB: 'Körülnézek vendégként', choiceFine: 'A család és a barátok az e-mail-címükkel lépnek be. Vendégként azt látod, hol vagyunk, és amit nyilvánosan megosztunk.', backB: 'Vissza', peekNote: 'Vendégként nézelődsz', mailLead: 'Add meg az e-mail-címed. Küldünk egy kódot.' });
+  /* PER-48: sign-in is invite only (guest.allow "invited", the default); say so, and who to ask */
+  Object.assign(T2.de, { inviteOnly: 'Nur auf Einladung', mailLeadInv: 'Schon dabei? Nimm die E-Mail-Adresse, mit der du eingeladen wurdest. Wir schicken dir einen Code.', askInvite: 'Noch keine Einladung? Frag Severin.', choiceFineInv: 'Nur auf Einladung: Familie und Freunde melden sich mit der E-Mail an, mit der sie eingeladen wurden. Als Gast siehst du, wo wir sind und was wir öffentlich teilen.', noMailInv: 'Keine Mail bekommen? Dann ist diese Adresse nicht eingeladen. Nimm die Adresse, mit der du schon dabei bist, oder frag Severin nach einer Einladung.' });
+  Object.assign(T2.en, { inviteOnly: 'Invite only', mailLeadInv: 'Already joined? Use the email address you were invited with. We will send you a code.', askInvite: 'No invite yet? Ask Severin.', choiceFineInv: 'Invite only: family and friends sign in with the email they were invited with. As a guest you see where we are and what we share publicly.', noMailInv: 'No email? Then this address is not invited. Use the address you already joined with, or ask Severin for an invite.' });
+  Object.assign(T2.hu, { inviteOnly: 'Csak meghívással', mailLeadInv: 'Már csatlakoztál? Add meg azt az e-mail-címet, amelyre a meghívót kaptad. Küldünk egy kódot.', askInvite: 'Még nincs meghívód? Kérj egyet Severintől.', choiceFineInv: 'Csak meghívással: a család és a barátok azzal az e-mail-címmel lépnek be, amelyre a meghívót kapták. Vendégként azt látod, hol vagyunk, és amit nyilvánosan megosztunk.', noMailInv: 'Nem jött levél? Akkor ez a cím nincs meghívva. Használd azt a címet, amellyel már csatlakoztál, vagy kérj meghívót Severintől.' });
   const uiT = (k, ...a) => { const v = T2[S.lang] && T2[S.lang][k] != null ? T2[S.lang][k] : T2.de[k]; return typeof v === 'function' ? v(...a) : v; };
   const t = (k, ...a) => {
     if (k === 'by') return uiT('by_lc');
@@ -571,7 +575,7 @@
     /* f01: the plan is framed on its stops (sheet padding, max zoom 3); with no stops the world at zoom 1.5 */
     if (!o.keep) {
       const pts = PLAN.map(s => [s.lat, shL(s.lon)]);
-      if (pts.length) fitB(L.latLngBounds(pts), { maxZoom: 3, fly: o.fly, pads: desktop() ? pads() : { tl: [24, 72], br: [24, sheetH() + 16] } });
+      if (pts.length) fitB(L.latLngBounds(pts), { maxZoom: 3, fly: o.fly, pads: desktop() ? pads() : { tl: [24, 72], br: [96, sheetH() + 16] } }); /* br 96: room for the names right of the last stops */
       else map.setView([20, 10], 1.5, { animate: false });
     }
     $('#planPill').hidden = true;
@@ -1058,7 +1062,7 @@
       b.hidden = b.dataset.t === 'budget' ? (!hasBudget() || planTabs) : ((planTabs || looking) && b.dataset.t === 'weather');
     });
     placeTabInd();
-    { const cv = INDEX && INDEX.trips.find(x => x.id === TRIP.id), tc = $('#tcover'); tc.hidden = !(cv && cv.cover && !plan); if (!tc.hidden) tc.src = Mini.img(cv.cover, 160); }
+    { const cv = INDEX && INDEX.trips.find(x => TRIP && x.id === TRIP.id), tc = $('#tcover'); tc.hidden = !(cv && cv.cover && !plan); if (!tc.hidden) tc.src = Mini.img(cv.cover, 160); }
     if (looking) { $('#acc').innerHTML = `${I('log-in', 18)}<span>${esc(t('signInB'))}</span>`; $('#acc').title = t('signInB'); $('#acc').setAttribute('aria-label', t('signInB')); } else {
     $('#acc').innerHTML = `${I('circle-user', 18)}<span>${esc(S.guest ? S.guest.name : myName())}</span>`; $('#acc').title = t('menu'); $('#acc').setAttribute('aria-label', t('menu')); if (Mini.LOOK) { const nm = S.guest ? S.guest.name : myName(); $('#acc').title = nm; $('#acc').setAttribute('aria-label', t('accL', nm)); } }
     $('#hint').hidden = !(S.hint && tab === 'days' && mapMode === 'trip') || false || false; $('#hintT').textContent = t('hintDay'); $('#hintX').innerHTML = I('x', 16, 2); $('#hintX').setAttribute('aria-label', t('hintX'));
@@ -1072,7 +1076,7 @@
     { /* PER-24: a clear way to the other trips, not only the small arrow next to the title */ let ot = $('#otherTrips'); if (!ot) { ot = document.createElement('button'); ot.id = 'otherTrips'; ot.type = 'button'; ot.className = 'btn line'; $('#phead .sub').after(ot); ot.onclick = () => $('#title').click(); }
       ot.innerHTML = I('map', 18, 2) + `<span>${esc(uiT('otherTrips'))}</span>`; ot.hidden = mapMode !== 'trip'; }
     $('#hmap').innerHTML = I('map', 22); $('#hmap').setAttribute('aria-label', t('overview')); $('#pkc').innerHTML = I('chevron-up', 20, 2); $('#grabT').textContent = uiT('moreB');
-    { const jn = $('#jumpNew'), E = TRIP.entries, last = E[E.length - 1]; if (jn && last && !plan) { jn.innerHTML = `<span><b>${esc(uiT('newest'))}</b> · ${esc(fd(last.date))} · ${title(last)}</span>${I('chevron-down', 18, 2)}`; jn.onclick = () => selectDay(E.length - 1, true); } }
+    { const jn = $('#jumpNew'), E = TRIP ? TRIP.entries : [], last = E[E.length - 1]; if (jn && last && !plan) { jn.innerHTML = `<span><b>${esc(uiT('newest'))}</b> · ${esc(fd(last.date))} · ${title(last)}</span>${I('chevron-down', 18, 2)}`; jn.onclick = () => selectDay(E.length - 1, true); } }
     renderDayHd(); placeHup(); if (!replaying) requestAnimationFrame(snapRows); /* the head changed height: realign the rows */
     dataHead();
   }
@@ -1081,7 +1085,7 @@
   /* the opened day gets its own header (B, D) or a bar under a one-line trip header (C); the other rows step aside */
   function renderDayHd() {
     const el = $('#dayhd'); if (!el) return;
-    const on = openIdx >= 0 && tab === 'days' && mapMode === 'trip' && !!TRIP.entries[openIdx];
+    const on = openIdx >= 0 && tab === 'days' && mapMode === 'trip' && !!TRIP && !!TRIP.entries[openIdx];
     document.body.classList.toggle('dayopen', on); if (!on) { el.innerHTML = ''; return; }
     const e = TRIP.entries[openIdx], n = TRIP.entries.length, arrow = (id, ic, lab, dis) => `<button type="button" class="dnav" id="${id}" aria-label="${esc(lab)}"${dis ? ' disabled' : ''}>${I(ic, 22, 2)}</button>`;
     el.innerHTML = `<button type="button" class="dback txt" id="dBack" aria-label="${esc(t('allDaysL'))}">${I('arrow-left', 18, 2)}<span>${esc(t('allDays'))}</span></button>` +
@@ -1790,6 +1794,7 @@
   const tripsOpen = (id, el) => { if (id === '__plan') { openPlan(); return; } openTrip(id, el); };
   /* the list of all trips as its own full-height sheet */
   function openTripsSheet() {
+    if (!TRIP) return; /* only the plan is public: there is no other trip to pick */
     const m = tripsMeta();
     openSheet(`<div class="shead tsh"><h2>${esc(t('tripsH'))}</h2><span class="muted">${esc(t('tripsSince', m.n, m.y))}</span><button class="round tsx" id="tsx" aria-label="${esc(t('close'))}">${I('x', 20, 2)}</button></div><div class="tsbody" id="tsb">${Mini.LOOK ? `<button class="allbtn" id="allGo">${I('globe', 20)}<span><b>${esc(t('allMap'))}</b><small>${esc((() => { const tt = INDEX.trips.filter(x => (x.from || '') <= TODAY), cc = new Set(tt.flatMap(x => x.countries || [])); return t('nTrips', tt.length) + ' · ' + t('nLands', cc.size); })())}</small></span>${I('chevron-right', 18)}</button>` : ''}${tripsHTML()}</div>`, null, 'tripsheet');
     const root = $('#tsb'); bindTrips(root, (id, el) => { popLayer(); setTimeout(() => tripsOpen(id, el), 280); });
@@ -1804,7 +1809,7 @@
   function renderPlanBody() {
     const pb = $('#pbody'), q = "b", left = daysTo('2027-03-01');
     const mon = s => new Date('2027-' + s.from + 'T12:00:00').toLocaleDateString(loc(), { month: 'long' });
-    const back = `<button class="ghostlink" id="planBack">${I('arrow-left', 16, 2)}<span>${esc(t('backTo', LIVET.title))}</span></button>`;
+    const back = LIVET ? `<button class="ghostlink" id="planBack">${I('arrow-left', 16, 2)}<span>${esc(t('backTo', LIVET.title))}</span></button>` : '';
     const all = PLAN.map((s2, i) => ({ ...s2, k: 'p' + i })).concat(OPTS.map((o, i) => ({ ...o, k: 'o' + i, opt: true }))).sort((a, b) => a.from.localeCompare(b.from) || (a.opt ? 1 : 0) - (b.opt ? 1 : 0));
     const wxs = s2 => s2.tx != null ? `<small>${Math.round(s2.tn)}–${deg(s2.tx)}</small>` : '';
     const rows = all.map(s2 => `<li${s2.opt ? ' class="opt"' : ''}><button type="button" class="pgo" data-k="${s2.k}"><span class="pn">${esc(s2.n)}${s2.opt ? ' <em>offen</em>' : ''}<small>${esc(s2.opt ? s2.why || cName(s2.c) : cName(s2.c))}</small></span><span class="pm">${esc(mon(s2))}${wxs(s2)}</span></button></li>`).join('');
@@ -1831,7 +1836,9 @@
   /* PER-23: where a trip really was. The middle of the box around its route put Thailand near Dubai (the box holds the
      flight from home); now: the route point with the most other points within 300 km, and the part of the route
      within 1500 km of it (the trip without the way there and back) */
-  function tripArea(R) {
+  /* PER-54: the server's centre counts every day, so one photo at the home airport cannot pull the pin away */
+  function tripArea(R, c) {
+    if (c) { const near = R.filter(b => Mini.dist(c, b) < 500); return L.latLngBounds(near.length ? near : [c]); }
     if (R.length < 3) return L.latLngBounds(R);
     let best = R[0], bn = -1;
     for (const a of R) { let n = 0; for (const b of R) if (Mini.dist(a, b) < 300) n++; if (n > bn) { bn = n; best = a; } }
@@ -1847,7 +1854,7 @@
     const pins = {}, spots = [];
     trips.forEach(tr => {
       const R = ROUTES[tr.id]; if (!R || R.length < 1) return;
-      spots.push({ tr, ll: tripArea(R).getCenter() });
+      spots.push({ tr, ll: tr.center ? L.latLng(tr.center) : tripArea(R).getCenter() });
     });
     /* pins closer than 52 px become one pin with a count; tapping it zooms in until they part */
     const pinLayer2 = L.layerGroup().addTo(allLayer);
@@ -1895,7 +1902,7 @@
     map.setVisited(tr.countries || [], allLayer._cc, 'tint2');
     $$('#allstrip .allcard').forEach(c => c.classList.toggle('sel', c.dataset.id === id));
     const card = $(`#allstrip .allcard[data-id="${id}"]`); if (card && fromMap) card.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'center' });
-    const R = ROUTES[id]; if (R && R.length) fitB(tripArea(R), { fly: true, duration: .8, maxZoom: 7, pads: allPads() });
+    const R = ROUTES[id]; if (R && R.length) fitB(tripArea(R, tr.center), { fly: true, duration: .8, maxZoom: 7, pads: allPads() });
   }
   function closeAll(openId) {
     if (allLayer) { allLayer._off(); allLayer.remove(); allLayer = null; } allSel = null; const ui = $('#allui'); if (ui) ui.remove();
@@ -2148,6 +2155,8 @@
   const EM = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   const maskMail = m => { const [u, d] = m.split('@'); return (u.length <= 2 ? u[0] + '…' : u.slice(0, 2) + '…') + '@' + d; };
   /* steps: choice (two buttons), mail (e-mail only), start (invite link: first name + e-mail), code, back */
+  /* inv: only invited addresses get a mail (api/auth/me 'allow'; the server answers the same either way) */
+  let inv = true;
   let authStep = 'choice', authFrom = 'mail', authTo = null, resendT = 0, authBusy = false, acT = 0, peek = false;
   const authMsg = txt => { const m = $('#amsg'); if (!m) return; m.classList.add('bad'); m.innerHTML = I('circle-alert', 16, 2) + `<span>${esc(txt)}</span>`; };
   const authErr = e => e.status === 429 ? uiT('tooMany') : e.status === 0 ? uiT('offline') : uiT('sendFail');
@@ -2169,6 +2178,7 @@
         <div class="arow"><input id="acode" class="acode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="123456"><button class="btn dark" type="submit">${esc(t('signInB'))}</button></div>
         <div class="amsg" id="amsg" role="status"></div>
         <div class="alinks"><button type="button" class="tlink" id="aresend">${esc(t('resendB'))}</button><button type="button" class="tlink" id="aback">${esc(t('otherMail'))}</button></div>
+        ${inv && !INVITE ? `<p class="afine">${esc(uiT('noMailInv'))}</p>` : ''}
       </form>`;
     else if (authStep === 'back' && k) h = `<form id="af3" class="af" novalidate>
         <p class="alead">${t('welcomeBack', esc(k.name), esc(maskMail(k.email)))}</p>
@@ -2179,14 +2189,16 @@
     else if (authStep === 'choice') h = `<div class="af achoice">
         <button class="btn dark full" type="button" id="aIn">${esc(t('signInB'))}</button>
         <button class="btn line full" type="button" id="aPeek">${I('map', 20, 2)}<span>${esc(uiT('peekB'))}</span></button>
-        <p class="afine">${esc(uiT('choiceFine'))}</p>
+        <p class="afine">${esc(uiT(inv ? 'choiceFineInv' : 'choiceFine'))}</p>
       </div>`;
     else if (authStep === 'mail') h = `<form id="af4" class="af" novalidate>
-        <p class="alead">${esc(uiT('mailLead'))}</p>
+        ${inv ? `<p class="ionly">${I('lock', 16, 2)}<span>${esc(uiT('inviteOnly'))}</span></p>` : ''}
+        <p class="alead">${esc(uiT(inv ? 'mailLeadInv' : 'mailLead'))}</p>
         <label for="amail">${esc(t('emailL'))}</label><input id="amail" required type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="${esc(t('mailPh'))}" value="${esc(authTo ? authTo.email : '')}">
         <div class="amsg" id="amsg" role="status"></div>
         <button class="btn dark full" type="submit">${esc(t('sendCodeB'))}</button>
         <p class="afine">${esc(t('codeFine'))}</p>
+        ${inv ? `<p class="afine">${esc(uiT('askInvite'))}</p>` : ''}
         <div class="alinks"><button type="button" class="tlink" id="aback2">${esc(uiT('backB'))}</button></div>
       </form>`;
     else h = `<form id="af1" class="af" novalidate>
@@ -2337,6 +2349,8 @@
     if (!started) {
       started = true; if (haloLayer) { haloLayer.remove(); haloLayer = null; }
       setSnap('mid', { refocus: false });
+      if (!TRIP) { mapMode = 'plan'; tab = 'plan'; } /* only the 2027 plan is public (no trip for this visitor): it is the page */
+      document.body.classList.toggle('planonly', !TRIP);
       renderHead(); renderTab(); buildTicks(); map.invalidateSize(); bootDone();
       justSignedIn = false;
       /* r7 (owner G): open what matters now: a running trip, else the planned trip, else the newest one.
@@ -2359,7 +2373,7 @@
         await showTrip({ fly: was, duration: 0.8 });renderHead();
       }
       /* PER-24: once per browser, three steps for the first visit */
-      if (!S.howto && !replaying) setTimeout(() => { if (S.howto || replaying || stranger()) return; S.howto = 1; save();
+      if (!S.howto && !replaying) setTimeout(() => { if (S.howto || replaying || stranger() || !TRIP) return; S.howto = 1; save();
         openSheet(`<h2>${esc(uiT('howH'))}</h2><ol class="howto"><li>${esc(uiT('how1'))}</li><li>${esc(uiT('how2'))}</li><li>${esc(uiT('how3'))}</li></ol><div class="acts2"><button class="btn dark" id="howOk">${esc(uiT('howOk'))}</button></div>`);
         $('#howOk').onclick = popLayer; $('#howOk').focus({ preventScroll: true }); }, 1500);
     } else refreshAll();
@@ -2505,6 +2519,7 @@
     if (!S.guest) {
       try {
         const me = await Api.me();
+        if (me.allow) inv = me.allow !== 'anyone';
         if (me.signedIn) S.guest = { name: me.name, email: me.email, until: S.until || 0 };
         else if (me.expired) S.known = { name: me.name, email: me.email };
       } catch (e) { /* offline: show what the browser has */ }

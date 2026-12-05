@@ -301,7 +301,6 @@ fn media_set(t: &Value) -> HashSet<String> {
 fn index_row(t: &Value, public: bool) -> Value {
     let es = t["entries"].as_array().cloned().unwrap_or_default();
     let lls: Vec<(f64, f64)> = es.iter().filter_map(|e| Some((e["ll"][0].as_f64()?, e["ll"][1].as_f64()?))).collect();
-    let n = lls.len() as f64;
     let mut row = Map::new();
     for k in ["id", "title", "tagline", "from", "to", "cover", "countries", "people", "vis"] {
         row.insert(k.into(), t[k].clone());
@@ -312,7 +311,7 @@ fn index_row(t: &Value, public: bool) -> Value {
     }
     row.insert("days".into(), json!(es.len()));
     row.insert("photos".into(), json!(es.iter().map(|e| e["media"].as_array().map(|m| m.len()).unwrap_or(0)).sum::<usize>()));
-    row.insert("center".into(), if lls.is_empty() { Value::Null } else { json!([lls.iter().map(|l| l.0).sum::<f64>() / n, lls.iter().map(|l| l.1).sum::<f64>() / n]) });
+    row.insert("center".into(), center_of(&lls).map_or(Value::Null, |c| json!([c.0, c.1])));
     // an empty list (every piece was a guest day) is no track: do not hint that one exists
     row.insert("hasTrack".into(), json!(t["track"].as_array().map(|a| !a.is_empty()).unwrap_or(false)));
     let route = route_of(t);
@@ -320,6 +319,20 @@ fn index_row(t: &Value, public: bool) -> Value {
         row.insert("route".into(), json!(route));
     }
     Value::Object(row)
+}
+
+/// Where a trip happened, for its pin on the map of all trips: the middle of the busiest cluster of days. Every
+/// day counts, so seven days in Vemdalen outweigh the one photo taken at the home airport before the flight
+/// (PER-54); days more than 500 km from the busiest one are left out.
+pub fn center_of(lls: &[(f64, f64)]) -> Option<(f64, f64)> {
+    let km = |a: (f64, f64), b: (f64, f64)| crate::api::haversine_m(a, b) / 1000.0;
+    let best = *lls.iter().max_by_key(|a| lls.iter().filter(|b| km(**a, **b) < 300.0).count())?;
+    let near: Vec<(f64, f64)> = lls.iter().copied().filter(|b| km(best, *b) < 500.0).collect();
+    let mid = |f: fn(&(f64, f64)) -> f64| {
+        let (lo, hi) = near.iter().map(f).fold((f64::MAX, f64::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)));
+        ((lo + hi) / 2.0 * 1e4).round() / 1e4
+    };
+    Some((mid(|p| p.0), mid(|p| p.1)))
 }
 
 /// A thin line through the trip for the trip list and the map of earlier trips: per date the track pieces of

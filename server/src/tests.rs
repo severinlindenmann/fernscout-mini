@@ -2142,3 +2142,24 @@ async fn teaser_in_log_mode_writes_eml_files() {
     assert!(eml.contains("multipart/alternative") && eml.contains("text/plain") && eml.contains("text/html"));
     assert!(eml.contains("http://127.0.0.1:8780/mail/open?k="), "log mode: links point at the local server");
 }
+
+// ---------- trip pin on the map of all trips (PER-54) ----------
+
+#[test]
+fn trip_center_ignores_one_photo_from_the_home_airport() {
+    use crate::content::center_of;
+    let zrh = (47.45, 8.56);
+    // seven days in Vemdalen and one at Zurich airport: the pin is in Vemdalen, not halfway in Denmark
+    let mut v = vec![zrh];
+    v.extend([(62.42, 13.95); 7]);
+    assert_eq!(center_of(&v), Some((62.42, 13.95)));
+    // Åland: a Zurich day 1415 km from the first stop stays out; the pin is among the islands
+    let aland = [zrh, (58.901, 17.952), (58.919, 18.192), (59.478, 18.811), (60.099, 19.937), (59.985, 20.096), (59.654, 18.835), (59.401, 18.351), (59.402, 18.355)];
+    let (lat, lng) = center_of(&aland).unwrap();
+    assert!((58.9..=60.1).contains(&lat) && (17.9..=20.1).contains(&lng), "pin at {lat},{lng}");
+    // London: Zurich is only 780 km away, still not part of the trip
+    assert_eq!(center_of(&[zrh, (51.5, -0.13), (51.5, -0.13)]), Some((51.5, -0.13)));
+    // a round trip with stops far apart keeps its own middle, and no days give no pin
+    assert_eq!(center_of(&[(46.0, 8.0), (46.0, 10.0)]), Some((46.0, 9.0)));
+    assert_eq!(center_of(&[]), None);
+}
