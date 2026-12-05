@@ -1801,3 +1801,291 @@ async fn a_trip_with_only_guest_days_shows_no_track_hint() {
     assert_eq!(p["track"], json!([]));
     assert!(p["cover"].is_null(), "no guest photo as cover");
 }
+
+// ---------- weekly teaser mail ----------
+
+const DAY2: &str = "2026-11-02-tag-2-am-see";
+
+fn tiny_png() -> String {
+    use base64::Engine;
+    let img = image::RgbImage::from_pixel(4, 2, image::Rgb([200, 210, 220]));
+    let mut out = std::io::Cursor::new(vec![]);
+    image::DynamicImage::ImageRgb8(img).write_to(&mut out, image::ImageFormat::Png).unwrap();
+    base64::engine::general_purpose::STANDARD.encode(out.into_inner())
+}
+
+fn teaser(week: &str) -> Value {
+    json!({
+        "week": week,
+        "mail": {"trip": TRIP, "day": DAY2, "photo": format!("media/{TRIP}/tag-2-am-see/p0.jpg"), "from": "2026-11-01", "to": "2026-11-03"},
+        "texts": {
+            "de": "subject: Woche 1: Am See\nheader: Woche 1 · 1.–3. Nov.\nbutton: Am See\ncaption: Der See\nstats: 3 Tage · 6 Fotos\nsignature: Test und Test\n---\nZwei Sätze vom See.",
+            "en": "subject: Week 1: By the lake\nheader: Week 1 · 1–3 Nov\nbutton: By the lake\ncaption: The lake\nstats: 3 days · 6 photos\nsignature: Test and Test\n---\nTwo sentences from the lake."
+        },
+        "map": tiny_png(),
+    })
+}
+
+impl T {
+    async fn wait_job(&self) -> Value {
+        let sync = format!("Bearer {SYNC}");
+        for _ in 0..200 {
+            let s = self.get("/api/mail/status", &[("authorization", &sync)]).await.json();
+            if s["job"]["running"] == json!(false) {
+                return s;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        panic!("send did not finish");
+    }
+    /// The readers for the teaser tests: Anna (signed in, German), Béla (English), Eve (no teasers).
+    async fn readers_for_teaser(&self) -> String {
+        let tok = self.sign_in("Anna", "anna@example.ch").await;
+        let sync = format!("Bearer {SYNC}");
+        let r = self
+            .call("PUT", "/api/sync/contacts", &[("authorization", &sync), ("content-type", "application/json")],
+                json!({"changes": [
+                    {"email": "bela@example.ch", "name": "Béla", "lang": "en"},
+                    {"email": "eve@example.ch", "name": "Eve", "mail": "off"}
+                ]}).to_string())
+            .await;
+        assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+        // Anna picks German on the site
+        assert_eq!(self.post("/api/me/prefs", &[("cookie", &cookie(&tok))], json!({"lang": "de"})).await.status, 200);
+        tok
+    }
+}
+
+fn teaser_mails(t: &T) -> Vec<Mail> {
+    // the sign-in mail has an HTML part too; every teaser (also a test one) links its settings page
+    t.mails().into_iter().filter(|m| m.html.is_some() && m.body.contains("mail/prefs?u=")).collect()
+}
+
+fn key_of(m: &Mail) -> String {
+    let i = m.body.find("mail/open?k=").unwrap() + 12;
+    m.body[i..].split(|c: char| c.is_whitespace() || c == '&').next().unwrap().to_string()
+}
+
+fn unsub_of(m: &Mail) -> String {
+    let h = &m.headers.iter().find(|(k, _)| k == "List-Unsubscribe").unwrap().1;
+    let i = h.find("?u=").unwrap() + 3;
+    h[i..].trim_end_matches('>').to_string()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn teaser_goes_to_each_reader_once_in_their_language() {
+    let t = setup_with(|s| s.mail_gap_ms = 0).await;
+    t.readers_for_teaser().await;
+    let sync = format!("Bearer {SYNC}");
+    let r = t.post("/api/mail/send", &[("authorization", &sync)], teaser("2026-W45")).await;
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    assert_eq!(r.json()["total"], 2, "Eve said no to teasers: {}", r.json());
+    assert_eq!(r.json()["languages"], json!({"de": 1, "en": 1}));
+    let s = t.wait_job().await;
+    assert_eq!(s["job"]["done"], 2);
+    assert_eq!(s["log"].as_array().unwrap().iter().filter(|l| l["status"] == "sent").count(), 2);
+
+    let ms = teaser_mails(&t);
+    assert_eq!(ms.len(), 2);
+    let anna = ms.iter().find(|m| m.to == "anna@example.ch").unwrap();
+    let bela = ms.iter().find(|m| m.to == "bela@example.ch").unwrap();
+    assert_eq!(anna.subject, "Woche 1: Am See");
+    assert_eq!(bela.subject, "Week 1: By the lake");
+    assert!(anna.html.as_ref().unwrap().contains("Hoi Anna,"));
+    assert!(bela.html.as_ref().unwrap().contains("Hi Béla,") && bela.body.contains("Two sentences from the lake."));
+    assert!(anna.headers.iter().any(|(k, v)| k == "List-Unsubscribe-Post" && v == "List-Unsubscribe=One-Click"));
+    assert!(anna.headers.iter().any(|(k, v)| k == "List-Unsubscribe" && v.starts_with("<https://mini.test/a/travel/api/mail/unsubscribe?u=")));
+    assert_ne!(key_of(anna), key_of(bela), "every person has an own key");
+
+    // the photo and the map have public addresses that cannot be guessed; no other image (no tracking pixel)
+    let html = anna.html.as_ref().unwrap();
+    let imgs: Vec<&str> = html.match_indices("src=\"").map(|(i, _)| html[i + 5..].split('"').next().unwrap()).collect();
+    assert_eq!(imgs.len(), 2);
+    for u in &imgs {
+        let path = u.strip_prefix("https://mini.test/a/travel").unwrap();
+        let g = t.get(path, &[]).await;
+        assert_eq!(g.status, 200, "{path}");
+        assert!(g.h(header::CACHE_CONTROL).contains("public"));
+    }
+    assert_eq!(t.get("/api/mail/img/0000000000000000000000000000000000000000.jpg", &[]).await.status, 404);
+
+    // sending the same draft again sends nobody twice
+    let r = t.post("/api/mail/send", &[("authorization", &sync)], teaser("2026-W45")).await;
+    assert_eq!((r.json()["total"].clone(), r.json()["alreadySent"].clone()), (json!(0), json!(2)));
+    assert_eq!(teaser_mails(&t).len(), 2);
+    // only the owner sends
+    assert_eq!(t.post("/api/mail/send", &[], teaser("2026-W45")).await.status, 401);
+    assert_eq!(t.get("/api/mail/status", &[]).await.status, 401);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn teaser_refuses_private_photos_and_unpublished_days() {
+    let t = setup_with(|s| s.mail_gap_ms = 0).await;
+    let sync = format!("Bearer {SYNC}");
+    let mut b = teaser("2026-W45");
+    b["mail"]["photo"] = json!(format!("media/{TRIP}/tag-2-am-see/not-in-any-entry.jpg"));
+    assert_eq!(t.post("/api/mail/send", &[("authorization", &sync)], b).await.status, 400);
+    let mut b = teaser("2026-W45");
+    b["mail"]["day"] = json!("2026-12-24-not-a-day");
+    assert_eq!(t.post("/api/mail/send", &[("authorization", &sync)], b).await.status, 400);
+    let mut b = teaser("../W45");
+    b["week"] = json!("../W45");
+    assert_eq!(t.post("/api/mail/send", &[("authorization", &sync)], b).await.status, 400);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn teaser_link_signs_in_once_and_opens_the_day() {
+    let t = setup_with(|s| s.mail_gap_ms = 0).await;
+    t.readers_for_teaser().await;
+    let sync = format!("Bearer {SYNC}");
+    t.post("/api/mail/send", &[("authorization", &sync)], teaser("2026-W45")).await;
+    t.wait_job().await;
+    let ms = teaser_mails(&t);
+    let bela = ms.iter().find(|m| m.to == "bela@example.ch").unwrap();
+    let k = key_of(bela);
+
+    // the button's page: opens exactly that day and takes the key out of the address
+    let p = t.get(&format!("/mail/open?k={k}"), &[]).await;
+    assert_eq!(p.status, 200);
+    let page = String::from_utf8_lossy(&p.body).to_string();
+    assert!(page.contains(&format!("https://mini.test/a/travel/?trip={TRIP}&day={DAY2}")), "{page}");
+    assert!(page.contains("history.replaceState") && page.contains("no-referrer"));
+    assert!(String::from_utf8_lossy(&t.get(&format!("/mail/open?k={k}&to=week"), &[]).await.body).contains("&from=2026-11-01"));
+
+    // Béla never signed in: the key does it (a guest-only day is then readable)
+    let r = t.post("/api/auth/mail-key", &[], json!({"key": k})).await;
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    assert!(r.h(header::SET_COOKIE).contains("Max-Age=31536000"), "365 days like a normal sign-in");
+    let tok = r.json()["token"].as_str().unwrap().to_string();
+    assert_eq!(r.json()["email"], "bela@example.ch");
+    let g = t.get(&format!("/api/trips/{TRIP}.json"), &[("cookie", &cookie(&tok))]).await;
+    assert_eq!(g.json()["entries"].as_array().unwrap().len(), 3);
+
+    // a forwarded mail does not sign in a second person: the key works once
+    assert_eq!(t.post("/api/auth/mail-key", &[], json!({"key": k})).await.status, 401);
+    assert_eq!(t.post("/api/auth/mail-key", &[], json!({"key": "nope"})).await.status, 401);
+
+    // a reader the owner blocks after the mail went out cannot use their key
+    let anna = ms.iter().find(|m| m.to == "anna@example.ch").unwrap();
+    assert_eq!(t.call("DELETE", "/api/readers/anna@example.ch", &[("authorization", &sync)], Body::empty()).await.status, 200);
+    assert_eq!(t.post("/api/auth/mail-key", &[], json!({"key": key_of(anna)})).await.status, 401);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn teaser_unsubscribe_one_click_and_settings_page() {
+    let t = setup_with(|s| s.mail_gap_ms = 0).await;
+    t.readers_for_teaser().await;
+    let sync = format!("Bearer {SYNC}");
+    t.post("/api/mail/send", &[("authorization", &sync)], teaser("2026-W45")).await;
+    t.wait_job().await;
+    let ms = teaser_mails(&t);
+    let anna = ms.iter().find(|m| m.to == "anna@example.ch").unwrap();
+    let u = unsub_of(anna);
+    assert!(anna.body.contains(&format!("mail/prefs?u={u}")), "the footer link is the same person's");
+
+    // the footer link's page shows the setting; opening it changes nothing
+    let p = t.get(&format!("/mail/prefs?u={u}"), &[]).await;
+    assert_eq!(p.status, 200);
+    assert!(String::from_utf8_lossy(&p.body).contains("Keine Teaser mehr"));
+    // RFC 8058 one click
+    let r = t.call("POST", &format!("/api/mail/unsubscribe?u={u}"), &[("content-type", "application/x-www-form-urlencoded")], "List-Unsubscribe=One-Click").await;
+    assert_eq!(r.status, 200);
+    assert_eq!(t.call("POST", "/api/mail/unsubscribe?u=wrong", &[], Body::empty()).await.status, 404);
+    let c = t.get("/api/sync/contacts", &[("authorization", &sync)]).await.json();
+    let a = c["contacts"].as_array().unwrap().iter().find(|p| p["email"] == "anna@example.ch").unwrap().clone();
+    assert_eq!(a["mail"], "off");
+    assert!(a["updated"].as_i64().unwrap() > 0, "counts as a change for mini sync");
+
+    // the next week's teaser leaves her out
+    let r = t.post("/api/mail/send", &[("authorization", &sync)], teaser("2026-W46")).await;
+    assert_eq!(r.json()["total"], 1);
+    t.wait_job().await;
+    assert!(!teaser_mails(&t).iter().skip(2).any(|m| m.to == "anna@example.ch"));
+
+    // the settings page: teasers back on, language changed
+    assert_eq!(t.post("/api/mail/prefs", &[], json!({"u": u, "mail": "weekly", "lang": "hu"})).await.json(), json!({"mail": "weekly", "lang": "hu"}));
+    assert_eq!(t.post("/api/mail/prefs", &[], json!({"u": u, "mail": "daily"})).await.status, 400);
+    assert_eq!(t.post("/api/mail/prefs", &[], json!({"u": "test", "mail": "off"})).await.status, 404);
+    // a settings change never lets anyone in: Dora (invited, never signed in) unsubscribes, then the owner
+    // takes her off the invite list; she can no longer sign in
+    t.write("guests.json", &json!(["anna@example.ch", "dora@example.ch"]).to_string());
+    let r = t.post("/api/mail/send", &[("authorization", &sync)], teaser("2026-W48")).await;
+    assert_eq!(r.json()["total"], 3, "{}", r.json());
+    t.wait_job().await;
+    let dora = teaser_mails(&t).into_iter().find(|m| m.to == "dora@example.ch").unwrap();
+    assert_eq!(t.call("POST", &format!("/api/mail/unsubscribe?u={}", unsub_of(&dora)), &[], Body::empty()).await.status, 200);
+    t.write("guests.json", &json!(["anna@example.ch"]).to_string());
+    let n = t.mails().len();
+    t.post("/api/auth/start", &[], json!({"name": "Dora", "email": "dora@example.ch"})).await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(t.mails().len(), n, "no code for an address that is no longer invited");
+    // the draft has no Hungarian: she gets English
+    let r = t.post("/api/mail/send", &[("authorization", &sync)], teaser("2026-W47")).await;
+    assert_eq!(r.json()["languages"], json!({"en": 2}));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn teaser_test_mail_sends_every_language_to_the_owner_only() {
+    let t = setup_with(|s| s.mail_gap_ms = 0).await;
+    t.readers_for_teaser().await;
+    let sync = format!("Bearer {SYNC}");
+    let mut b = teaser("2026-W45");
+    b["test"] = json!(true);
+    b["to"] = json!(["owner@example.ch"]);
+    let r = t.post("/api/mail/send", &[("authorization", &sync)], b.clone()).await;
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    assert_eq!(r.json()["total"], 2);
+    t.wait_job().await;
+    let ms = teaser_mails(&t);
+    assert_eq!(ms.len(), 2);
+    assert!(ms.iter().all(|m| m.to == "owner@example.ch" && m.subject.starts_with("[Test ") && m.headers.is_empty()));
+    assert!(ms[0].body.contains(&format!("?trip={TRIP}&day={DAY2}")), "a test link opens the day but signs nobody in");
+    // a test is not a send: the readers still get it afterwards
+    let s = t.get("/api/mail/status?week=2026-W45", &[("authorization", &sync)]).await.json();
+    assert_eq!(s["log"], json!([]));
+    b["to"] = json!([]);
+    assert_eq!(t.post("/api/mail/send", &[("authorization", &sync)], b).await.status, 400);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sign_in_keeps_the_readers_language() {
+    let t = setup().await;
+    t.write("guests.json", &json!(["cleo@example.ch"]).to_string());
+    t.post("/api/auth/start", &[], json!({"name": "Cleo", "email": "cleo@example.ch", "lang": "hu"})).await;
+    let m = t.mail(0).await.unwrap();
+    assert_eq!(t.post("/api/auth/verify", &[], json!({"email": "cleo@example.ch", "code": m.subject.rsplit(' ').next().unwrap()})).await.status, 200);
+    let c = t.get("/api/sync/contacts", &[("authorization", &format!("Bearer {SYNC}"))]).await.json();
+    let p = c["contacts"].as_array().unwrap().iter().find(|p| p["email"] == "cleo@example.ch").unwrap().clone();
+    assert_eq!((p["lang"].as_str(), p["mail"].as_str()), (Some("hu"), Some("weekly")));
+    // the reader changes it on the site
+    let tok = t.sign_in("Cleo", "cleo@example.ch").await;
+    let r = t.post("/api/me/prefs", &[("cookie", &cookie(&tok))], json!({"lang": "en"})).await;
+    assert_eq!(r.status, 200);
+    assert_eq!(t.post("/api/me/prefs", &[], json!({"lang": "en"})).await.status, 401);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn teaser_in_log_mode_writes_eml_files() {
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!("mini-teaser-log-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
+    let _ = std::fs::remove_dir_all(&dir);
+    copy_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../example/content"), &dir.join("content"));
+    std::fs::write(dir.join("content/guests.json"), json!([{"email": "dora@example.ch", "name": "Dora"}]).to_string()).unwrap();
+    let s = Settings { sync_token: Some(SYNC.into()), secret: Some("test-secret".into()), mail_gap_ms: 0, ..Settings::default() };
+    let db = rusqlite::Connection::open_in_memory().unwrap();
+    let app = Arc::new(App::with_db(dir.clone(), dir.join("web"), dir.join("content"), dir.join("cache"), db, s, Mailer::Log).unwrap());
+    let t = T { r: router(app.clone()), app, dir: dir.clone() };
+    let sync = format!("Bearer {SYNC}");
+    let r = t.post("/api/mail/send", &[("authorization", &sync), ("host", "127.0.0.1:8780")], teaser("2026-W45")).await;
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    assert_eq!(r.json()["logMode"], true);
+    let s = t.wait_job().await;
+    assert_eq!(s["job"]["done"], 1, "{s}");
+    let out: Vec<PathBuf> = std::fs::read_dir(dir.join("outbox/2026-W45")).unwrap().flatten().map(|e| e.path()).collect();
+    assert_eq!(out.len(), 1);
+    let eml = String::from_utf8(std::fs::read(&out[0]).unwrap()).unwrap();
+    assert!(out[0].file_name().unwrap().to_string_lossy().contains("-en-dora"), "no language known: English");
+    assert!(eml.contains("To: dora@example.ch") && eml.contains("List-Unsubscribe-Post: List-Unsubscribe=One-Click"));
+    assert!(eml.contains("multipart/alternative") && eml.contains("text/plain") && eml.contains("text/html"));
+    assert!(eml.contains("http://127.0.0.1:8780/mail/open?k="), "log mode: links point at the local server");
+}

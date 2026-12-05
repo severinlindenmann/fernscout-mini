@@ -1,5 +1,6 @@
-//! Sign-in mail. MINI_SMTP_URL set: sent over SMTP (lettre, rustls). Unset or "log": the code and link are
-//! written to the server log instead (development). Tests use the in-memory mailer.
+//! Outgoing mail: the sign-in code and the weekly teaser (teaser.rs). MINI_SMTP_URL set: sent over SMTP
+//! (lettre, rustls). Unset or "log": nothing leaves the server; sign-in mails go to the server log and teaser
+//! mails are written as .eml files to `$DATA_DIR/outbox/` (development). Tests use the in-memory mailer.
 use crate::Settings;
 use std::sync::Mutex;
 
@@ -37,6 +38,9 @@ pub enum Mailer {
     Smtp { transport: lettre::SmtpTransport, from: lettre::message::Mailbox },
     Memory(Mutex<Vec<Mail>>),
 }
+
+/// The sender written into .eml files in log mode when MINI_MAIL_FROM is not set.
+pub const LOG_FROM: &str = "fernscout-mini <mini@localhost>";
 
 impl Mailer {
     pub fn from_settings(s: &Settings) -> Result<Mailer, String> {
