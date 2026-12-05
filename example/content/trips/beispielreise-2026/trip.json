@@ -20,5 +20,11 @@
    "currency": "CHF"
   }
  },
- "cover": "/media/beispielreise-2026/tag-1-ankunft/cover.jpg"
+ "cover": "/media/beispielreise-2026/tag-1-ankunft/cover.jpg",
+ "figures": {
+  "mode": "custom",
+  "figures": [
+   "test-beispielreise"
+  ]
+ }
 }
