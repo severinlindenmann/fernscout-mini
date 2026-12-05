@@ -127,6 +127,8 @@ class PrivacyCheck(unittest.TestCase):
     def test_real_face_counter_runs(self):
         if not shutil.which("swift"):
             self.skipTest("no swift")
+        if sys.platform != "darwin":
+            self.skipTest("faces.swift needs Apple's Vision framework (macOS)")
         photo = self.c / "trips" / TRIP / "media" / "tag-2-am-see" / "p0.jpg"
         r = subprocess.run(["swift", str(HERE / "faces.swift"), str(photo)], capture_output=True, text=True)
         self.assertEqual(r.stdout.split("\t")[0], "0")
