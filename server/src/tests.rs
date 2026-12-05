@@ -1516,3 +1516,286 @@ fn trusted_proxy_ranges() {
     assert!(parse_net("10.0.0.0/33").is_none() && parse_net("nonsense").is_none());
     assert!(in_net(&"fd00::5".parse().unwrap(), &parse_net("fd00::/8").unwrap()));
 }
+
+// ---------- strangers never get guest-only content (FERN-19) ----------
+
+/// Markers planted in guest-only places; none may appear in anything a stranger receives.
+const SECRETS: [&str; 12] = [
+    "GUEST-DAY-TEXT", "GUEST-DAY-CAPTION", "GUEST-PHOTO-CAPTION", "PRIVATE-NOTE", "secret-contact@example.org", "+41 79 000 00 00",
+    "COMMENT-FROM-ANNA", "geheimreise", "99.25", "12.3456", "77.7", "SIDE-TRIP-TEXT",
+];
+
+/// The example trip (public) with: a guest day (2), a guest photo inside public day 3, a guest side trip on the
+/// date of day 3, private fields and contacts on a public day and on the trip, an unlisted file in a public day's
+/// folder, a whole guest-only trip, a comment and a heart on a public day, GPS and live weather.
+async fn stranger_fixture() -> (T, String) {
+    let t = setup().await;
+    let ep = |f: &str| format!("trips/{TRIP}/entries/{f}");
+    let edit = |rel: &str, f: &dyn Fn(&mut Value)| {
+        let p = t.app.content.join(rel);
+        let mut v: Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+        f(&mut v);
+        std::fs::write(&p, v.to_string()).unwrap();
+    };
+    edit(&ep("2026-11-02-tag-2-am-see.json"), &|v| {
+        v["content"] = json!("GUEST-DAY-TEXT");
+        v["media"][0]["caption"] = json!("GUEST-DAY-CAPTION");
+        v["coordinates"] = json!({"lat": 12.3456, "lng": 12.3456});
+        v["weather"] = json!({"code": 1, "tempMax": 99.25});
+    });
+    edit(&ep("2026-11-03-tag-3-heimreise.json"), &|v| {
+        v["media"][1]["visibility"] = json!("guest");
+        v["media"][1]["caption"] = json!("GUEST-PHOTO-CAPTION");
+    });
+    edit(&ep("2026-11-01-tag-1-ankunft.json"), &|v| {
+        v["private"] = json!("PRIVATE-NOTE");
+        v["notes"] = json!("PRIVATE-NOTE");
+        v["contacts"] = json!([{"name": "X", "email": "secret-contact@example.org", "phone": "+41 79 000 00 00"}]);
+    });
+    edit(&format!("trips/{TRIP}/trip.json"), &|v| {
+        v["people"][0]["email"] = json!("secret-contact@example.org");
+        v["people"][0]["phone"] = json!("+41 79 000 00 00");
+        v["contacts"] = json!(["secret-contact@example.org"]);
+        v["private"] = json!("PRIVATE-NOTE");
+    });
+    // a guest side trip on the same date as public day 3
+    t.write(&ep("2026-11-03-z-side-trip.json"), &json!({"title": "Side", "date": "2026-11-03", "visibility": "guest", "content": "SIDE-TRIP-TEXT", "status": "published",
+        "media": [{"src": format!("/media/{TRIP}/tag-3-heimreise/side.jpg"), "caption": "GUEST-PHOTO-CAPTION"}]}).to_string());
+    let jpg = std::fs::read(t.app.content.join(format!("trips/{TRIP}/media/tag-3-heimreise/p0.jpg"))).unwrap();
+    std::fs::write(t.app.content.join(format!("trips/{TRIP}/media/tag-3-heimreise/side.jpg")), &jpg).unwrap();
+    // a file nobody listed, in a public day's folder (e.g. synced before the entry was written)
+    std::fs::write(t.app.content.join(format!("trips/{TRIP}/media/tag-1-ankunft/unlisted.jpg")), &jpg).unwrap();
+    // a whole guest-only trip
+    t.write("trips/geheimreise/trip.json", &json!({"title": "geheimreise", "dates": {"from": "2026-12-01", "to": "2026-12-02"}, "cover": "/media/geheimreise/d1/a.jpg"}).to_string());
+    t.write("trips/geheimreise/entries/2026-12-01-d1.json", &json!({"title": "geheimreise", "date": "2026-12-01", "visibility": "public", "status": "published", "media": [{"src": "/media/geheimreise/d1/a.jpg", "visibility": "public"}]}).to_string());
+    std::fs::create_dir_all(t.app.content.join("trips/geheimreise/media/d1")).unwrap();
+    std::fs::write(t.app.content.join("trips/geheimreise/media/d1/a.jpg"), &jpg).unwrap();
+    // live weather and a recent GPS fix
+    t.write("weather/now.json", &json!({"t": 1, "temp": 77.7}).to_string());
+    t.write("weather/2026-10.jsonl", &format!("{}\n", json!({"t": 1_790_000_000, "lat": 12.3456, "lon": 12.3456, "temp": 77.7})));
+    // a reader comments and hearts a public day
+    let tok = t.sign_in("Anna", "anna@example.com").await;
+    let c = cookie(&tok);
+    let day1 = "2026-11-01-tag-1-ankunft";
+    assert_eq!(t.post("/api/comments", &[("cookie", &c)], json!({"trip": TRIP, "day": day1, "text": "COMMENT-FROM-ANNA"})).await.status, 200);
+    assert_eq!(t.post("/api/react", &[("cookie", &c)], json!({"trip": TRIP, "day": day1})).await.status, 200);
+    (t, tok)
+}
+
+/// Every guest-only media URL of the fixture, plus guesses (unlisted file, other case, guest trip cover).
+fn guest_media_urls() -> Vec<String> {
+    let mut v: Vec<String> = ["tag-2-am-see/p0.jpg", "tag-2-am-see/p1.jpg", "tag-2-am-see/p2.jpg", "tag-3-heimreise/p1.jpg", "tag-3-heimreise/side.jpg", "tag-1-ankunft/unlisted.jpg", "tag-3-heimreise/P1.JPG"]
+        .iter().map(|f| format!("/media/{TRIP}/{f}")).collect();
+    v.push("/media/geheimreise/d1/a.jpg".into());
+    v
+}
+
+fn no_secret(what: &str, body: &[u8]) {
+    let s = String::from_utf8_lossy(body);
+    for m in SECRETS {
+        assert!(!s.contains(m), "{what} leaks {m:?}: {s}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stranger_json_has_nothing_guest_only() {
+    let (t, tok) = stranger_fixture().await;
+    let idx = t.get("/api/index.json", &[]).await;
+    assert_eq!(idx.status, 200);
+    no_secret("index", &idx.body);
+    let trips = idx.json()["trips"].as_array().unwrap().clone();
+    assert_eq!(trips.len(), 1, "only the public trip is listed");
+    let p = t.get(&format!("/api/trips/{TRIP}.json"), &[]).await;
+    assert_eq!(p.status, 200);
+    no_secret("public trip", &p.body);
+    let pj = p.json();
+    let body = String::from_utf8_lossy(&p.body).to_string();
+    // whole guest day, guest photo of a public day, guest side trip: absent
+    assert!(!body.contains("2026-11-02") && !body.contains("tag-2-am-see") && !body.contains("tag-3-heimreise/p1.jpg") && !body.contains("side.jpg"));
+    let ids: Vec<&str> = pj["entries"].as_array().unwrap().iter().map(|e| e["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["2026-11-01-tag-1-ankunft", "2026-11-03-tag-3-heimreise"]);
+    // the route of a date that also has a guest entry stays hidden; the public-only date keeps it
+    let days: Vec<&str> = pj["track"].as_array().unwrap().iter().map(|s| s["day"].as_str().unwrap()).collect();
+    assert_eq!(days, ["2026-11-01"]);
+    // no money, no comments or hearts inline
+    for k in ["budget", "costTotalCHF", "comments", "reactions", "contacts", "private"] {
+        assert!(pj.get(k).is_none(), "public trip has {k}");
+    }
+    for e in pj["entries"].as_array().unwrap() {
+        for k in ["costs", "private", "notes", "contacts", "comments"] {
+            assert!(e.get(k).is_none(), "public entry has {k}");
+        }
+        assert!(e["media"].as_array().unwrap().iter().all(|m| m["vis"] == "public"));
+    }
+    assert_eq!(pj["people"], json!(["Test"]), "only the nickname of a person");
+    // index counts are counts of what a stranger can open, not of everything
+    let row = &trips[0];
+    assert_eq!(row["days"], json!(2));
+    let photos: usize = pj["entries"].as_array().unwrap().iter().map(|e| e["media"].as_array().unwrap().len()).sum();
+    assert_eq!(row["photos"], json!(photos));
+    assert!(row.get("budget").is_none() && row.get("costTotalCHF").is_none());
+    // the guest-only trip looks like a missing one, with or without .json, also by guessing
+    for u in ["/api/trips/geheimreise.json", "/api/trips/geheimreise", "/api/trips/GEHEIMREISE.json"] {
+        let r = t.get(u, &[]).await;
+        assert_eq!(r.status, 404, "{u}");
+        assert_eq!(r.body, t.get("/api/trips/does-not-exist.json", &[]).await.body, "same answer as a missing trip");
+        no_secret(u, &r.body);
+    }
+    // a reader sees all of it (the markers are really there)
+    let g = t.get(&format!("/api/trips/{TRIP}.json"), &[("cookie", &cookie(&tok))]).await;
+    let gb = String::from_utf8_lossy(&g.body);
+    assert!(gb.contains("GUEST-DAY-TEXT") && gb.contains("GUEST-PHOTO-CAPTION") && gb.contains("SIDE-TRIP-TEXT"));
+    assert!(!gb.contains("PRIVATE-NOTE") && !gb.contains("secret-contact@example.org"), "private fields and contacts reach nobody");
+    assert_eq!(t.get("/api/trips/geheimreise.json", &[("cookie", &cookie(&tok))]).await.status, 200);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stranger_gets_no_guest_media_in_any_form() {
+    let (t, tok) = stranger_fixture().await;
+    let c = cookie(&tok);
+    // a reader first fetches every size, so the resized copies sit in the cache
+    for u in guest_media_urls().iter().filter(|u| !u.contains("unlisted") && !u.contains("P1.JPG")) {
+        for w in ["", "?w=640", "?w=1280", "?w=2000"] {
+            assert_eq!(t.get(&format!("{u}{w}"), &[("cookie", &c)]).await.status, 200, "reader {u}{w}");
+        }
+    }
+    let etag = t.get(&format!("/media/{TRIP}/tag-2-am-see/p0.jpg?w=640"), &[("cookie", &c)]).await.h(header::ETAG);
+    let missing = t.get(&format!("/media/{TRIP}/tag-2-am-see/nope.jpg"), &[]).await;
+    assert_eq!(missing.status, 404);
+    let bad_session = cookie(&crate::auth::sign_session(b"wrong-secret", "x", crate::util::now_secs() + 99));
+    let bearer_sync = format!("Bearer {SYNC}");
+    let tries: Vec<(&str, Vec<(&str, &str)>)> = vec![
+        ("", vec![]), ("?w=640", vec![]), ("?w=1280", vec![]), ("?w=2000", vec![]), ("?v=0123456789", vec![]), ("?w=640&v=abc", vec![]),
+        ("", vec![("range", "bytes=0-99")]), ("?w=640", vec![("range", "bytes=0-")]), ("?w=640", vec![("if-none-match", &etag)]),
+        ("?g=garbage", vec![]), ("?g=s1.x.9999999999.00", vec![]), ("", vec![("cookie", &bad_session)]), ("", vec![("cookie", "mini_session=")]),
+        ("", vec![("authorization", &bearer_sync)]), ("?w=999", vec![]),
+    ];
+    for u in guest_media_urls() {
+        for (q, h) in &tries {
+            let r = t.get(&format!("{u}{q}"), h).await;
+            assert_eq!(r.status, 404, "stranger {u}{q} {h:?}");
+            assert_eq!(r.body, missing.body, "{u}{q}: same answer as a missing file");
+            assert!(r.h(header::CACHE_CONTROL).contains("no-store"), "{u}{q}: a 404 is never cached");
+            assert!(r.h(header::CONTENT_RANGE).is_empty() && r.h(header::ETAG).is_empty());
+        }
+    }
+    // path tricks around the check
+    for u in [format!("/media/{TRIP}/tag-2-am-see/..%2fp0.jpg"), format!("/media/{TRIP}/tag-3-heimreise/%2e%2e%2ftag-2-am-see%2fp0.jpg"), format!("/media/{TRIP}/tag-2-am-see/p0.jpg%00.png"), format!("/media/{TRIP}/tag-2-am-see//p0.jpg"), "/media/geheimreise/d1/a.jpg/".into()] {
+        assert_ne!(t.get(&u, &[]).await.status, 200, "{u}");
+    }
+    // public photos still work for strangers
+    assert_eq!(t.get(&format!("/media/{TRIP}/tag-3-heimreise/p0.jpg?w=640"), &[]).await.status, 200);
+    assert_eq!(t.get(&format!("/media/{TRIP}/tag-1-ankunft/cover.jpg"), &[("range", "bytes=0-9")]).await.status, 206);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stranger_gets_no_comments_gps_weather_live_or_owner_data() {
+    let (t, _tok) = stranger_fixture().await;
+    let urls = [
+        format!("/api/comments?trip={TRIP}"), format!("/api/comments?trip={TRIP}&day=2026-11-01-tag-1-ankunft"), format!("/api/reactions?trip={TRIP}"),
+        "/api/now".into(), "/api/sync/manifest".into(), "/api/sync/inbox".into(), "/api/readers".into(),
+        "/api/sync/file/guests.json".into(), "/api/sync/file/config.json".into(), "/api/sync/file/gps/2026-10.jsonl".into(), "/api/sync/file/weather/now.json".into(),
+        "/api/sync/file/weather/2026-10.jsonl".into(), format!("/api/sync/file/trips/{TRIP}/entries/2026-11-02-tag-2-am-see.json"), format!("/api/sync/file/trips/{TRIP}/media/tag-2-am-see/p0.jpg"),
+        "/api/sync/file/figures/a.svg".into(), "/api/sync/manifest?t=wrong".into(), "/api/now?g=garbage".into(),
+    ];
+    for u in &urls {
+        let r = t.get(u, &[]).await;
+        assert!(r.status == 401 || r.status == 403, "{u}: {}", r.status);
+        no_secret(u, &r.body);
+        assert!(r.h(header::CACHE_CONTROL).contains("no-store"), "{u}");
+    }
+    // the owner's files are not reachable through the web folder either
+    std::fs::create_dir_all(t.dir.join("web")).unwrap();
+    std::fs::write(t.dir.join("web/index.html"), "<!doctype html><title>mini</title>").unwrap();
+    for u in ["/content/config.json", "/content/guests.json", "/guests.json", "/mini.sqlite", "/secret.key", "/cache/", "/content/gps/2026-10.jsonl", "/../content/guests.json", "/..%2fcontent%2fguests.json", "/..%2fmini.sqlite", "/figures/a.svg", "/gps/2026-10.jsonl", "/weather/now.json", &format!("/content/trips/{TRIP}/media/tag-2-am-see/p0.jpg")] {
+        let r = t.get(u, &[]).await;
+        assert_ne!(r.status, 200, "{u}");
+        no_secret(u, &r.body);
+    }
+    assert_eq!(t.get("/", &[]).await.status, 200, "the web page itself is served");
+    // /api/me tells a stranger only how sign-in works
+    let me = t.get("/api/me", &[]).await;
+    assert_eq!(me.json(), json!({"signedIn": false, "allow": "invited"}));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ended_sessions_fall_back_to_the_public_view() {
+    let (t, tok) = stranger_fixture().await;
+    let c = cookie(&tok);
+    let public = t.get(&format!("/api/trips/{TRIP}.json"), &[]).await.body;
+    assert_ne!(t.get(&format!("/api/trips/{TRIP}.json"), &[("cookie", &c)]).await.body, public);
+    // signed out: the same cookie is a stranger's again
+    assert_eq!(t.post("/api/auth/signout", &[("cookie", &c)], json!({})).await.status, 200);
+    let r = t.get(&format!("/api/trips/{TRIP}.json"), &[("cookie", &c)]).await;
+    assert_eq!(r.body, public);
+    assert_eq!(t.get(&format!("/media/{TRIP}/tag-2-am-see/p0.jpg?w=640"), &[("cookie", &c)]).await.status, 404);
+    // removed reader: same
+    let tok2 = t.sign_in("Ben", "ben@example.com").await;
+    assert!(t.call("DELETE", "/api/readers/ben@example.com", &[("authorization", &format!("Bearer {SYNC}"))], Body::empty()).await.status.is_success());
+    assert_eq!(t.get(&format!("/api/trips/{TRIP}.json"), &[("cookie", &cookie(&tok2))]).await.body, public);
+    assert_eq!(t.get(&format!("/media/{TRIP}/tag-2-am-see/p0.jpg?g={tok2}"), &[]).await.status, 404);
+    assert_eq!(t.get("/api/now", &[("cookie", &cookie(&tok2))]).await.status, 401);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn guest_answers_are_private_and_vary_on_the_session() {
+    let (t, tok) = stranger_fixture().await;
+    let c = cookie(&tok);
+    let guest_urls = [
+        "/api/index.json".to_string(), format!("/api/trips/{TRIP}.json"), "/api/trips/geheimreise.json".into(),
+        format!("/media/{TRIP}/tag-2-am-see/p0.jpg"), format!("/media/{TRIP}/tag-2-am-see/p0.jpg?w=640"), format!("/media/{TRIP}/tag-2-am-see/p0.jpg?w=2000&v=abc"),
+        format!("/api/comments?trip={TRIP}"), format!("/api/reactions?trip={TRIP}"), "/api/now".into(), "/api/me".into(),
+    ];
+    for u in &guest_urls {
+        let r = t.get(u, &[("cookie", &c)]).await;
+        assert_eq!(r.status, 200, "{u}");
+        let cc = r.h(header::CACHE_CONTROL);
+        assert!(cc.starts_with("private"), "{u}: Cache-Control {cc:?}");
+        assert!(!cc.contains("public"), "{u}");
+    }
+    // a Range request and a 304 for a guest-only photo stay private too
+    let u = format!("/media/{TRIP}/tag-2-am-see/p0.jpg");
+    let r = t.get(&u, &[("cookie", &c), ("range", "bytes=0-9")]).await;
+    assert_eq!(r.status, 206);
+    assert!(r.h(header::CACHE_CONTROL).starts_with("private"));
+    let r = t.get(&format!("{u}?w=640"), &[("cookie", &c)]).await;
+    let r2 = t.get(&format!("{u}?w=640"), &[("cookie", &c), ("if-none-match", &r.h(header::ETAG))]).await;
+    assert_eq!(r2.status, 304);
+    assert!(r2.h(header::CACHE_CONTROL).starts_with("private"));
+    // answers that depend on the session say so, so a cache never hands one person's answer to another
+    // (a stranger's 404 on a guest photo is no-store, so it needs no Vary; a public photo has one)
+    for (u, stranger) in [("/api/index.json".to_string(), true), (format!("/api/trips/{TRIP}.json"), true), (format!("{u}?w=640"), false), (format!("/media/{TRIP}/tag-3-heimreise/p0.jpg?w=640"), true)] {
+        for h in [vec![("cookie", c.as_str())]].into_iter().chain(stranger.then(Vec::new)) {
+            let v = t.get(&u, &h).await.h(header::VARY);
+            assert!(v.contains("Cookie") && v.contains("Authorization"), "{u}: Vary {v:?}");
+        }
+    }
+    let e = t.get(&format!("/api/trips/{TRIP}.json"), &[("cookie", &c)]).await.h(header::ETAG);
+    let r = t.get(&format!("/api/trips/{TRIP}.json"), &[("cookie", &c), ("if-none-match", &e)]).await;
+    assert_eq!(r.status, 304);
+    assert!(r.h(header::CACHE_CONTROL).starts_with("private") && r.h(header::VARY).contains("Cookie"));
+    // a stranger sending the reader's ETag gets the public body, never a 304 on the reader's version
+    let s = t.get(&format!("/api/trips/{TRIP}.json"), &[("if-none-match", &e)]).await;
+    assert_eq!(s.status, 200);
+    no_secret("stranger with reader etag", &s.body);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_trip_with_only_guest_days_shows_no_track_hint() {
+    let t = setup().await;
+    for f in ["2026-11-01-tag-1-ankunft.json", "2026-11-03-tag-3-heimreise.json"] {
+        let p = t.app.content.join(format!("trips/{TRIP}/entries/{f}"));
+        let mut v: Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+        v["visibility"] = json!("guest");
+        std::fs::write(&p, v.to_string()).unwrap();
+    }
+    let idx = t.get("/api/index.json", &[]).await.json();
+    let row = &idx["trips"][0];
+    assert_eq!(row["days"], json!(0));
+    assert_eq!(row["photos"], json!(0));
+    assert_eq!(row["hasTrack"], json!(false), "no hint that a route exists");
+    assert!(row["center"].is_null(), "no centre point from guest days");
+    let p = t.get(&format!("/api/trips/{TRIP}.json"), &[]).await.json();
+    assert_eq!(p["track"], json!([]));
+    assert!(p["cover"].is_null(), "no guest photo as cover");
+}
