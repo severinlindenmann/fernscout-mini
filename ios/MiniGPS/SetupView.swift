@@ -16,6 +16,10 @@ struct SetupView: View {
                 Text("Scan the setup code from your travel blog. The phone then sends where you are a few times a day.")
                     .foregroundStyle(.secondary)
 
+                Label("Mini GPS works with a fernscout-mini travel blog. Its settings page shows this setup code. Your position goes only to that blog's server.", systemImage: "lock.shield")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+
                 Group {
                     if QRScanner.available && cameraAllowed {
                         QRScanner { text in use(text) }

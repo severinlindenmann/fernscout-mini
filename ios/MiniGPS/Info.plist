@@ -31,6 +31,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>
@@ -41,9 +43,9 @@
 	<key>NSCameraUsageDescription</key>
 	<string>The camera reads the setup QR code from your travel blog.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Your position is recorded a few times a day, also when the app is closed, and sent to your own travel blog. It is shown there with the delay you set.</string>
+	<string>Mini GPS records where you are a few times a day, also when the app is closed, so the route on your travel blog has no gaps. Your position goes only to the travel blog server you set up, never to anyone else.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Your position is sent to your own travel blog.</string>
+	<string>Mini GPS sends your position only to the travel blog server you set up, so your route shows on your blog.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Motion tells walking, cycling and driving apart, so each piece of the route gets its transport mode.</string>
 	<key>UIBackgroundModes</key>

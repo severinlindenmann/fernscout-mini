@@ -95,3 +95,17 @@ With the skill `skills/pair-phone` (PR #5) the link comes from its QR code and
 the skill confirms the first point on the server side.
 
 Not included: App Store or TestFlight.
+
+## App Store screenshots
+
+`StoreScreenshotsUITests` (scheme `MiniGPSPairing`) takes the four store
+screenshots (setup, confirm, status after the first upload, about) as test
+attachments. Same needs as the pairing test, on the 6.9-inch simulator
+(1320 x 2868) with a fixed status bar and the demo server's link:
+
+    xcrun simctl status_bar <udid> override --time 9:41 --batteryState charged --batteryLevel 100
+    xcrun simctl location <udid> start --speed=20 --distance=50 46.9480,7.4474 46.9750,7.4100
+    TEST_RUNNER_SETUP_LINK="<demo setup link>" xcodebuild test -project MiniGPS.xcodeproj \
+      -scheme MiniGPSPairing -destination 'id=<udid>' -resultBundlePath shots.xcresult \
+      -only-testing:MiniGPSUITests/StoreScreenshotsUITests
+    xcrun xcresulttool export attachments --path shots.xcresult --output-path shots
