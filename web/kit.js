@@ -130,6 +130,23 @@
 
   /* ==================== MAP (r5): tiles, country layer, visited modes ==================== */
   const ESRI = k => `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${k}/MapServer/tile/{z}/{y}/{x}`;
+  /* PER-80: where Esri has no tile it answers 200 with a grey 'Map data not yet available' picture (always this one
+     2521-byte JPEG, at any zoom; in open sea from about zoom 13, now and then elsewhere too). The base layer fetches
+     each tile and leaves such a tile empty, so the country shapes below show; sw.js does not keep it either. */
+  M.ESRI_NODATA = 2521;
+  const BaseTiles = L.TileLayer.extend({
+    createTile(c, done) {
+      const img = document.createElement('img');
+      img.alt = ''; img.setAttribute('role', 'presentation');
+      fetch(this.getTileUrl(c), { mode: 'cors' }).then(r => r.ok ? r.blob() : Promise.reject(new Error('tile ' + r.status))).then(b => {
+        if (b.size === M.ESRI_NODATA) { done(null, img); return; }
+        img.onload = () => { URL.revokeObjectURL(img.src); done(null, img); };
+        img.onerror = e => done(e, img);
+        img.src = URL.createObjectURL(b);
+      }).catch(e => done(e, img));
+      return img;
+    },
+  });
   const rgba = (h, a) => { const c = rgb(h); return `rgba(${c[0]},${c[1]},${c[2]},${a})`; };
   const isDark = () => document.documentElement.dataset.theme !== 'light';
   M.isDark = isDark;
@@ -155,7 +172,7 @@
       const th = isDark() ? 'Dark_Gray' : 'Light_Gray';
       /* crossOrigin: Esri sends CORS, so sw.js caches real tiles; without it each opaque tile counts ~7 MB of storage in Chrome (QuotaExceededError) */
       const common = { crossOrigin: '', minZoom: 4, maxZoom: 15, /* detail from zoom 4, also during the replay (owner, 29 Nov) */ maxNativeZoom: 16, detectRetina: false, noWrap: true, keepBuffer: 1, updateWhenIdle: true };
-      baseL = L.tileLayer(ESRI(th + '_Base'), { ...common, ...(M.LOOK ? { updateWhenIdle: false, updateInterval: 150, keepBuffer: 4 } : {}), opacity: 0.7, attribution: M.LOOK ? 'Esri, HERE, Garmin, © OpenStreetMap, GIS User Community' : 'Esri' }).addTo(map);
+      baseL = new BaseTiles(ESRI(th + '_Base'), { ...common, ...(M.LOOK ? { updateWhenIdle: false, updateInterval: 150, keepBuffer: 4 } : {}), opacity: 0.7, attribution: M.LOOK ? 'Esri, HERE, Garmin, © OpenStreetMap, GIS User Community' : 'Esri' }).addTo(map);
       labL = L.tileLayer(ESRI(th + '_Reference'), { ...common, minZoom: 13, pane: 'labels' }).addTo(map);
     };
     map.setBase();
