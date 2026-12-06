@@ -38,3 +38,22 @@ test('PER-70: a photo that never loads shows a placeholder, not a broken image',
   await expect(page.locator('#lb .slide .fi-gone').first()).toHaveAttribute('aria-label', 'Foto nicht verfügbar');
 });
 });
+
+/* PER-71: Alle Reisen, the plan and the trips are one kind of row; a badge ('Zuletzt', 'Geplant') is never cut */
+test('PER-71: trip list rows line up and badges are not cut', async ({ page }) => {
+  await blankTiles(page); await open(page);
+  await page.locator('#title').first().click(); await page.waitForTimeout(900);
+  const r = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('#tsb .allbtn, #tsb .trip')];
+    const box = e => e.getBoundingClientRect();
+    return {
+      lefts: [...new Set(rows.map(e => Math.round(box(e).left)))], widths: [...new Set(rows.map(e => Math.round(box(e).width)))],
+      tiles: [...new Set(rows.map(e => { const t = e.querySelector('img, .ph'); return t ? Math.round(box(t).left) : -1; }))],
+      cut: [...document.querySelectorAll('#tsb .atag, #tsb .ptag')].filter(b => b.scrollWidth > b.clientWidth + 1 || box(b).right > box(b.closest('.trip')).right).map(b => b.textContent),
+    };
+  });
+  expect(r.lefts, 'every row starts at the same x').toHaveLength(1);
+  expect(r.widths, 'every row has the same width').toHaveLength(1);
+  expect(r.tiles, 'every picture tile starts at the same x').toHaveLength(1);
+  expect(r.cut, 'no badge is cut').toEqual([]);
+});

@@ -1810,13 +1810,13 @@
     const tdx = `<span class="tdx"><span>${esc(t('nDays', nd))}</span><small>${esc(cn)}</small></span>${I('chevron-right', 16)}`;
     let sk = '';
     if (ROUTES[tr.id]) sk = `<span class="skt${live ? ' cur' : ''}">${sketch2(ROUTES[tr.id], false, 72, 48, { pad: 8, stroke: 2 })}</span>`; /* no route line: no empty box */
-    return `<button class="${cls} two" data-id="${tr.id}">${img()}<span class="m"><b>${clean(noYear(tr.title))}${live ? `<span class="atag">${esc(t(LIVET && LIVET.to < TODAY ? 'tagLast' : 'tagOn'))}</span>` : ''}</b><small><span class="nw">${esc(shortRange(tr.from, to))}</span> <span class="nw">· ${esc(t('nDays', nd))}</span></small></span>${sk}</button>`;
+    return `<button class="${cls} two" data-id="${tr.id}">${img()}<span class="m"><b>${clean(noYear(tr.title))}</b>${live ? `<span class="atag">${esc(t(LIVET && LIVET.to < TODAY ? 'tagLast' : 'tagOn'))}</span>` : ''}<small><span class="nw">${esc(shortRange(tr.from, to))}</span> <span class="nw">· ${esc(t('nDays', nd))}</span></small></span>${sk}</button>`;
     return `<button class="${cls}" data-id="${tr.id}">${img()}<span class="m"><b>${clean(tr.title)}</b><small>${esc(rangeTxt(tr.from, to))}</small><small>${t('nDays', nd)}</small></span>${sk}</button>`;
   }
   function planRow() {
     const left = daysTo('2027-03-01'), on = mapMode === 'plan' ? 'on' : '', pp = PLAN.map(s => [s.lat, shL(s.lon)]);
     const sk = `<span class="skt plan">${sketch2(pp, true, 72, 48, { pad: 8, stroke: 2 })}</span>`;
-    return `<button class="trip next ${on}" data-plan="1"><span class="ph">${I('globe', 22)}</span><span class="m"><b>${t('plan')}<span class="ptag">${esc(t('planned'))}</span></b><small>${esc(t('planStart', left))}</small></span>${sk}</button>`;
+    return `<button class="trip next ${on}" data-plan="1"><span class="ph">${I('globe', 22)}</span><span class="m"><b>${t('plan')}</b><span class="ptag">${esc(t('planned'))}</span><small>${esc(t('planStart', left))}</small></span>${sk}</button>`;
     return `<button class="trip next ${on}" data-plan="1"><span class="ph">${I('globe', 22)}</span><span class="m"><b>${t('plan')}</b><small>${t('planShort', left)}</small></span>${sk}</button>`;
   }
   function tripsHTML() {
@@ -1856,7 +1856,7 @@
   function openTripsSheet() {
     if (!TRIP) return; /* only the plan is public: there is no other trip to pick */
     const m = tripsMeta();
-    openSheet(`<div class="shead tsh"><h2>${esc(t('tripsH'))}</h2><span class="muted">${esc(t('tripsSince', m.n, m.y))}</span><button class="round tsx" id="tsx" aria-label="${esc(t('close'))}">${I('x', 20, 2)}</button></div><div class="tsbody" id="tsb">${Mini.LOOK ? `<button class="allbtn" id="allGo">${I('globe', 20)}<span><b>${esc(t('allMap'))}</b><small>${esc((() => { const tt = INDEX.trips.filter(x => (x.from || '') <= TODAY), cc = new Set(tt.flatMap(x => x.countries || [])); return t('nTrips', tt.length) + ' · ' + t('nLands', cc.size); })())}</small></span>${I('chevron-right', 18)}</button>` : ''}${tripsHTML()}</div>`, null, 'tripsheet');
+    openSheet(`<div class="shead tsh"><h2>${esc(t('tripsH'))}</h2><span class="muted">${esc(t('tripsSince', m.n, m.y))}</span><button class="round tsx" id="tsx" aria-label="${esc(t('close'))}">${I('x', 20, 2)}</button></div><div class="tsbody" id="tsb">${Mini.LOOK ? `<button class="allbtn" id="allGo"><i class="ph">${I('globe', 22)}</i><span><b>${esc(t('allMap'))}</b><small>${esc((() => { const tt = INDEX.trips.filter(x => (x.from || '') <= TODAY), cc = new Set(tt.flatMap(x => x.countries || [])); return t('nTrips', tt.length) + ' · ' + t('nLands', cc.size); })())}</small></span>${I('chevron-right', 18)}</button>` : ''}${tripsHTML()}</div>`, null, 'tripsheet');
     const root = $('#tsb'); bindTrips(root, (id, el) => { popLayer(); setTimeout(() => tripsOpen(id, el), 280); });
     $('#tsx').onclick = popLayer;
     const ag = $('#allGo'); if (ag) ag.onclick = () => { popLayer(); setTimeout(openAll, 280); };
