@@ -73,3 +73,10 @@ textarea { resize: vertical; margin-bottom: 8px; }
   .pages { padding: 16px; }
   #book { height: 70vh; }
 }
+/* Ordering: three steps; the real order is the one red button and stays locked until every check passed. */
+.order .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.order .steps li { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.order .steps li:first-child { border-top: 0; padding-top: 0; }
+.order .steps p { margin: 0; }
+.order button:disabled { opacity: 0.45; cursor: not-allowed; }
+a.button { text-decoration: none; display: inline-block; border-radius: 8px; padding: 8px 14px; border: 1px solid var(--line); background: var(--panel); color: inherit; }

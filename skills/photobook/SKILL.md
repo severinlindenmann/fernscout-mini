@@ -5,7 +5,7 @@ description: Make a printed photobook from a standard photo folder (a trip or a 
 
 # photobook
 
-A book in six steps, each a command of the `photobook` tool (`photobook/`, TypeScript, Node 24+). Everything the
+A book in seven steps, each a command of the `photobook` tool (`photobook/`, TypeScript, Node 24+). Everything the
 steps produce lives in `<folder>/.photobook/` on this Mac; photos and books never go into git.
 
     . /Volumes/2TB_M2/Personal/tools/env.sh                              # on BATTLEBOX: Node on the external disk
@@ -88,13 +88,19 @@ If the folder is unusable the tool says which field, in one sentence: fix `book.
 6. **Free draft order**: `photobook draft-order <folder>` puts the PDFs on a 24-hour link on travel.severin.io and sends
    Gelato a **draft**: it fetches and checks the files and prints nothing. Needs the Gelato key
    (`~/.config/photobook/gelato.key`), the address (`~/.config/photobook/address.json`) and `mini login`.
+   Ask the owner first (`orch ask`): the files are on a public link for a day.
+7. **The owner orders, on the book page**: the editor link has an **Order** panel with three steps the owner presses
+   himself: *Check and price*, *Send the free test* (the draft above) and *Order 1 book for CHF …*. The last one
+   unlocks only after a passed free test of exactly the book as checked (any edit locks it until checked again),
+   with real orders switched on and the price under the limit (`~/.config/photobook/config.json`: `"photobook":
+   {"live": true, "priceLimitChf": <n>}`, the owner's choice), and after he types the price. One real order per
+   check; the page records the press. Give the owner the editor link when the book is ready to buy.
 
 ## Never
 
-- **No real order** from this skill. A real order needs, all at once: a passed draft of the very same files,
-  `"photobook": {"live": true, "priceLimitChf": <n>}` in `~/.config/photobook/config.json`, a price under the
-  limit, and the owner's OK in words for this book and price (`orch ask`). The first real print is the smallest
-  size (pocket, about CHF 11).
+- **No real order by a helper, ever.** Never press or call the page's order step (`/api/order/real`), never script
+  `submitReal`, and never switch `live` on or raise `priceLimitChf` without the owner's answer on the ticket. Only
+  the owner's own press on the book page orders (step 7).
 - No photos, previews, descriptions or books in git, tickets or messages. Links to the editor only to the owner.
 - No public link except the 24-hour print link for Gelato, and only while ordering.
 

@@ -15,6 +15,10 @@ import { renderPreview } from "../engine/preview.ts";
 import { quoteBookFor } from "../engine/quote.ts";
 import { BOOK_SIZES, productUidFor, type CoverType } from "../engine/spec.ts";
 import { designedOptions } from "../design.ts";
+import { isLive } from "../engine/gelato.ts";
+import { changedSinceCheck, prepareOrder, priceLimitMinor, readAddress, readOrder, realOrderBlocked, submitDraft, submitReal, type FileHost } from "../order/order.ts";
+import type { ShippingAddress } from "../engine/providers.ts";
+import { TravelHost } from "../order/travel.ts";
 import type { PhotoFolder } from "../folder/read.ts";
 import { applyOp, readEdits, writeEdits, type EditOp } from "./edits.ts";
 
@@ -40,7 +44,51 @@ export type EditorOptions = {
   ticket?: string;
   /** For tests: no `orch` call, the message is only stored. */
   sendRequest?: (text: string) => Promise<void>;
+  /** Where the PDFs go for Gelato (travel.severin.io); tests pass a fake. */
+  host?: FileHost;
+  /** The delivery address; ~/.config/photobook/address.json unless given (tests). */
+  address?: () => ShippingAddress | null;
 };
+
+/**
+ * The order panel's view: the last check, the free test order, the real one,
+ * and why the Order button is locked. Only the owner's own press on this page
+ * places a real order; helpers never call /api/order/real.
+ */
+export function orderState(folder: PhotoFolder, address: () => ShippingAddress | null = readAddress) {
+  const record = readOrder(folder.dir);
+  const to = address();
+  const limit = priceLimitMinor();
+  return {
+    checked: record
+      ? {
+          reference: record.reference,
+          at: record.preparedAt,
+          pages: record.pages,
+          size: record.size,
+          cover: record.cover,
+          ok: record.check.ok,
+          lines: record.check.lines,
+          price: "error" in record.quote ? null : { totalMinor: record.quote.totalMinor, printMinor: record.quote.printMinor, shipMinor: record.quote.shipMinor, currency: record.quote.currency },
+          stale: changedSinceCheck(folder, record),
+        }
+      : null,
+    draft: record?.draft ? { ref: record.draft.providerRef, at: record.draft.at, expiresAt: record.draft.expiresAt } : null,
+    real: record?.real ? { ref: record.real.providerRef, at: record.real.at } : null,
+    blocked: realOrderBlocked(record, folder),
+    live: isLive(),
+    limitMinor: limit,
+    address: to ? `${to.name}, ${to.postcode} ${to.city} (${to.country})` : null,
+  };
+}
+
+/** Books with a real order in flight (see /api/order/real). */
+const ordering = new Set<string>();
+
+/** The confirmation the owner types: the price as the page shows it, like "24.28". */
+export function confirmationFor(totalMinor: number): string {
+  return (totalMinor / 100).toFixed(2);
+}
 
 /** The book's token, made once and kept in `.photobook/editor.json`. */
 export function editorToken(dir: string): string {
@@ -225,6 +273,47 @@ export function createEditor(opts: EditorOptions): http.Server {
           await new Promise<void>((resolve) => execFile("orch", ["run", "send", opts.ticket!, "--kind", "message", message], () => resolve()));
         }
         return send(res, 200, JSON.stringify({ sent: Boolean(opts.ticket || opts.sendRequest), stored: list.length }));
+      }
+      if (req.method === "GET" && url.pathname === "/api/order") return send(res, 200, JSON.stringify(orderState(folder, opts.address)));
+      if (req.method === "POST" && url.pathname === "/api/order/check") {
+        await prepareOrder(folder, { country: readEdits(folder.dir).country || "CH" });
+        return send(res, 200, JSON.stringify(orderState(folder, opts.address)));
+      }
+      if (req.method === "POST" && url.pathname === "/api/order/draft") {
+        const record = readOrder(folder.dir);
+        if (record && changedSinceCheck(folder, record)) return send(res, 409, JSON.stringify({ error: "the book changed since it was checked; check it again" }));
+        const to = (opts.address ?? readAddress)();
+        if (!to) return send(res, 409, JSON.stringify({ error: "no delivery address on this Mac yet (~/.config/photobook/address.json)" }));
+        try {
+          await submitDraft(folder.dir, opts.host ?? new TravelHost(), to);
+        } catch (error) {
+          return send(res, 409, JSON.stringify({ error: (error as Error).message }));
+        }
+        return send(res, 200, JSON.stringify(orderState(folder, opts.address)));
+      }
+      if (req.method === "POST" && url.pathname === "/api/order/real") {
+        // The one call that costs money. Every lock is checked again here, not trusted from the page,
+        // and one order at a time per book, so two quick presses cannot order twice.
+        if (ordering.has(folder.dir)) return send(res, 409, JSON.stringify({ error: "an order for this book is already on its way" }));
+        const { confirm } = (await body(req)) as { confirm?: string };
+        const record = readOrder(folder.dir);
+        const blocked = realOrderBlocked(record, folder);
+        if (blocked) return send(res, 409, JSON.stringify({ error: blocked }));
+        const quote = record!.quote as { totalMinor: number; currency: string };
+        const expected = confirmationFor(quote.totalMinor);
+        if ((confirm ?? "").trim() !== expected) return send(res, 400, JSON.stringify({ error: `type the price ${expected} to order` }));
+        const to = (opts.address ?? readAddress)();
+        if (!to) return send(res, 409, JSON.stringify({ error: "no delivery address on this Mac yet" }));
+        const ok = `Ordered by the owner with the Order button on the private book page, ${new Date().toISOString()}, ${quote.currency} ${expected}, typed "${expected}" (${(req.headers["user-agent"] ?? "unknown browser").slice(0, 120)})`;
+        ordering.add(folder.dir);
+        try {
+          await submitReal(folder.dir, opts.host ?? new TravelHost(), to, 1, ok);
+        } catch (error) {
+          return send(res, 409, JSON.stringify({ error: (error as Error).message }));
+        } finally {
+          ordering.delete(folder.dir);
+        }
+        return send(res, 200, JSON.stringify(orderState(folder, opts.address)));
       }
       if (req.method === "POST" && url.pathname === "/api/proof") {
         const { book, options } = planFor(folder);
