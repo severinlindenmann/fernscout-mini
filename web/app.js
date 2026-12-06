@@ -118,7 +118,7 @@
       codeBad2: 'Der Code stimmt nicht. Bitte prüfe ihn noch einmal.', codeBad3: 'Der Code stimmt nicht. Öffne den Link aus unserer Nachricht.', forgot: 'Code vergessen?', askHelp: 'Frag Sevi oder Viki nach dem Code oder dem Link.',
       nameWhy: 'Damit wir sehen, wer kommentiert.', namePh: 'z. B. Grosi', go: 'Los geht\'s', goLong: 'Weiter zur Reise', later: 'Später',
       guestSub: 'Gastzugang zu dieser Reise', leaveGuest: 'Gastzugang verlassen', settings: 'Einstellungen', yourName: n => `Dein Name: ${n}`, change: 'Ändern', watchAs: n => `Du schaust als: ${n}`, roleGuest: 'Rolle: Gast',
-      lastIn: (c, a) => `Zuletzt in ${c} · ${a}`, localTime: (tm, w) => `Ortszeit ${tm}${w ? ' · ' + w : ''}`, backSince: d => `Zurück seit ${d}`, nDaysS: n => `${n} Tage`, nowHome: 'Jetzt wieder in Zürich',
+      lastIn: (c, a) => `Zuletzt in ${c} · ${a}`, localTime: (tm, w) => `Ortszeit ${tm}${w ? ' · ' + w : ''}`, nDaysS: n => `${n} Tage`, nowHome: 'Jetzt wieder in Zürich',
       tapDay: 'Tippe auf einen Tag', seeAll: 'Alle ansehen', chipAll: n => `1 / ${n} · Alle Fotos`, sunS: 'Sonne', details: 'Details', lSun: 'Sonne', lWay: 'Weg', lSpend: 'Ausgaben', lCo2: 'CO₂', onMap: 'Auf der Karte',
       commentBtn: 'Kommentieren', comments: 'Kommentare', you: 'du', and: 'und', others: n => `${n} andere`, newest: 'Neuester Tag', auto: 'Automatisch', neu: 'neu', hide: 'Schliessen',
       inviteNote: 'Das ist ein Einladungslink: Wer ihn hat, kann sich damit anmelden. Gib ihn nur an Leute weiter, die mitlesen sollen.', tooMany: 'Zu viele Versuche. Bitte warte eine Stunde und versuch es dann nochmals.', linkOld: 'Dieser Link ist abgelaufen oder wurde schon benutzt. Lass dir einen neuen schicken.', noTrip: n => `Hallo ${n}. Hier gibt es für dich noch keine Reise. Schau bald wieder vorbei.`,
@@ -131,7 +131,7 @@
       codeBad2: 'That code is not right. Please check it once more.', codeBad3: 'That code is not right. Open the link from our message.', forgot: 'Forgot the code?', askHelp: 'Ask Sevi or Viki for the code or the link.',
       nameWhy: 'So we can see who comments.', namePh: 'e.g. Grosi', go: 'Let\'s go', goLong: 'Continue to the trip', later: 'Later',
       guestSub: 'Guest access to this trip', leaveGuest: 'Leave guest access', settings: 'Settings', yourName: n => `Your name: ${n}`, change: 'Change', watchAs: n => `You are viewing as: ${n}`, roleGuest: 'Role: guest',
-      lastIn: (c, a) => `Last seen in ${c} · ${a}`, localTime: (tm, w) => `Local time ${tm}${w ? ' · ' + w : ''}`, backSince: d => `Back since ${d}`, nDaysS: n => `${n} days`, nowHome: 'Now back in Zurich',
+      lastIn: (c, a) => `Last seen in ${c} · ${a}`, localTime: (tm, w) => `Local time ${tm}${w ? ' · ' + w : ''}`, nDaysS: n => `${n} days`, nowHome: 'Now back in Zurich',
       tapDay: 'Tap a day', seeAll: 'See all', chipAll: n => `1 / ${n} · All photos`, sunS: 'Sun', details: 'Details', lSun: 'Sun', lWay: 'Route', lSpend: 'Spending', lCo2: 'CO₂', onMap: 'On the map',
       commentBtn: 'Comment', comments: 'Comments', you: 'you', and: 'and', others: n => `${n} others`, newest: 'Latest day', auto: 'Automatic', neu: 'new', hide: 'Close',
       inviteNote: 'This is an invite link: anyone who has it can sign in with it. Share it only with people who should read along.', tooMany: 'Too many tries. Please wait an hour and try again.', linkOld: 'This link has expired or was already used. Ask for a new one.', noTrip: n => `Hello ${n}. There is no trip for you here yet. Come back soon.`,
@@ -143,7 +143,7 @@
       codeBad2: 'A kód nem helyes. Kérlek, ellenőrizd még egyszer.', codeBad3: 'A kód nem helyes. Nyisd meg az üzenetünkben lévő linket.', forgot: 'Elfelejtetted a kódot?', askHelp: 'Kérd el a kódot vagy a linket Sevitől vagy Vikitől.',
       nameWhy: 'Hogy lássuk, ki írt hozzászólást.', namePh: 'pl. Nagyi', go: 'Indulás', goLong: 'Tovább az utazáshoz', later: 'Később',
       guestSub: 'Vendéghozzáférés ehhez az utazáshoz', leaveGuest: 'Kilépés a vendéghozzáférésből', settings: 'Beállítások', yourName: n => `A neved: ${n}`, change: 'Módosítás', watchAs: n => `Így nézed: ${n}`, roleGuest: 'Szerep: vendég',
-      lastIn: (c, a) => `Utoljára: ${c} · ${a}`, localTime: (tm, w) => `Helyi idő ${tm}${w ? ' · ' + w : ''}`, backSince: d => `Itthon ${d} óta`, nDaysS: n => `${n} nap`, nowHome: 'Most újra Zürichben',
+      lastIn: (c, a) => `Utoljára: ${c} · ${a}`, localTime: (tm, w) => `Helyi idő ${tm}${w ? ' · ' + w : ''}`, nDaysS: n => `${n} nap`, nowHome: 'Most újra Zürichben',
       tapDay: 'Koppints egy napra', seeAll: 'Összes megtekintése', chipAll: n => `1 / ${n} · Összes fotó`, sunS: 'Nap', details: 'Részletek', lSun: 'Nap', lWay: 'Út', lSpend: 'Kiadások', lCo2: 'CO₂',
       onMap: 'A térképen', commentBtn: 'Hozzászólás', comments: 'Hozzászólások', you: 'te', and: 'és', others: n => `további ${n} ember`, newest: 'Legújabb nap', auto: 'Automatikus', neu: 'új', hide: 'Bezárás',
       inviteNote: 'Ez egy meghívólink: bárki, akinél megvan, bejelentkezhet vele. Csak azokkal oszd meg, akiknek szintén olvasniuk kell.', tooMany: 'Túl sok próbálkozás. Kérlek, várj egy órát, és próbáld újra.', linkOld: 'Ez a link lejárt vagy már felhasználták. Kérj egy újat.', noTrip: n => `Szia ${n}! Itt még nincs utazás számodra. Nézz vissza hamarosan.`,
@@ -169,9 +169,9 @@
   Object.assign(T.hu, { fsL: 'Betűméret', fsN: 'Normál', fsLg: 'Nagy', fsXl: 'Nagyon nagy', until: d => `bejelentkezve eddig: ${d}` });
   /* PER-19: the start page offers two ways in; signing in asks only the e-mail (the name only on an invite link) */
   /* PER-24: easier for older readers (owner kept every idea) */
-  Object.assign(T2.de, { otherTrips: 'Andere Reisen ansehen', moreB: 'Mehr anzeigen', howH: 'So geht\'s', how1: 'Tippe auf einen Tag: Die Karte zeigt, wo wir waren.', how2: 'Zieh die Liste nach oben, um mehr Tage zu sehen.', how1D: 'Klicke auf einen Tag: Die Karte zeigt, wo wir waren.', how2D: 'Scrolle in der Liste rechts, um mehr Tage zu sehen.', how3: 'Drück auf «Rückblick»: Die Karte fährt die ganze Reise ab.', howOk: 'Verstanden' });
-  Object.assign(T2.en, { otherTrips: 'See our other trips', moreB: 'Show more', howH: 'How it works', how1: 'Tap a day: the map shows where we were.', how2: 'Pull the list up to see more days.', how1D: 'Click a day: the map shows where we were.', how2D: 'Scroll the list on the right to see more days.', how3: 'Press "Replay": the map follows the whole trip.', howOk: 'Got it' });
-  Object.assign(T2.hu, { otherTrips: 'További utazásaink', moreB: 'Több', howH: 'Így működik', how1: 'Koppints egy napra: a térkép megmutatja, hol voltunk.', how2: 'Húzd fel a listát, hogy több napot láss.', how1D: 'Kattints egy napra: a térkép megmutatja, hol voltunk.', how2D: 'Görgesd a jobb oldali listát, hogy több napot láss.', how3: 'Nyomd meg a «Visszatekintés» gombot: a térkép végigköveti az utat.', howOk: 'Értem' });
+  Object.assign(T2.de, { fromStart: 'Von Anfang lesen', moreB: 'Mehr anzeigen', howH: 'So geht\'s', how1: 'Tippe auf einen Tag: Die Karte zeigt, wo wir waren.', how2: 'Zieh die Liste nach oben, um mehr Tage zu sehen.', how1D: 'Klicke auf einen Tag: Die Karte zeigt, wo wir waren.', how2D: 'Scrolle in der Liste rechts, um mehr Tage zu sehen.', how3: 'Drück auf «Rückblick»: Die Karte fährt die ganze Reise ab.', howOk: 'Verstanden' });
+  Object.assign(T2.en, { fromStart: 'Read from the start', moreB: 'Show more', howH: 'How it works', how1: 'Tap a day: the map shows where we were.', how2: 'Pull the list up to see more days.', how1D: 'Click a day: the map shows where we were.', how2D: 'Scroll the list on the right to see more days.', how3: 'Press "Replay": the map follows the whole trip.', howOk: 'Got it' });
+  Object.assign(T2.hu, { fromStart: 'Olvasd az elejétől', moreB: 'Több', howH: 'Így működik', how1: 'Koppints egy napra: a térkép megmutatja, hol voltunk.', how2: 'Húzd fel a listát, hogy több napot láss.', how1D: 'Kattints egy napra: a térkép megmutatja, hol voltunk.', how2D: 'Görgesd a jobb oldali listát, hogy több napot láss.', how3: 'Nyomd meg a «Visszatekintés» gombot: a térkép végigköveti az utat.', howOk: 'Értem' });
   Object.assign(T2.de, { allYears: 'Alle' }); Object.assign(T2.en, { allYears: 'All' }); Object.assign(T2.hu, { allYears: 'Mind' });
   Object.assign(T2.de, { liveNear: c => `Gerade bei ${c}`, liveLast: c => `Zuletzt bei ${c}`, liveHere: 'Hier sind wir gerade' });
   Object.assign(T2.en, { liveNear: c => `Right now near ${c}`, liveLast: c => `Last near ${c}`, liveHere: 'This is where we are' });
@@ -647,13 +647,13 @@
      first stop. A name shows once the head has reached that place, so the replay names each place as it gets there;
      the place of the current day is stronger. Not for visitors (the same rule as the photo pins). */
   let nameLayer = null, nameReach = -2;
+  /* a spot inside a big city (a mall, a station) counts as the city; 25 km, not the 80 of town(), so Luzern stays Luzern */
+  const stayName = e => { const c = CITIES.map(([n, la, lo]) => [n, Mini.dist(e.ll, [la, lo])]).sort((a, b) => a[1] - b[1])[0]; return c && c[1] < 25 ? c[0] : plain((e.place || '').split(',')[0]); };
   function renderNames() {
     if (nameLayer) { nameLayer.remove(); nameLayer = null; } nameReach = -2;
     if (mapMode !== 'trip' || !TRIP || !thread || !started || stranger() || !Mini.LOOK) return;
     const by = new Map();
-    /* a spot inside a big city (a mall, a station) counts as the city; 25 km, not the 80 of town(), so Luzern stays Luzern */
-    const nameOf = e => { const c = CITIES.map(([n, la, lo]) => [n, Mini.dist(e.ll, [la, lo])]).sort((a, b) => a[1] - b[1])[0]; return c && c[1] < 25 ? c[0] : plain((e.place || '').split(',')[0]); };
-    TRIP.entries.forEach((e, i) => { if (!e.ll) return; const nm = nameOf(e); if (!nm) return; const k = nm.toLowerCase(); if (by.has(k)) by.get(k).days.push(i); else by.set(k, { nm, ll: e.ll, days: [i] }); });
+    TRIP.entries.forEach((e, i) => { if (!e.ll) return; const nm = stayName(e); if (!nm) return; const k = nm.toLowerCase(); if (by.has(k)) by.get(k).days.push(i); else by.set(k, { nm, ll: e.ll, days: [i] }); });
     nameLayer = L.layerGroup().addTo(map);
     by.forEach(p => L.marker(p.ll, { interactive: false, keyboard: false, zIndexOffset: 850, icon: L.divIcon({ className: 'nlab', html: `<span data-d="${p.days.join(',')}" data-n="${p.days.length}">${esc(p.nm)}</span>`, iconSize: [0, 0], iconAnchor: [0, 0] }) }).addTo(nameLayer));
     markNames(thread.day, true);
@@ -1087,7 +1087,7 @@
     document.body.dataset.mode = mapMode;
     const plan = mapMode === 'plan', planTabs = plan && false;
     $('#title').textContent = plan ? t('plan') : TRIP.title;
-    if (plan) $('#range').textContent = t('planSub', daysTo('2027-03-01')); else $('#range').innerHTML = `<span class="r1">${esc(rangeTxt(TRIP.from, TRIP.to))}</span><span class="r2"> · ${esc(t('nDays', dayCount()))}</span>`;
+    if (plan) $('#range').textContent = t('planSub', daysTo('2027-03-01')); else $('#range').innerHTML = tripLine().map((x, i) => `<span class="${i ? 'rs' : 'r1'}">${esc(x)}</span>`).join(' · ');
     $('#dayno').style.display = plan ? 'none' : '';
     if (!plan && TRIP.entries[curIdx]) setDayNo(TRIP.entries[curIdx]);
     $$('#tabs button').forEach(b => {
@@ -1098,7 +1098,7 @@
     placeTabInd();
     { const cv = INDEX && INDEX.trips.find(x => TRIP && x.id === TRIP.id), tc = $('#tcover'); tc.hidden = !(cv && cv.cover && !plan); if (!tc.hidden) tc.src = Mini.img(cv.cover, 160); }
     if (looking) { $('#acc').innerHTML = `${I('log-in', 18)}<span>${esc(t('signInB'))}</span>`; $('#acc').title = t('signInB'); $('#acc').setAttribute('aria-label', t('signInB')); } else {
-    $('#acc').innerHTML = `${I('circle-user', 18)}<span>${esc(S.guest ? S.guest.name : myName())}</span>`; $('#acc').title = t('menu'); $('#acc').setAttribute('aria-label', t('menu')); if (Mini.LOOK) { const nm = S.guest ? S.guest.name : myName(); $('#acc').title = nm; $('#acc').setAttribute('aria-label', t('accL', nm)); } }
+    { const nm = S.guest ? S.guest.name : myName(), ini = initials(nm); $('#acc').innerHTML = ini ? `<b class="ini" aria-hidden="true">${esc(ini)}</b><span>${esc(nm)}</span>` : `${I('circle-user', 18)}<span>${esc(nm)}</span>`; } $('#acc').title = t('menu'); $('#acc').setAttribute('aria-label', t('menu')); if (Mini.LOOK) { const nm = S.guest ? S.guest.name : myName(); $('#acc').title = nm; $('#acc').setAttribute('aria-label', t('accL', nm)); } }
     $('#hint').hidden = !(S.hint && tab === 'days' && mapMode === 'trip') || false || false; $('#hintT').textContent = t('hintDay'); $('#hintX').innerHTML = I('x', 16, 2); $('#hintX').setAttribute('aria-label', t('hintX'));
     $('#fit').innerHTML = I(Mini.LOOK ? 'scan' : 'globe', 18) + `<span>${esc(t('fit'))}</span>`; $('#fit').title = t('fit'); $('#fit').setAttribute('aria-label', t('fit'));
     { const h = $('#here'); h.innerHTML = I('locate-fixed', 16, 2) + '<span>' + esc(t('nowBtn')) + '</span>'; h.setAttribute('aria-label', t('toHere')); h.title = t('toHere'); h.hidden = mapMode !== 'trip' && mapMode !== 'plan'; }
@@ -1107,12 +1107,33 @@
     $('#rsPrev').setAttribute('aria-label', t('prevDay')); $('#rsNext').setAttribute('aria-label', t('nextDay'));
     renderReplayBtn(); renderNow(); fitVis();
     /* header options: map button, chevron, jump row, day header */
-    { /* PER-24: a clear way to the other trips, not only the small arrow next to the title */ let ot = $('#otherTrips'); if (!ot) { ot = document.createElement('button'); ot.id = 'otherTrips'; ot.type = 'button'; ot.className = 'btn line'; $('#phead .sub').after(ot); ot.onclick = () => $('#title').click(); }
-      ot.innerHTML = I('map', 18, 2) + `<span>${esc(uiT('otherTrips'))}</span>`; ot.hidden = mapMode !== 'trip'; }
+    { /* PER-60 (owner pick 1D): the other trips sit on the title (chevron); one clear way to read the trip from day 1 */ let fs = $('#fromStart'); if (!fs) { fs = document.createElement('button'); fs.id = 'fromStart'; fs.type = 'button'; fs.className = 'btn line'; $('#now').after(fs); fs.onclick = readFromStart; }
+      fs.innerHTML = I('book-open', 18, 2) + `<span>${esc(uiT('fromStart'))}</span>`; fs.hidden = mapMode !== 'trip' || !TRIP || TRIP.entries.length < 2; }
     $('#hmap').innerHTML = I('map', 22); $('#hmap').setAttribute('aria-label', t('overview')); $('#pkc').innerHTML = I('chevron-up', 20, 2); $('#grabT').textContent = uiT('moreB');
     { const jn = $('#jumpNew'), E = TRIP ? TRIP.entries : [], last = E[E.length - 1]; if (jn && last && !plan) { jn.innerHTML = `<span><b>${esc(uiT('newest'))}</b> · ${esc(fd(last.date))} · ${title(last)}</span>${I('chevron-down', 18, 2)}`; jn.onclick = () => selectDay(E.length - 1, true); } }
     renderDayHd(); placeHup(); if (!replaying) requestAnimationFrame(snapRows); /* the head changed height: realign the rows */
     dataHead();
+  }
+  /* PER-60: '24. Aug. – 15. Sept. 2025 · 23 Tage · 214 Fotos · Bangkok, Phuket'; photos and places not for visitors
+     (the same rule as the photo pins and place names on the map); places away from home, the two with the most days */
+  function tripLine() {
+    const E = TRIP.entries, out = [rangeTxt(TRIP.from, TRIP.to), t('nDays', dayCount())], n = E.reduce((a, e) => a + (e.media || []).length, 0);
+    if (stranger()) return out;
+    if (n) out.push(t('nPhotos', n));
+    const by = new Map(), home = CITIES.find(c => c[0] === 'Zürich');
+    E.forEach((e, i) => { if (!e.ll || Mini.dist(e.ll, [home[1], home[2]]) < 60) return; const nm = stayName(e); if (!nm) return; const k = nm.toLowerCase(), p = by.get(k) || { nm, i, n: 0 }; p.n++; by.set(k, p); });
+    const top = [...by.values()].sort((a, b) => b.n - a.n).slice(0, 2).sort((a, b) => a.i - b.i).map(p => p.nm);
+    if (top.length) out.push(top.join(', '));
+    return out;
+  }
+  /* 'Test Leser' -> 'TL', 'Anna' -> 'A' */
+  const initials = nm => { const w = String(nm || '').trim().split(/\s+/).filter(Boolean); return w.length ? (w[0][0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase() : ''; };
+  /* open day 1 on the Tage tab; its day header then leads on with the next-day arrow */
+  function readFromStart() {
+    if (!TRIP || !TRIP.entries.length) return;
+    if (tab !== 'days') setTab('days');
+    if (!desktop() && snap !== 'full') setSnap('full');
+    if (openIdx !== 0) toggleRow(0);
   }
   /* "Tag 22/22" (the right side of the date line); show '22 Tage' instead, through CSS on the second span */
   function setDayNo(e) { $('#dayno').innerHTML = `<span class="d1">${esc(dayNoTxt(e))}</span><span class="d2">${esc(t('nDays', dayCount()))}</span>`; }
@@ -1153,10 +1174,8 @@
   async function renderNow() {
     const el = $('#now');
     if (nowChip) { nowChip.remove(); nowChip = null; }
-    /* a trip that is over: 'Zurück seit 14. Sept.' */
-    if (mapMode === 'trip' && TRIP.to && TRIP.to < TODAY) {
-      el.style.display = ''; el.innerHTML = `<span class="mut">${esc(uiT('backSince', fd(TRIP.to)))}</span>`; return;
-    }
+    /* PER-60: a trip that is over has no live line (the date line says when it ended) */
+    if (mapMode === 'trip' && TRIP.to && TRIP.to < TODAY) { el.innerHTML = ''; el.style.display = 'none'; return; }
     if (mapMode !== 'trip' || TRIP.id !== LIVE) { el.innerHTML = ''; el.style.display = 'none'; return; }
     el.style.display = '';
     const e = phoneNow() || lastPlaced(TRIP); if (!e) { el.innerHTML = ''; el.style.display = 'none'; return; }
