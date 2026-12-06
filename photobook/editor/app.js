@@ -222,6 +222,18 @@ call("/api/state")
 // ---------------------------------------------------------------------------
 let order = null;
 
+/** Why step 3 is locked, in the owner's words rather than the server's. */
+function lockReason(blocked) {
+  if (/prepare the order first/.test(blocked)) return "Press Check and price first.";
+  if (/no draft order yet/.test(blocked)) return "Send the free test first; the order unlocks when Gelato has taken it.";
+  if (/changed since/.test(blocked)) return "The book changed since the check: press Check and price again, then send the free test again.";
+  if (/real orders are off/.test(blocked)) return "Real orders are switched off on this Mac. Say on the ticket if they should be switched on, with a price limit.";
+  if (/no price limit/.test(blocked)) return "No price limit is set yet. Say on the ticket which limit you want.";
+  if (/over the limit/.test(blocked)) return `The ${blocked.replace(/^the /, "")}. Raise the limit on the ticket, or make the book smaller.`;
+  if (/already ordered/.test(blocked)) return `This book is ${blocked}.`;
+  return blocked;
+}
+
 function renderOrder() {
   if (!order) return;
   const c = order.checked;
@@ -240,7 +252,8 @@ function renderOrder() {
   $("order-confirm").disabled = Boolean(order.blocked);
   $("order-real").textContent = price ? `Order 1 book for ${price}` : "Order";
   $("order-real").disabled = Boolean(order.blocked) || $("order-confirm").value.trim() !== expected;
-  $("o-blocked").textContent = order.blocked ? `Locked: ${order.blocked}` : `Type ${expected} above to unlock the button.`;
+  $("order-draft").textContent = order.draft ? "Send the free test again" : "Send the free test";
+  $("o-blocked").textContent = order.blocked ? `Locked. ${lockReason(order.blocked)}` : `Type ${expected} above to unlock the button.`;
 }
 
 async function loadOrder() {
