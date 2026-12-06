@@ -92,3 +92,13 @@ test('PER-73: plan stops show their dates and the stop of today is marked', asyn
   expect(rows[1].c, 'the second stop (4.–6. March) is today').toContain('now');
   await expect(page.locator('.stops li.now .nowtag')).toHaveText('Jetzt hier');
 });
+
+/* PER-74: signed out on an iPhone with the browser bars (about 660 px tall) the live dot sat half under the sign-in panel */
+for (const h of [844, 660, 560]) test(`PER-74: the live dot is fully above the sign-in panel (${h} px tall)`, async ({ page }) => {
+  test.skip(page.viewportSize().width >= 900, 'phones only');
+  await page.setViewportSize({ width: 390, height: h });
+  await blankTiles(page); await page.goto('/'); await page.waitForTimeout(3000);
+  const r = await page.evaluate(() => { const d = document.querySelector('.tmw .tm-dot').getBoundingClientRect(), l = document.querySelector('#landing .ln').getBoundingClientRect(); return { dot: d.bottom, top: d.top, panel: l.top }; });
+  expect(r.top, 'dot below the top of the screen').toBeGreaterThanOrEqual(0);
+  expect(r.dot + 24, 'dot with room for its pulse above the panel').toBeLessThanOrEqual(r.panel);
+});

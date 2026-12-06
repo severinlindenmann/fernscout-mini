@@ -383,3 +383,5 @@ html.kbopen #landing{transition:none}
 html.kbopen #landing .ln{max-height:100%;overflow-y:auto;overscroll-behavior:contain;border-radius:0;padding-top:16px}
 html.kbopen #landing .ln>h1,html.kbopen #landing .ln>p[data-i=tagline],html.kbopen #landing .ln>.by{display:none}
 html.kbopen #landing .ln #auth{margin-top:0}
+/* PER-74: on a short phone screen the sign-in panel scrolls instead of pushing its title off the top */
+@media (max-width:899px){html:root #landing .ln{max-height:100%;overflow-y:auto;overscroll-behavior:contain}}

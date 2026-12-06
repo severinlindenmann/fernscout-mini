@@ -427,7 +427,11 @@
       /* FERN-37: the free area is what is right of the landing panel (its real edge, not a guessed 560 px), and the dot
          with its 'Zuletzt in' label (about 150 px to the right of the dot) is centred in it, not the dot alone */
       const ln = $('#landing .ln'), lr = ln ? Math.round(ln.getBoundingClientRect().right - mr.left) : 0;
-      return desktop() ? { tl: [Math.max(lr, 480) + 24, 40], br: [24 + 170, 40] } : { tl: [20, 40], br: [20, 330] };
+      if (desktop()) return { tl: [Math.max(lr, 480) + 24, 40], br: [24 + 170, 40] };
+      /* PER-74 (owner, iPhone with the browser bars): the panel is often taller than the 330 px this assumed and covered
+         half the dot; the dot goes in the middle of what is really free above the panel (at least 60 px of it) */
+      const lt = ln ? Math.round(mr.bottom - ln.getBoundingClientRect().top) : 330, free = Math.round(mr.height) - lt;
+      return free >= 120 ? { tl: [20, 40], br: [20, lt + 24] } : { tl: [20, 8], br: [20, Math.min(lt + 8, Math.round(mr.height) - 24)] }; /* a short screen: the middle of the strip that is left */
     }
     /* f25: the trip is fitted into the part of the map the reader sees (left of the panel), 64 px around, bottom above the timeline control */
     if (desktop()) return { tl: [64, 100], br: [Math.round(mr.right - pr.left) + 64, 104] };
@@ -2424,7 +2428,7 @@
     if (st && !peek) { lan.classList.remove('leave'); lan.hidden = false; }
     else if (!lan.hidden) { lan.classList.add('leave'); lan._t = setTimeout(() => { lan.hidden = true; lan.classList.remove('leave'); }, reduced() ? 0 : 400); }
     ownerBar();
-    if (st) { started = false; stopReplay(); teaser(); if (!peek) authInit(); ourTime(); bootDone(); return; }
+    if (st) { started = false; stopReplay(); if (!peek) authInit(); teaser(); /* PER-74: frame the dot once the panel has its buttons and its real height */ ourTime(); bootDone(); return; }
     /* FERN-36: a reader with nothing to show (no trip yet, or the browser did not send the session) gets a line on the
        landing instead of a page that stops at an error */
     if (!TRIP && !PLAN) {
