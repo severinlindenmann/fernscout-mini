@@ -381,7 +381,7 @@ html:root body.dayopen #daybar{display:flex;align-items:center;gap:8px;flex:none
 #daybar .btn.ink{background:var(--ink);color:var(--bg)}
 #daybar .dbno{flex:1;min-width:0;text-align:center;color:var(--mute);font-size:0.875rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:899px){
-  html:root body.dayopen #daybar{position:absolute;left:0;right:0;bottom:var(--soff,0px);z-index:2;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+  html:root body.dayopen #daybar{position:absolute;left:0;right:0;bottom:calc(var(--soff,0px) / var(--fz,1));z-index:2;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
   html:root body.dayopen #pbody::after{content:'';display:block;flex:none;height:calc(72px + env(safe-area-inset-bottom))}
   html:root body[data-snap=peek] #daybar{display:none}
 }
