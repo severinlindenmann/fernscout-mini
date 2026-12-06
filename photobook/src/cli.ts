@@ -6,8 +6,11 @@
  *   npm run photobook -- clean <folder>             (or --trip ...)
  *   npm run photobook -- keep <folder> <photo>...   bring left-out photos back
  *   npm run photobook -- ai-ok <folder> --note "<who said yes, where>"   the owner's OK to send previews
- *   npm run photobook -- describe <folder> [--limit 1]   AI descriptions of the candidates (Haiku)
- *   npm run photobook -- story <folder> [--limit 1] [--again]   chapter titles, intros, captions (Sonnet)
+ *   npm run photobook -- describe <folder> --helper [--batch 20]   description tasks for the helper (subscription)
+ *   npm run photobook -- describe-import <folder> <answer.json>...  check and keep the helper's descriptions
+ *   npm run photobook -- story <folder> --helper                   the story task for the helper
+ *   npm run photobook -- story-import <folder> <answer.json>       check and keep the helper's story
+ *   npm run photobook -- describe|story <folder> [--limit 1] [--again]   the same through the API (needs a key)
  *   npm run photobook -- prepare-order <folder> [--country CH]   build, check and price the order; nothing is sent
  *   npm run photobook -- draft-order <folder>   the free Gelato draft order (needs prepare-order first)
  *   npm run photobook -- edit <folder> [--port 4330] [--host 127.0.0.1] [--link-host <name the owner opens>] [--ticket PER-n]
@@ -32,7 +35,8 @@ import { aiAllowed, allowAi, assembleSource, chaptersFor, kindOptions, selectedP
 import { ClaudeClient } from "./ai/claude.ts";
 import { Budget, OverLimit } from "./ai/cost.ts";
 import { describeAll, descriptionsFor } from "./ai/describe.ts";
-import { writeStory } from "./ai/story.ts";
+import { writeStory, type StoryInput } from "./ai/story.ts";
+import { exportDescribeTasks, exportStoryTask, importDescriptions, importStory } from "./ai/helper.ts";
 import { createEditor, editorToken, loadGelatoKey, optionsFor } from "./editor/server.ts";
 import { checkReport } from "./order/check.ts";
 import { prepareOrder, readAddress, submitDraft } from "./order/order.ts";
@@ -136,6 +140,8 @@ const AI_OPTIONS = {
   limit: { type: "string" },
   again: { type: "boolean", default: false },
   note: { type: "string" },
+  helper: { type: "boolean", default: false },
+  batch: { type: "string" },
 } as const;
 
 async function aiFolder(argv: string[]) {
@@ -155,6 +161,31 @@ function needsOk(dir: string) {
   }
 }
 
+function storyInputFor(folder: PhotoFolder): StoryInput {
+  const described = descriptionsFor(folder.dir, readFacts(folder.dir), folder.book.language);
+  const photoNotes = new Map(folder.photos.filter((p) => p.note).map((p) => [p.file, p.note!]));
+  return { book: folder.book, chapters: chaptersFor(folder), described, notes: folder.notes, photoNotes };
+}
+
+async function describeImport(argv: string[]) {
+  const { folder } = await aiFolder(argv.slice(0, 1));
+  needsOk(folder.dir);
+  for (const file of argv.slice(1)) {
+    const r = importDescriptions({ folder: folder.dir, answers: JSON.parse(fs.readFileSync(here(file), "utf8")), facts: readFacts(folder.dir), language: folder.book.language });
+    console.log(`${file}: ${r.stored} descriptions kept`);
+    for (const p of r.problems) console.log(`  ! ${p.file}: ${p.problem}`);
+  }
+}
+
+async function storyImport(argv: string[]) {
+  const { folder } = await aiFolder(argv.slice(0, 1));
+  needsOk(folder.dir);
+  const [file] = argv.slice(1);
+  if (!file) fail("name the answer file");
+  const story = importStory(folder.dir, storyInputFor(folder), JSON.parse(fs.readFileSync(here(file), "utf8")));
+  console.log(`story kept: ${Object.keys(story.chapters).length} chapters, ${Object.keys(story.captions).length} captions`);
+}
+
 async function aiOk(argv: string[]) {
   const { folder, values } = await aiFolder(argv);
   if (!values.note) fail('say where the owner gave the OK: --note "PER-87 q1, 6 Dec 2026"');
@@ -163,11 +194,18 @@ async function aiOk(argv: string[]) {
 }
 
 async function describe(argv: string[]) {
-  const { folder, budget } = await aiFolder(argv);
+  const { folder, budget, values } = await aiFolder(argv);
   needsOk(folder.dir);
   const facts = readFacts(folder.dir);
   const files = selectedPhotos(folder).map((p) => p.file).filter((f) => facts[f]);
   if (files.length === 0) fail("nothing measured yet: run clean first");
+  if (values.helper) {
+    const r = exportDescribeTasks({ folder: folder.dir, files, facts, language: folder.book.language, kind: folder.book.kind, batch: values.batch ? Number(values.batch) : undefined });
+    console.log(`${r.todo} photos to describe, ${r.done} already are. Tasks for the helper:`);
+    for (const b of r.batches) console.log(`  ${b}`);
+    if (r.batches.length) console.log("Each: look at the previews, write the answers to its answerFile, then: describe-import <folder> <answerFile>");
+    return;
+  }
   try {
     const r = await describeAll({
       folder: folder.dir, files, facts, language: folder.book.language, kind: folder.book.kind,
@@ -187,10 +225,14 @@ async function describe(argv: string[]) {
 async function story(argv: string[]) {
   const { folder, values, budget } = await aiFolder(argv);
   needsOk(folder.dir);
-  const described = descriptionsFor(folder.dir, readFacts(folder.dir), folder.book.language);
+  const input = storyInputFor(folder);
+  if (values.helper) {
+    const r = exportStoryTask(folder.dir, input);
+    if (r.reused) console.log("story unchanged (same chapters and photos); nothing to write");
+    else console.log(`Story task for the helper: ${r.file}\nWrite the answer to its answerFile, then: story-import <folder> <answerFile>`);
+    return;
+  }
   try {
-    const photoNotes = new Map(folder.photos.filter((p) => p.note).map((p) => [p.file, p.note!]));
-    const input = { book: folder.book, chapters: chaptersFor(folder), described, notes: folder.notes, photoNotes };
     const r = await writeStory(folder.dir, input, new ClaudeClient(), budget, { again: values.again });
     console.log(
       r.reused
@@ -253,7 +295,7 @@ async function draftOrder(argv: string[]) {
   console.log(`The files' link works until ${record.draft!.expiresAt}.`);
 }
 
-const commands: Record<string, (argv: string[]) => Promise<void>> = { build, clean, keep, "ai-ok": aiOk, describe, story, edit, "prepare-order": prepare, "draft-order": draftOrder };
+const commands: Record<string, (argv: string[]) => Promise<void>> = { build, clean, keep, "ai-ok": aiOk, describe, story, edit, "prepare-order": prepare, "draft-order": draftOrder, "describe-import": describeImport, "story-import": storyImport };
 loadGelatoKey();
 const [command, ...rest] = process.argv.slice(2);
 if (!commands[command ?? ""]) fail(`unknown command "${command ?? ""}". Commands: ${Object.keys(commands).join(", ")}`);

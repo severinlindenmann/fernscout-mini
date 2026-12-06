@@ -1,6 +1,6 @@
 ---
 name: photobook
-description: Make a printed photobook from a standard photo folder (a trip or a wedding) or a fernscout-mini trip, with the print engine carried over from Fernscout. Cleans up the photos, describes them and writes the story with Claude, gives the owner a private editor link with a live Gelato price, and passes a free Gelato draft order. Use when somebody says "make me a photobook from this trip", "from these wedding photos", "how much would the book cost", "change the book", or answers in the photobook editor. Never places a real (paid) order on its own.
+description: Make a printed photobook from a standard photo folder (a trip or a wedding) or a fernscout-mini trip, with the print engine carried over from Fernscout. Cleans up the photos, describes them and writes the story with Claude (the helper itself, on the subscription), gives the owner a private editor link with a live Gelato price, and passes a free Gelato draft order. Use when somebody says "make me a photobook from this trip", "from these wedding photos", "how much would the book cost", "change the book", or answers in the photobook editor. Never places a real (paid) order on its own.
 ---
 
 # photobook
@@ -28,15 +28,22 @@ If the folder is unusable the tool says which field, in one sentence: fix `book.
 1. **Clean up** (free, local): `photobook clean <folder>` → "1,184 photos -> 182 candidates (412 near-duplicates, ...)".
    Leaves out bursts, near-duplicates, screenshots, dark, blurry and too small photos; favourites and photos
    brought back are never left out. Tell the owner the line. Nothing is deleted.
-2. **AI descriptions and story** (costs a little, sends previews to Anthropic):
-   - Ask first, once per book, with `orch ask`: "May Claude see small previews of the N photos of <book> to
-     describe them and write the story (about $X, limit $1)?" A wedding means guests' faces: say so.
-     Estimate about $0.0004 per photo (Haiku) plus $0.10-0.20 for the story (Sonnet).
-   - After a yes: `photobook ai-ok <folder> --note "<ticket> q<n>, <date>"`, then `photobook describe <folder>` and
-     `photobook story <folder>`. Both stop at the book's cost limit (`--limit <usd>` raises it) and print what was spent.
-     Nothing is described twice; the story is rewritten only with `--again`.
-   - No key: `~/.config/photobook/anthropic.key` (mode 600) or `ANTHROPIC_API_KEY`. Without the OK or a key, skip
-     this step: the book works without it (captions from the source, chapters named by place or moment).
+2. **AI descriptions and story** (on the owner's Claude subscription; no API key, no API cost):
+   - Ask first, once per book, with `orch ask`: "May Claude look at small previews of the N photos of <book> to
+     describe them and write the story?" A wedding means guests' faces: say so. After a yes:
+     `photobook ai-ok <folder> --note "<ticket> q<n>, <date>"`.
+   - `photobook describe <folder> --helper [--batch 20]` writes one task file per batch to
+     `.photobook/helper/describe-NNN.json` (the rules, the answer schema, the previews). Give each batch to a
+     subagent on the small model (Haiku) with: read the task file, look at every preview with the Read tool, write
+     the JSON list to its `answerFile`, change nothing else. Then `photobook describe-import <folder> <answerFiles…>`:
+     it checks every answer against the schema and names any bad one (send that batch again).
+   - `photobook story <folder> --helper` writes `.photobook/helper/story.json`; write the answer yourself (or a
+     Sonnet subagent) by its rules (only what is given, little when the photos say little), then
+     `photobook story-import <folder> <answerFile>`. It is asked again only when chapters or photos changed.
+   - Through the API instead (only when the owner wants it): put a key in `~/.config/photobook/anthropic.key`
+     and run `describe` / `story` without `--helper`; they stop at a cost limit per book (`--limit`).
+   - Without the OK, skip this step: the book works without it (captions from the source, chapters by place or
+     moment).
 3. **Editor** (private link): `photobook edit <folder> --port 8796 --link-host battlebox.nb.severin.io --ticket <ticket>`
    - On BATTLEBOX use a free port 8796-8799 on 127.0.0.1; Management's forwarder puts it on the private network.
      Run it from the helper session (run in background), **not** as an orch service: macOS keeps background

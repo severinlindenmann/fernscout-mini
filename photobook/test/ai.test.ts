@@ -170,3 +170,38 @@ describe("the story", () => {
     expect(withStory([own], story)).toEqual([own]);
   });
 });
+
+describe("on the subscription: the helper is the model", () => {
+  test("description tasks go out in batches, answers are checked, kept and not asked again", async () => {
+    const { exportDescribeTasks, importDescriptions } = await import("../src/ai/helper");
+    const { dir } = await cleanedCopy();
+    const facts = readFacts(dir);
+    const files = Object.keys(facts);
+    const out = exportDescribeTasks({ folder: dir, files, facts, language: "en", kind: "trip", batch: 10 });
+    expect(out.batches).toHaveLength(Math.ceil(files.length / 10));
+    const task = JSON.parse(fs.readFileSync(out.batches[0], "utf8"));
+    expect(task.prompt).toMatch(/DESCRIBE ONLY WHAT IS VISIBLE/);
+    expect(fs.existsSync(task.photos[0].preview)).toBe(true);
+    const answers = [
+      { file: task.photos[0].file, ...DESCRIBED },
+      { file: task.photos[1].file, caption: "no score" },
+      { file: "photos/elsewhere.jpg", ...DESCRIBED },
+    ];
+    const r = importDescriptions({ folder: dir, answers, facts, language: "en" });
+    expect(r.stored).toBe(1);
+    expect(r.problems.map((p) => p.file)).toEqual([task.photos[1].file, "photos/elsewhere.jpg"]);
+    expect(exportDescribeTasks({ folder: dir, files, facts, language: "en", kind: "trip" }).done).toBe(1);
+  });
+
+  test("the story task goes out once; its answer is checked like the API's", async () => {
+    const { exportStoryTask, importStory } = await import("../src/ai/helper");
+    const { dir, folder } = await cleanedCopy();
+    const input = { book: folder.book, chapters: chaptersFor(folder), described: new Map() };
+    const first = exportStoryTask(dir, input);
+    expect(JSON.parse(fs.readFileSync(first.file!, "utf8")).request).toContain("Chapter 2026-08-14 at Bern");
+    expect(() => importStory(dir, input, { chapters: "nope" })).toThrow();
+    const story = importStory(dir, input, { subtitle: "", chapters: [{ key: "2026-08-14", title: "Old town", intro: "", captions: [{ photo: "p1", caption: "Morning" }] }] });
+    expect(story.chapters["2026-08-14"].title).toBe("Old town");
+    expect(exportStoryTask(dir, input)).toMatchObject({ file: null });
+  });
+});

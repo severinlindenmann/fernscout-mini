@@ -17,8 +17,9 @@ npm run typecheck
 npm run photobook -- clean example/trip     # "15 photos -> 12 candidates (1 blurry, 1 burst frames, 1 screenshots)"
 npm run photobook -- keep example/trip photos/IMG_0016.jpg   # bring a left-out photo back
 npm run photobook -- ai-ok example/trip --note "<where the owner said yes>"   # once per book
-npm run photobook -- describe example/trip  # AI descriptions of the candidates (Haiku, previews only)
-npm run photobook -- story example/trip     # chapter titles, intros and captions (Sonnet)
+npm run photobook -- describe example/trip --helper   # description tasks for the helper (subscription), then describe-import
+npm run photobook -- story example/trip --helper      # the story task, then story-import
+# (without --helper: the same through the API, needs ~/.config/photobook/anthropic.key)
 npm run photobook -- edit example/trip --port 8796 --link-host battlebox.nb.severin.io --ticket PER-n   # the editor
 npm run photobook -- prepare-order example/trip   # build, check and price the order; nothing is sent
 npm run photobook -- build example/trip     # PDFs, preview.html and report.json in example/trip/.photobook/book/
@@ -39,6 +40,7 @@ fernscout-mini trip works too: `npm run photobook -- build --trip <content-dir> 
 | `src/folder/` | the standard photo folder: format checks, reader, fernscout-mini trip reader, and the book input (`toBookSource`) |
 | `src/cleanup/` | the clean-up: measures each photo once (hash, brightness, flatness, sharpness, camera) into `.photobook/facts.json` and a small preview, then Fernscout's rules plus bursts and blur; result in `.photobook/cleanup.json`, kept photos in `.photobook/keep.json` |
 | `src/ai/` | AI descriptions (Haiku, on previews, kept by image hash in `.photobook/described.json`) and the story (Sonnet, `.photobook/story.json`); every call checked against a cost limit per book (`.photobook/ai-cost.json`, default $1, `--limit`). `claude.ts` is the only file that talks to the API; key from `ANTHROPIC_API_KEY` or `~/.config/photobook/anthropic.key` |
+| `src/ai/helper.ts` | the AI steps on the owner's subscription: tasks out to `.photobook/helper/`, the helper's answers checked against the same schemas and kept in the same files |
 | `src/assemble.ts` | puts the folder, clean-up, descriptions and story together into the book input |
 | `src/editor/`, `editor/` | the book editor: a small server per book (`server.ts`, token in the link, then a cookie) and its page (`editor/`). The pages are the engine's own preview; edits (remove, bring back, move, order, swap, captions, chapter titles, size, cover) go to `.photobook/edits.json` on top of the steps; live Gelato price; "ask for a change" wakes the ticket. On BATTLEBOX use a port 8796-8799 on 127.0.0.1: Management's forwarder puts it on the private network as `battlebox.nb.severin.io:<port>`. Run it from a helper session, not as an orch service (macOS keeps background services off the external disk) |
 | `src/order/` | ordering: `check.ts` (what Gelato's prepress refuses: page count, interior = pages + 2 leaves, cover and spine size, missing photos; resolution and colours as warnings) and `order.ts` (prepare: build + check + fresh price; a free **draft** order through a `FileHost` that puts the PDFs on an expiring public link; a real order only after a draft of the same files, `live: true`, a price under `priceLimitChf` and the owner's OK). Address in `~/.config/photobook/address.json` |

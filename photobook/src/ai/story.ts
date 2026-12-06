@@ -107,7 +107,49 @@ export function readStory(folder: string): Story | null {
   }
 }
 
-/** Write the story, or return the stored one when nothing it was asked has changed. */
+/** What the story is asked: the prompt, the request, and the hash that says whether it changed. */
+export function storyQuestion(input: StoryInput): { system: string; text: string; ids: Map<string, string>; asked: string; schema: Record<string, unknown> } {
+  const system = storyPrompt(input.book);
+  const { text, ids } = storyRequest(input);
+  const asked = crypto.createHash("sha256").update(system).update(text).digest("hex");
+  const schema = z.toJSONSchema(storySchema) as Record<string, unknown>;
+  delete schema.$schema;
+  return { system, text, ids, asked, schema };
+}
+
+/** The story stored for exactly this question, or null. */
+export function storedStory(folder: string, asked: string): Story | null {
+  try {
+    const stored = JSON.parse(fs.readFileSync(storyPath(folder), "utf8")) as { asked: string; story: Story };
+    return stored.asked === asked ? stored.story : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Check an answer (from the API or written by the helper) and keep it: only
+ * known chapter keys and photo ids pass. Throws when the answer does not fit
+ * the schema.
+ */
+export function saveStory(folder: string, input: StoryInput, answer: unknown, question = storyQuestion(input)): Story {
+  const parsed = storySchema.parse(answer);
+  const keys = new Set(input.chapters.map((c) => c.key));
+  const story: Story = { subtitle: parsed.subtitle.trim() || undefined, chapters: {}, captions: {} };
+  for (const c of parsed.chapters) {
+    if (!keys.has(c.key)) continue;
+    story.chapters[c.key] = { title: c.title.trim(), intro: c.intro.trim() };
+    for (const { photo, caption } of c.captions) {
+      const file = question.ids.get(photo);
+      if (file && caption.trim()) story.captions[file] = caption.trim();
+    }
+  }
+  fs.mkdirSync(workDir(folder), { recursive: true });
+  fs.writeFileSync(storyPath(folder), JSON.stringify({ asked: question.asked, story }, null, 1) + "\n");
+  return story;
+}
+
+/** Write the story through the API, or return the stored one when nothing it was asked has changed. */
 export async function writeStory(
   folder: string,
   input: StoryInput,
@@ -115,24 +157,14 @@ export async function writeStory(
   budget: Budget,
   options: { again?: boolean } = {},
 ): Promise<{ story: Story; reused: boolean; spentUsd: number }> {
-  const system = storyPrompt(input.book);
-  const { text, ids } = storyRequest(input);
-  const asked = crypto.createHash("sha256").update(STORY_MODEL).update(system).update(text).digest("hex");
-  if (!options.again) {
-    try {
-      const stored = JSON.parse(fs.readFileSync(storyPath(folder), "utf8")) as { asked: string; story: Story };
-      if (stored.asked === asked) return { story: stored.story, reused: true, spentUsd: 0 };
-    } catch {
-      // Not written yet.
-    }
-  }
-  const schema = z.toJSONSchema(storySchema) as Record<string, unknown>;
-  delete schema.$schema;
-  const estimate = costOf(STORY_MODEL, Math.ceil((system.length + text.length) / 3) + 500, MAX_TOKENS);
+  const question = storyQuestion(input);
+  const stored = options.again ? null : storedStory(folder, question.asked);
+  if (stored) return { story: stored, reused: true, spentUsd: 0 };
+  const estimate = costOf(STORY_MODEL, Math.ceil((question.system.length + question.text.length) / 3) + 500, MAX_TOKENS);
   budget.reserve(estimate);
   let answer;
   try {
-    answer = await client.complete({ model: STORY_MODEL, system, text, schema, maxTokens: MAX_TOKENS, effort: "medium" });
+    answer = await client.complete({ model: STORY_MODEL, system: question.system, text: question.text, schema: question.schema, maxTokens: MAX_TOKENS, effort: "medium" });
   } catch (error) {
     const usage = (error as { usage?: { input_tokens: number; output_tokens: number } }).usage;
     if (usage) budget.book("story", STORY_MODEL, usage, estimate);
@@ -140,21 +172,7 @@ export async function writeStory(
     throw error;
   }
   const spentUsd = budget.book("story", STORY_MODEL, answer.usage, estimate);
-  const parsed = storySchema.parse(answer.json);
-
-  // Only what was asked for: known chapter keys, known photo ids.
-  const keys = new Set(input.chapters.map((c) => c.key));
-  const story: Story = { subtitle: parsed.subtitle.trim() || undefined, chapters: {}, captions: {} };
-  for (const c of parsed.chapters) {
-    if (!keys.has(c.key)) continue;
-    story.chapters[c.key] = { title: c.title.trim(), intro: c.intro.trim() };
-    for (const { photo, caption } of c.captions) {
-      const file = ids.get(photo);
-      if (file && caption.trim()) story.captions[file] = caption.trim();
-    }
-  }
-  fs.writeFileSync(storyPath(folder), JSON.stringify({ asked, story }, null, 1) + "\n");
-  return { story, reused: false, spentUsd };
+  return { story: saveStory(folder, input, answer.json, question), reused: false, spentUsd };
 }
 
 /** Chapters with the story's titles and intros (the owner's own words always win). */
