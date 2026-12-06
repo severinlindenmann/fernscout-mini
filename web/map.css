@@ -313,6 +313,13 @@ html.lk body[data-rs=c] #rdock .rspd,html.lk body.replaying #scrub .rspd{display
 html.lk .stopn.dc,html.lk .tmw.dc{opacity:0;pointer-events:none;transition:opacity .2s}
 html.lk .stopn,html.lk .tmw{transition:opacity .2s}
 
+/* PER-65: place names beside the stops (right, .sl = left); .later = the replay has not got there yet, .dc = hidden by declutter() */
+.nlab{background:none;border:0}
+.nlab span{position:absolute;left:15px;top:0;transform:translateY(-50%);white-space:nowrap;font:600 0.8125rem/1.125rem var(--f);color:var(--ink);text-shadow:0 0 3px var(--bg),0 0 3px var(--bg),0 0 5px var(--bg),0 0 8px var(--bg);transition:opacity .35s ease;pointer-events:none}
+.nlab span.sl{left:auto;right:15px}
+.nlab span.cur{font-weight:700;font-size:0.9375rem}
+.nlab span.later,.nlab span.dc{opacity:0;transition-duration:.15s}
+
 /* FERN-36 draft (Codex v5): calmer trips sheet. Title and count stacked, light year labels, quiet badges, route sketch without box,
    selected trip marked by a thin accent bar instead of a red title */
 html.lk .tsh{flex-direction:column;align-items:flex-start;gap:2px;padding:20px 64px 14px 20px;border-bottom:0}
