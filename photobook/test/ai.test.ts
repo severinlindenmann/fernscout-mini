@@ -155,6 +155,15 @@ describe("the story", () => {
     expect(source.days[1].photos[0].caption).toBe("a red boat on a lake");
   });
 
+  test("the owner's notes reach the story request", async () => {
+    const { folder, map } = await described();
+    const chapters = chaptersFor(folder);
+    const first = chapters[0].photos[0];
+    const { text } = storyRequest({ book: folder.book, chapters, described: map, notes: "Short captions, please.", photoNotes: new Map([[first, "big page"]]) });
+    expect(text).toContain("The owner's note for the whole book (follow it where it is about the words):\nShort captions, please.");
+    expect(text).toMatch(/p1: .*\(owner's note: big page\)/);
+  });
+
   test("the owner's own day text keeps its title and words", () => {
     const own = { key: "d", title: "Ankunft", location: "", country: "", lat: NaN, lng: NaN, paragraphs: ["Unser Text."], photos: [] };
     const story = { chapters: { d: { title: "Arrival day", intro: "Invented." } }, captions: {} };

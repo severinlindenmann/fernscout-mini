@@ -109,6 +109,12 @@ describe("the rules", () => {
     expect(selectCandidates([photo("a.jpg"), b], withSharp, new Set()).candidates).toEqual(["b.jpg"]);
   });
 
+  test("a photo with the owner's note is never left out", () => {
+    const soft = { "a.jpg": facts({ blur: 1 }), "b.jpg": facts({ blur: 200, phash: "f0f0f0f0f0f0f0f0c3c3c3c3c3c3c3c3" }) };
+    const b = photo("b.jpg", { taken: "2026-08-14T15:00:00" });
+    expect(selectCandidates([photo("a.jpg", { note: "big page" }), b], soft, new Set()).candidates).toEqual(["a.jpg", "b.jpg"]);
+  });
+
   test("a kept photo is never left out", () => {
     const soft = {
       "a.jpg": facts({ blur: 1 }),

@@ -63,6 +63,10 @@ subtitle: one short line for the title page, from the dates and places, or empty
 
 export type StoryInput = {
   book: BookMeta;
+  /** The owner's note for the whole book (review-notes.md). */
+  notes?: string;
+  /** The owner's own note per photo, by file. */
+  photoNotes?: ReadonlyMap<string, string>;
   chapters: Chapter[];
   described: ReadonlyMap<string, Described>;
 };
@@ -73,6 +77,7 @@ export function storyRequest(input: StoryInput): { text: string; ids: Map<string
   const lines: string[] = [];
   const { book } = input;
   lines.push(`Book: ${book.title}${book.names.length ? `, by/for ${book.names.join(" & ")}` : ""}.`);
+  if (input.notes) lines.push(`The owner's note for the whole book (follow it where it is about the words):\n${input.notes}`);
   for (const c of input.chapters) {
     const place = [c.location, c.country].filter(Boolean).join(", ");
     lines.push("");
@@ -83,7 +88,8 @@ export function storyRequest(input: StoryInput): { text: string; ids: Map<string
       ids.set(id, file);
       const d = input.described.get(file);
       const what = d ? [d.caption, d.tags.join(" "), d.people ? `${d.people} people` : ""].filter(Boolean).join("; ") : "no description";
-      lines.push(`  ${id}: ${what}`);
+      const note = input.photoNotes?.get(file);
+      lines.push(`  ${id}: ${what}${note ? ` (owner's note: ${note})` : ""}`);
     }
   }
   return { text: lines.join("\n"), ids };

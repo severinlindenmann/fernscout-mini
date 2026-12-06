@@ -8,6 +8,7 @@ This page is the whole contract; the reader is `src/folder/read.ts`, the checks 
   book.json      what the book is (required)
   photos/        the photos (required); subfolders are read too
   photos.json    what the exporter knows about each photo (optional, strongly wanted)
+  review-notes.md  the owner's note for the whole book (optional; the story reads it)
   .photobook/    the photobook skill's own work; an exporter never writes here
 ```
 
@@ -47,7 +48,7 @@ The folder lives on BATTLEBOX's external disk, never in git and never in a ticke
 | `kind` | **yes** | `"trip"` (chapters by day and place) or `"wedding"` (chapters by moments, no map, a dedication page) |
 | `title` | **yes** | the book's title |
 | `subtitle` | no | the line under it |
-| `start`, `end` | no | `YYYY-MM-DD`; taken from the photos when left out |
+| `start`, `end` | no | `YYYY-MM-DD`; taken from the photos when left out (`"dates": {"from", "to"}` is read the same way) |
 | `names` | no | travellers, or the couple; printed on the title page (and on a wedding cover) |
 | `language` | no (`de`) | `de`, `en` or `hu`: the book's printed words |
 | `timezone` | no | IANA zone (`Europe/Zurich`), used for photo times given in UTC (`...Z`) |
@@ -76,6 +77,7 @@ The exporter should write it: iCloud knows times and places more reliably than E
 | `favorite` | `true` when hearted in the source; favourites are kept by the clean-up |
 | `album` | the source album, when photos come from several |
 | `by` | who took it (a guest in a shared album); never printed without asking |
+| `note` | the owner's own note from a review page ("big page"); never printed. A noted photo is never left out by the clean-up, and the story reads the note |
 
 ## What the reader does
 

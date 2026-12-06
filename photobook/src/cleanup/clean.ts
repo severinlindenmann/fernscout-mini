@@ -22,8 +22,8 @@ import { measureAll, workDir, type PhotoFacts } from "./measure.ts";
  *   keeps a sharp one.
  *
  * Nothing is deleted. `.photobook/cleanup.json` lists the candidates and every
- * photo left out with its reason; a photo named in `.photobook/keep.json` (or
- * marked favourite by the source) is never left out.
+ * photo left out with its reason; a photo named in `.photobook/keep.json`,
+ * marked favourite by the source or carrying the owner's note is never left out.
  */
 
 export const CLEANUP_VERSION = 1;
@@ -95,7 +95,8 @@ export function selectCandidates(
   keep: ReadonlySet<string>,
 ): { candidates: string[]; leftOut: LeftOut[] } {
   const leftOut: LeftOut[] = [];
-  const pinned = (p: FolderPhoto) => keep.has(p.file) || Boolean(p.favorite);
+  // Kept whatever the rules say: brought back, hearted, or noted by the owner on the review page.
+  const pinned = (p: FolderPhoto) => keep.has(p.file) || Boolean(p.favorite) || Boolean(p.note);
   const measured = photos.filter((p) => {
     if (facts[p.file]) return true;
     leftOut.push({ file: p.file, code: "left-out-unreadable", detail: "could not be measured" });

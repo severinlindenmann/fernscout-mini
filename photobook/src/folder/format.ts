@@ -54,6 +54,8 @@ export type PhotoMeta = {
   album?: string;
   /** Who took it (a wedding guest's shared album). */
   by?: string;
+  /** The owner's own note on this photo from the review page ("big page"). Never printed. */
+  note?: string;
 };
 
 const LANGUAGES = new Set(["de", "en", "hu"]);
@@ -79,6 +81,10 @@ export function parseBookMeta(raw: unknown): BookMeta {
   if (kind !== "trip" && kind !== "wedding") throw new Error(`book.json "kind" must be "trip" or "wedding"`);
   const language = str("language") ?? "de";
   if (!LANGUAGES.has(language)) throw new Error(`book.json "language" must be one of ${[...LANGUAGES].join(", ")}`);
+  // An exporter may write {"dates": {"from", "to"}} (PER-93's first draft): the same as start and end.
+  const dates = r.dates && typeof r.dates === "object" ? (r.dates as Record<string, unknown>) : {};
+  if (r.start === undefined && typeof dates.from === "string") r.start = dates.from;
+  if (r.end === undefined && typeof dates.to === "string") r.end = dates.to;
   for (const k of ["start", "end"]) {
     const v = str(k);
     if (v && !DATE.test(v)) throw new Error(`book.json "${k}" must be a date like 2027-06-12`);
@@ -139,6 +145,7 @@ export function parsePhotosJson(raw: unknown): PhotoMeta[] {
       favorite: r.favorite === true ? true : undefined,
       album: text("album"),
       by: text("by"),
+      note: text("note"),
     };
   });
 }

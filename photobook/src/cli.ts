@@ -189,7 +189,9 @@ async function story(argv: string[]) {
   needsOk(folder.dir);
   const described = descriptionsFor(folder.dir, readFacts(folder.dir), folder.book.language);
   try {
-    const r = await writeStory(folder.dir, { book: folder.book, chapters: chaptersFor(folder), described }, new ClaudeClient(), budget, { again: values.again });
+    const photoNotes = new Map(folder.photos.filter((p) => p.note).map((p) => [p.file, p.note!]));
+    const input = { book: folder.book, chapters: chaptersFor(folder), described, notes: folder.notes, photoNotes };
+    const r = await writeStory(folder.dir, input, new ClaudeClient(), budget, { again: values.again });
     console.log(
       r.reused
         ? "story unchanged (same chapters and photos); --again writes it anew"

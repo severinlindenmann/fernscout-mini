@@ -19,6 +19,8 @@ export type FolderPhoto = {
   favorite?: boolean;
   album?: string;
   by?: string;
+  /** The owner's own note from the review page; kept by the clean-up, read by the story. */
+  note?: string;
   /** The time is a stand-in (a trip entry's one time), good for order and day but not for bursts. */
   timeApprox?: boolean;
   /** fernscout-mini trips only: the day's entry the photo belongs to. */
@@ -34,6 +36,8 @@ export type PhotoFolder = {
   photos: FolderPhoto[];
   /** Photos that could not be used, and why. */
   problems: FolderProblem[];
+  /** The owner's note for the whole book (`review-notes.md` in the folder), read by the story. */
+  notes?: string;
   /** fernscout-mini trips only: each day's own text, by date. */
   days?: Record<string, { title: string; location?: string; country?: string; countryCode?: string; lat?: number; lng?: number; paragraphs: string[]; transport?: { mode: string; from: string; to: string } }>;
 };
@@ -160,8 +164,11 @@ export async function readFolder(dir: string): Promise<PhotoFolder> {
       favorite: meta?.favorite,
       album: meta?.album,
       by: meta?.by,
+      note: meta?.note,
     });
   }
   photos.sort(byTime);
-  return { dir, book, photos, problems };
+  const notesFile = path.join(dir, "review-notes.md");
+  const notes = fs.existsSync(notesFile) ? fs.readFileSync(notesFile, "utf8").trim().slice(0, 4000) || undefined : undefined;
+  return { dir, book, photos, problems, notes };
 }

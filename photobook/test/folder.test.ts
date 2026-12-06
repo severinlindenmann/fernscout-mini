@@ -151,3 +151,18 @@ describe("the book input", () => {
     expect((interior.match(/\/Subtype \/Image/g) ?? []).length).toBeGreaterThanOrEqual(12);
   });
 });
+
+describe("what the wedding export adds (PER-93)", () => {
+  test("a photo's note and the book's review-notes.md are read; dates{from,to} count as start and end", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "photobook-notes-"));
+    fs.mkdirSync(path.join(dir, "photos"));
+    fs.copyFileSync(path.join(EXAMPLE, "photos", "IMG_0001.jpg"), path.join(dir, "photos", "001-1302.jpg"));
+    fs.writeFileSync(path.join(dir, "book.json"), JSON.stringify({ kind: "wedding", title: "W", dates: { from: "2026-06-13", to: "2026-06-14" } }));
+    fs.writeFileSync(path.join(dir, "photos.json"), JSON.stringify([{ file: "001-1302.jpg", taken: "2026-06-13T13:02:00+02:00", note: "big page" }]));
+    fs.writeFileSync(path.join(dir, "review-notes.md"), "More of the grandparents.\n");
+    const folder = await readFolder(dir);
+    expect(folder.book).toMatchObject({ start: "2026-06-13", end: "2026-06-14" });
+    expect(folder.photos[0].note).toBe("big page");
+    expect(folder.notes).toBe("More of the grandparents.");
+  });
+});
