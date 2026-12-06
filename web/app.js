@@ -563,7 +563,7 @@
     { const ph = TRIP.id === LIVE && phoneNow(); if (ph) phoneMark = L.marker(ph.ll, { interactive: false, zIndexOffset: 1100, icon: L.divIcon({ className: 'tmw', html: '<span class="tm-pulse"></span><span class="tm-dot big"></span>' + (Mini.LOOK === 'E' ? '<span class="tm-lab lookE ' + labSide(ph.ll) + '">' + esc(t('liveAgo', Math.max(1, Math.round((Date.now() - ph.t) / 3600000)))) + '</span>' : ''), iconSize: [10, 10], iconAnchor: [5, 5] }) }).addTo(map);
       if (ph && Mini.LOOK === 'E') { const last = TRIP.entries.filter(x => x.ll).slice(-1)[0]; if (last) L.polyline([last.ll, ph.ll], { color: cssv('--sv-accent') || '#c33', weight: 2, opacity: 0.8, dashArray: '2 6', lineCap: 'round', interactive: false }).addTo(phoneMark._lk = L.layerGroup().addTo(map)); } }
     homePillUpdate();
-    pinSig = '';renderPins(); requestAnimationFrame(() => typeof declutter === 'function' && declutter());
+    pinSig = '';renderPins(); renderNames(); requestAnimationFrame(() => typeof declutter === 'function' && declutter());
     setPlayIcon(false);
     if (o.keep) return;
     if (play) { updateDayUI(from, true); if (o.fly) setTimeout(() => { if (started && thread && mapMode === 'trip' && !replaying) replay(from); }, 1150); else replay(from); }
@@ -643,6 +643,27 @@
     thread.hideHead(mergeIdx >= 0);
   }
   map.on('zoomend', () => { if (!replaying) renderPins(); });
+  /* PER-65 (owner): the names of the places we stayed, one per place (Budapest once, however many days there), beside its
+     first stop. A name shows once the head has reached that place, so the replay names each place as it gets there;
+     the place of the current day is stronger. Not for visitors (the same rule as the photo pins). */
+  let nameLayer = null, nameReach = -2;
+  function renderNames() {
+    if (nameLayer) { nameLayer.remove(); nameLayer = null; } nameReach = -2;
+    if (mapMode !== 'trip' || !TRIP || !thread || !started || stranger() || !Mini.LOOK) return;
+    const by = new Map();
+    /* a spot inside a big city (a mall, a station) counts as the city; 25 km, not the 80 of town(), so Luzern stays Luzern */
+    const nameOf = e => { const c = CITIES.map(([n, la, lo]) => [n, Mini.dist(e.ll, [la, lo])]).sort((a, b) => a[1] - b[1])[0]; return c && c[1] < 25 ? c[0] : plain((e.place || '').split(',')[0]); };
+    TRIP.entries.forEach((e, i) => { if (!e.ll) return; const nm = nameOf(e); if (!nm) return; const k = nm.toLowerCase(); if (by.has(k)) by.get(k).days.push(i); else by.set(k, { nm, ll: e.ll, days: [i] }); });
+    nameLayer = L.layerGroup().addTo(map);
+    by.forEach(p => L.marker(p.ll, { interactive: false, keyboard: false, zIndexOffset: 850, icon: L.divIcon({ className: 'nlab', html: `<span data-d="${p.days.join(',')}" data-n="${p.days.length}">${esc(p.nm)}</span>`, iconSize: [0, 0], iconAnchor: [0, 0] }) }).addTo(nameLayer));
+    markNames(thread.day, true);
+  }
+  function markNames(x, force) {
+    if (!nameLayer) return; const i = Math.round(x), r = replaying || rUI.session ? Math.floor(x + 0.15) : Infinity;
+    if (!force && r === nameReach && i === markNames.i) return; nameReach = r; markNames.i = i;
+    document.querySelectorAll('.nlab span').forEach(el => { const d = el.dataset.d.split(',').map(Number); el.classList.toggle('later', d[0] > r); el.classList.toggle('cur', d.includes(i)); });
+    declutter();
+  }
   /* FERN-36 draft: no two day numbers touch. After every zoom/move the numbers are placed by priority (current day, last, first, then in order);
      one that would touch an already placed one is hidden. The live dot hides when it sits on the last stop (the header still says where we are). */
   function declutter() {
@@ -652,6 +673,13 @@
     const cur = els.findIndex(e => e.classList.contains('cur')), order = [cur, els.length - 1, 0, ...els.keys()].filter((v, i, s) => v >= 0 && s.indexOf(v) === i);
     const placed = [], pad = 3, hit = (a, b) => a.left - pad < b.right && b.left - pad < a.right && a.top - pad < b.bottom && b.top - pad < a.bottom;
     order.forEach(i => { const b = els[i].querySelector('b'); if (!b) return; const r = b.getBoundingClientRect(); if (placed.some(q => hit(r, q))) els[i].classList.add('dc'); else placed.push(r); });
+    /* PER-65: place names after the numbers: the current place, then the places with the most days; right of the stop, else left, else hidden */
+    { const dl = document.querySelector('.dlab'); if (dl) placed.push(dl.getBoundingClientRect()); }
+    [...document.querySelectorAll('.nlab span')].filter(el => !el.classList.contains('later'))
+      .sort((a, b) => b.classList.contains('cur') - a.classList.contains('cur') || b.dataset.n - a.dataset.n)
+      .forEach(el => { el.classList.remove('dc', 'sl'); let r = el.getBoundingClientRect();
+        if (placed.some(q => hit(r, q))) { el.classList.add('sl'); r = el.getBoundingClientRect(); if (placed.some(q => hit(r, q))) { el.classList.remove('sl'); el.classList.add('dc'); return; } }
+        placed.push(r); });
     const pm = phoneMark && phoneMark.getElement(); if (pm) { const d = pm.querySelector('.tm-dot'), last = els[els.length - 1].querySelector('b'); const on = d && last && hit(d.getBoundingClientRect(), last.getBoundingClientRect());
       pm.classList.toggle('dc', !!on); if (phoneMark._lk) phoneMark._lk.eachLayer(l => l.setStyle && l.setStyle({ opacity: on ? 0 : 0.8 })); }
   }
@@ -669,7 +697,7 @@
   function setPlayIcon(on) { replaying = on; renderReplayBtn(); }
   /* dock with seek */
   function rSession(on) {
-    rUI.session = on; document.body.dataset.rs = on ? "c" : ''; if (!on && typeof rCardShow === 'function') rCardShow(false); /* r7.2: the card and the small sheet last as long as the replay controls */
+    rUI.session = on; document.body.dataset.rs = on ? "c" : ''; if (!on && typeof rCardShow === 'function') rCardShow(false); if (!on && thread) markNames(thread.day, true); /* r7.2: the card and the small sheet last as long as the replay controls */
     if (on) rUpdate(rUI.x);
   }
   function rUpdate(x) {
@@ -979,6 +1007,7 @@
     const f = n > 1 ? x / (n - 1) : 1;
     $('#scrubFill').style.width = f * 100 + '%'; $('#scrubHandle').style.left = f * 100 + '%';
     { const h = $('#scrubHandle'); h.setAttribute('aria-valuemin', 1); h.setAttribute('aria-valuemax', n); h.setAttribute('aria-valuenow', i + 1); h.setAttribute('aria-valuetext', `${dayInTxt(TRIP.entries[i])}, ${fd(TRIP.entries[i].date)}`); } /* a slider needs its value (axe) */
+    markNames(x);
     if (rUI.session) {
       rUpdate(x);
     }
