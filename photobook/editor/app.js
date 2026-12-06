@@ -46,8 +46,9 @@ function renderPrice() {
   const el = $("price");
   el.className = "price";
   if (p.state === "ok") {
-    el.textContent = `${money(p.totalMinor, p.currency)}${p.stale ? " (last known)" : ""}`;
-    el.title = `Print ${money(p.printMinor, p.currency)} + postage ${money(p.shipMinor, p.currency)} to ${p.country}` + (p.days ? `, ${p.days[0]}–${p.days[1]} days` : "");
+    // Gelato's quote has no VAT and no surcharges; the free test's bill (order panel) is the full price.
+    el.textContent = `${money(p.totalMinor, p.currency)} + VAT${p.stale ? " (last known)" : ""}`;
+    el.title = `Print ${money(p.printMinor, p.currency)} + postage ${money(p.shipMinor, p.currency)} to ${p.country}, without VAT and surcharges` + (p.days ? `, ${p.days[0]}–${p.days[1]} days` : "");
   } else {
     el.classList.add("off");
     el.textContent = { no_key: "Price: Gelato key missing", unavailable: "Price: Gelato not reachable", unknown_country: `Price: unknown country ${p.country}`, unknown_product: "Price: size not printable" }[p.state] || "No price";
@@ -231,6 +232,7 @@ function lockReason(blocked) {
   if (/no price limit/.test(blocked)) return "No price limit is set yet. Say on the ticket which limit you want.";
   if (/over the limit/.test(blocked)) return `The ${blocked.replace(/^the /, "")}. Raise the limit on the ticket, or make the book smaller.`;
   if (/already ordered/.test(blocked)) return `This book is ${blocked}.`;
+  if (/full price/.test(blocked)) return "Gelato's full price with VAT is not known for this test yet: send the free test again.";
   return blocked;
 }
 
@@ -242,15 +244,20 @@ function renderOrder() {
     ? "not checked yet"
     : c.stale
       ? "the book changed since the check: check again"
-      : `${c.ok ? "passed" : "did not pass"} · ${c.pages} pages · ${c.size}, ${c.cover} cover${price ? ` · ${price}` : ""}`;
-  $("o-draft").textContent = order.draft ? `Gelato took the test (${order.draft.at.slice(0, 16).replace("T", " ")})` : "not sent yet";
+      : `${c.ok ? "passed" : "did not pass"} · ${c.pages} pages · ${c.size}, ${c.cover} cover${price ? ` · about ${price} without VAT` : ""}`;
+  const bill = order.draft && order.draft.bill;
+  const total = bill ? money(bill.totalMinor, bill.currency) : null;
+  $("o-draft").textContent = order.draft
+    ? `Gelato took the test (${order.draft.at.slice(0, 16).replace("T", " ")})${total ? ` · Gelato's bill: ${total} incl. VAT` : ""}`
+    : "not sent yet";
   $("order-draft").disabled = !c || !c.ok || c.stale || Boolean(order.real);
   $("o-to").textContent = order.address ? `Delivered to ${order.address}` : "No delivery address on the Mac yet.";
   $("o-real").textContent = order.real ? `ordered (Gelato ${order.real.ref.slice(0, 8)}…, ${order.real.at.slice(0, 10)})` : "";
-  const expected = c && c.price ? (c.price.totalMinor / 100).toFixed(2) : "";
+  // The price to confirm is Gelato's own bill for the test (VAT and surcharges included).
+  const expected = bill ? (bill.totalMinor / 100).toFixed(2) : "";
   $("order-confirm").placeholder = expected;
   $("order-confirm").disabled = Boolean(order.blocked);
-  $("order-real").textContent = price ? `Order 1 book for ${price}` : "Order";
+  $("order-real").textContent = total ? `Order 1 book for ${total}` : "Order";
   $("order-real").disabled = Boolean(order.blocked) || $("order-confirm").value.trim() !== expected;
   $("order-draft").textContent = order.draft ? "Send the free test again" : "Send the free test";
   $("o-blocked").textContent = order.blocked ? `Locked. ${lockReason(order.blocked)}` : `Type ${expected} above to unlock the button.`;
