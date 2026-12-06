@@ -371,10 +371,10 @@
   const sheetH = () => Math.max(0, Math.round(mapEl.getBoundingClientRect().bottom - (sheetTop || panel.getBoundingClientRect().top)));
   function setSnap(name, o = {}) {
     snap = name; document.body.dataset.snap = desktop() ? '' : name;
-    if (desktop()) { panel.style.transform = ''; setCtlY(''); $('#pbody').style.paddingBottom = ''; return; }
+    if (desktop()) { panel.style.transform = ''; panel.style.removeProperty('--soff'); setCtlY(''); $('#pbody').style.paddingBottom = ''; return; }
     const s = snaps(), top = s[name]; sheetTop = top;
     document.body.classList.remove('drag');
-    panel.style.transform = `translateY(${top - s.base}px)`;
+    panel.style.transform = `translateY(${top - s.base}px)`; panel.style.setProperty('--soff', (top - s.base) + 'px'); /* PER-61: the day bar sits at the bottom of the visible sheet */
     setCtlY(top - innerHeight);
     /* room below the last row so that the newest row can sit right under the tabs */
     const room = 0;
@@ -1191,12 +1191,19 @@
   function renderDayHd() {
     const el = $('#dayhd'); if (!el) return;
     const on = openIdx >= 0 && tab === 'days' && mapMode === 'trip' && !!TRIP && !!TRIP.entries[openIdx];
-    document.body.classList.toggle('dayopen', on); if (!on) { el.innerHTML = ''; return; }
-    const e = TRIP.entries[openIdx], n = TRIP.entries.length, arrow = (id, ic, lab, dis) => `<button type="button" class="dnav" id="${id}" aria-label="${esc(lab)}"${dis ? ' disabled' : ''}>${I(ic, 22, 2)}</button>`;
+    document.body.classList.toggle('dayopen', on); if (!on) { el.innerHTML = ''; $('#daybar').innerHTML = ''; return; }
+    const e = TRIP.entries[openIdx], E = TRIP.entries, w = e.weather, nm = (e.media || []).length;
+    /* PER-61 (draft 2A): date with weekday and year, the day number, the title, then place, weather and photos as chips */
+    const chips = [placeShort(e) ? `<span class="dchip">${I('map-pin', 14, 2)}<span>${esc(placeShort(e))}</span></span>` : '',
+      w && w.tempMax != null ? `<span class="dchip">${deg(w.tempMax)}${w.code != null ? ' · ' + esc(wxText(w.code)) : ''}</span>` : '',
+      nm ? `<span class="dchip">${esc(t('nPhotos', nm))}</span>` : ''].join('');
     el.innerHTML = `<button type="button" class="dback txt" id="dBack" aria-label="${esc(t('allDaysL'))}">${I('arrow-left', 18, 2)}<span>${esc(t('allDays'))}</span></button>` +
-      (`<h2 class="dt"><b>${esc(fd(e.date))}</b><span>${title(e)}</span></h2>`) +
+      (`<h2 class="dt"><b>${esc(fd(e.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))} · ${esc(dayInTxt(e))}</b><span>${title(e)}</span></h2>`) +
       `<button type="button" class="dnav" id="dShare" aria-label="${esc(t('shareDay'))}">${I('share-2', 20, 2)}</button>` +
-      arrow('dPrev', 'chevron-left', t('prevDay'), openIdx <= 0) + arrow('dNext', 'chevron-right', t('nextDay'), openIdx >= n - 1);
+      (chips ? `<div class="dchips">${chips}</div>` : '');
+    /* PER-61: one bar at the bottom of the panel for the previous and next day, always in view (replaces the arrows up here and the buttons at the end of the day) */
+    const go = (id, k, lab, cls) => { const x = E[openIdx + k], d = x ? esc(fd(x.date)) : ''; return `<button type="button" class="btn ${cls}" id="${id}" aria-label="${esc(lab)}${x ? ', ' + d : ''}"${x ? '' : ' disabled'}>${k < 0 ? I('chevron-left', 18, 2) : ''}<span>${d}</span>${k > 0 ? I('chevron-right', 18, 2) : ''}</button>`; };
+    $('#daybar').innerHTML = go('dPrev', -1, t('prevDay'), 'line') + `<span class="dbno">${esc(dayInTxt(e))}</span>` + go('dNext', 1, t('nextDay'), 'ink');
     /* r7.1: share one day (the link opens that day; readers still sign in) */
     $('#dShare').onclick = async () => { const url = location.origin + location.pathname + '#' + TRIP.id + '/' + e.date, tt = `${fd(e.date)} · ${plain(e.title || '')}`;
       try { if (navigator.share) { await navigator.share({ title: tt, url }); return; } await navigator.clipboard.writeText(url); shareNote('Link kopiert'); } catch (x) { /* cancelled */ } };
@@ -1449,19 +1456,18 @@
     const e = TRIP.entries[i], r = rowEls[i]; if (!r) return; const bd = $('.pad', r);
     $('.rowhead', r).setAttribute('aria-expanded', 'true');
     const media = mediaList(i);
-    let h = '', after = '';
-    /* hero photo + 3-column grid below the text */
-    const pb1 = (m, k, w, hh, sz) => `<button data-k="${k}" aria-label="${m.vid ? t('video') : t('photo')} ${k + 1} ${t('openIt')}">${m.vid ? `<video class="fi ld" width="${w}" height="${hh}" preload="metadata" muted playsinline src="${esc(Api.video(m.src))}#t=0.1"></video>` : `<img${FI} width="${w}" height="${hh}" ${k === 0 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" srcset="${Mini.srcset(m.src)}" sizes="${sz}" src="${Mini.img(m.src, 480)}" alt="">`}${m.vid ? `<i class="vp">${I('play', 14, 2.4)}</i>` : ''}${''}</button>`;
+    let h = '';
+    /* PER-61 (draft 2B): a mosaic of the day above the text, one big photo and up to two small ones; the last small one
+       says how many more there are, every tile opens the viewer with all photos of the day */
+    const pb1 = (m, k, w, hh, sz, more) => `<button data-k="${k}" aria-label="${m.vid ? t('video') : t('photo')} ${k + 1} ${t('openIt')}${more ? ', ' + esc(t('nPhotos', media.length)) : ''}">${m.vid ? `<video class="fi ld" width="${w}" height="${hh}" preload="metadata" muted playsinline src="${esc(Api.video(m.src))}#t=0.1"></video>` : `<img${FI} width="${w}" height="${hh}" ${k === 0 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" srcset="${Mini.srcset(m.src)}" sizes="${sz}" src="${Mini.img(m.src, 480)}" alt="">`}${m.vid && !more ? `<i class="vp">${I('play', 14, 2.4)}</i>` : ''}${more ? `<i class="more">+${more}</i>` : ''}</button>`;
     if (media.length) {
-      h += `<div class="hero">${pb1(media[0], 0, 400, 300, '100vw')}</div>`;if (media.length > 1) after = `<div class="pgrid">${media.slice(1).map((m, k) => pb1(m, k + 1, 160, 160, '33vw')).join('')}</div>`;
+      const n = Math.min(media.length, 3);
+      h += `<div class="mosaic m${n}">${media.slice(0, n).map((m, k) => pb1(m, k, k ? 240 : 480, k ? 240 : 360, k ? '33vw' : n > 1 ? '66vw' : '100vw', k === 2 && media.length > 3 ? media.length - 3 : 0)).join('')}</div>`;
     }
     h += `<div class="txt">${txtHTML(e)}</div>`;
     if (S.lang === 'hu') h += `<div class="note">${t('untr')}</div>`;
-    h += after + details(e, i) + social(e);
-    /* PER-24: big previous / next day buttons at the end of a day */
-    h += `<div class="daynav"><button type="button" class="btn line" data-go="-1"${i <= 0 ? ' disabled' : ''}>${I('chevron-left', 20, 2)}<span>${esc(t('prevDay'))}</span></button><button type="button" class="btn line" data-go="1"${i >= TRIP.entries.length - 1 ? ' disabled' : ''}><span>${esc(t('nextDay'))}</span>${I('chevron-right', 20, 2)}</button></div>`;
+    h += details(e, i) + social(e);
     bd.innerHTML = h;
-    $$('.daynav button', bd).forEach(b => b.onclick = () => toggleRow(i + +b.dataset.go));
     if (instant) r.classList.add('open'); else if (!r.classList.contains('open')) requestAnimationFrame(() => requestAnimationFrame(() => r.classList.add('open')));
     $$('button[data-k]', bd).forEach(b => b.onclick = ev => { ev.stopPropagation(); lightbox(media, +b.dataset.k, b); });
     fillLike(bd, e);
