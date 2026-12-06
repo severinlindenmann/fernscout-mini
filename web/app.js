@@ -2262,13 +2262,19 @@
   async function afterSignIn() { authStep = 'choice'; looking = false; stopReplay(); await loadData(); applyAccess(); }
   /* PER-72 (owner, iPhone): with the keyboard open iOS pushed the e-mail field up under the browser bar. While a field of
      the sign-in panel has the focus and the keyboard covers the screen, the panel fills exactly the part that is still
-     visible (the visual viewport), the big title steps aside and the field scrolls into the middle of that part. */
+     visible (the visual viewport), the big title steps aside and the field with its label and the send button below it
+     scrolls into the middle of that part (when all of it does not fit: the field at the top). iOS also scrolls the page
+     under the keyboard (offsetTop > 0): the panel follows that, so it always sits in the visible part. */
   function kbFit() {
     const vv = window.visualViewport, land = $('#landing'); if (!vv || !land) return;
     const el = document.activeElement, kb = innerHeight - vv.height, open = !desktop() && !land.hidden && kb > 120 && !!el && land.contains(el) && el.matches('input, textarea');
     document.documentElement.classList.toggle('kbopen', open);
     land.style.top = open ? Math.round(vv.offsetTop) + 'px' : ''; land.style.bottom = open ? Math.round(Math.max(0, innerHeight - vv.offsetTop - vv.height)) + 'px' : '';
-    if (open) requestAnimationFrame(() => { const ln = $('.ln', land), r = el.getBoundingClientRect(), b = ln.getBoundingClientRect(); ln.scrollTop += (r.top + r.height / 2) - (b.top + b.height / 2); });
+    if (open) requestAnimationFrame(() => {
+      const ln = $('.ln', land), f = el.form, lab = el.id && f ? f.querySelector(`label[for="${el.id}"]`) : null, go = f ? f.querySelector('button[type=submit]') : null;
+      const r = el.getBoundingClientRect(), b = ln.getBoundingClientRect(), top = Math.min(r.top, lab ? lab.getBoundingClientRect().top : r.top), bot = Math.max(r.bottom, go ? go.getBoundingClientRect().bottom : r.bottom);
+      ln.scrollTop += bot - top <= b.height - 24 ? (top + bot) / 2 - (b.top + b.height / 2) : top - b.top - 12;
+    });
   }
   if (window.visualViewport) { visualViewport.addEventListener('resize', kbFit); visualViewport.addEventListener('scroll', kbFit); }
   document.addEventListener('focusin', () => setTimeout(kbFit, 60)); document.addEventListener('focusout', () => setTimeout(kbFit, 60));

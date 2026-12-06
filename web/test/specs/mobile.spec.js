@@ -72,22 +72,31 @@ test('PER-71: trip list rows line up and badges are not cut', async ({ page }) =
 });
 
 /* PER-72: on the iPhone the keyboard hid the e-mail field. Chromium has no on-screen keyboard, so the test stands in a
-   visual viewport the size of the screen above an iPhone keyboard (336 px) and checks the field is inside it. */
-test('PER-72: the e-mail field stays visible above the keyboard', async ({ page }) => {
+   visual viewport the size of the screen above an iPhone keyboard and checks the field and the send button are inside
+   it. iOS also scrolls the page under the keyboard (offsetTop > 0, what the owner saw): that case is checked too, and on
+   a small phone (iPhone SE). */
+test('PER-72: the e-mail field and the send button stay visible above the keyboard', async ({ page }) => {
   test.skip(page.viewportSize().width >= 900, 'phones only');
   await page.addInitScript(() => {
-    const vv = new EventTarget(); let h = innerHeight; Object.defineProperties(vv, { height: { get: () => h }, width: { get: () => innerWidth }, offsetTop: { value: 0 }, offsetLeft: { value: 0 }, scale: { value: 1 } });
-    vv.setKb = px => { h = innerHeight - px; vv.dispatchEvent(new Event('resize')); };
+    const vv = new EventTarget(); let h = innerHeight, top = 0; Object.defineProperties(vv, { height: { get: () => h }, width: { get: () => innerWidth }, offsetTop: { get: () => top }, offsetLeft: { value: 0 }, scale: { value: 1 } });
+    vv.setKb = (px, off = 0) => { h = innerHeight - px; top = off; vv.dispatchEvent(new Event('resize')); vv.dispatchEvent(new Event('scroll')); };
     Object.defineProperty(window, 'visualViewport', { value: vv });
   });
   await blankTiles(page); await page.goto('/'); await page.waitForTimeout(2500);
   await page.locator('#aIn').click(); await page.waitForTimeout(500);
-  await page.locator('#amail').focus(); await page.evaluate(() => visualViewport.setKb(336)); await page.waitForTimeout(400);
-  const r = await page.evaluate(() => { const b = document.querySelector('#amail').getBoundingClientRect(); return { top: b.top, bottom: b.bottom, vh: visualViewport.height, kb: document.documentElement.classList.contains('kbopen') }; });
-  expect(r.kb, 'the page knows the keyboard is open').toBe(true);
-  expect(r.top, 'field top inside the visible part').toBeGreaterThanOrEqual(0);
-  expect(r.bottom, 'field bottom above the keyboard').toBeLessThanOrEqual(r.vh);
+  const seen = () => page.evaluate(() => { const vv = visualViewport, inside = el => { const b = el.getBoundingClientRect(); return b.top >= vv.offsetTop - 0.5 && b.bottom <= vv.offsetTop + vv.height + 0.5; };
+    return { kb: document.documentElement.classList.contains('kbopen'), field: inside(document.querySelector('#amail')), send: inside(document.querySelector('#af4 button[type=submit]')) }; });
+  /* [screen width, height, keyboard with its bar, how far iOS scrolled the page] */
+  for (const [w, hgt, kb, off] of [[390, 844, 336, 0], [390, 844, 336, 260], [375, 667, 300, 200]]) {
+    await page.setViewportSize({ width: w, height: hgt }); await page.waitForTimeout(300);
+    await page.locator('#amail').focus(); await page.evaluate(([k, o]) => visualViewport.setKb(k, o), [kb, off]); await page.waitForTimeout(400);
+    expect(await seen(), `${w}x${hgt}, keyboard ${kb}px, page scrolled ${off}px: field and send button visible`).toEqual({ kb: true, field: true, send: true });
+    if (off === 260) await page.screenshot({ path: test.info().outputPath('per72-keyboard.png') });
+    await page.evaluate(() => { document.activeElement.blur(); visualViewport.setKb(0); }); await page.waitForTimeout(300);
+  }
+  await page.locator('#amail').focus(); await page.evaluate(() => visualViewport.setKb(336, 260)); await page.waitForTimeout(400);
   await page.locator('#amail').fill('test@example.ch'); /* typing keeps working */
+  expect(await page.locator('#amail').inputValue()).toBe('test@example.ch');
   await page.evaluate(() => { document.activeElement.blur(); visualViewport.setKb(0); }); await page.waitForTimeout(300);
   expect(await page.evaluate(() => document.documentElement.classList.contains('kbopen')), 'back to normal after the keyboard').toBe(false);
 });
