@@ -78,3 +78,17 @@ test('PER-72: the e-mail field stays visible above the keyboard', async ({ page 
   await page.evaluate(() => { document.activeElement.blur(); visualViewport.setKb(0); }); await page.waitForTimeout(300);
   expect(await page.evaluate(() => document.documentElement.classList.contains('kbopen')), 'back to normal after the keyboard').toBe(false);
 });
+
+/* PER-73: the 2027 plan says when we expect to be where, and marks where we are. The clock is set into the trip. */
+test('PER-73: plan stops show their dates and the stop of today is marked', async ({ page }) => {
+  await blankTiles(page); await open(page);
+  await page.clock.setSystemTime(new Date('2027-03-05T10:00:00Z')); await page.reload(); await page.waitForTimeout(2500);
+  await page.locator('#title').first().click(); await page.waitForTimeout(800);
+  await page.locator('#tsb .trip[data-plan]').click(); await page.waitForTimeout(1500);
+  await expect(page.locator('.planv .cd2 span')).toContainText('2027');
+  const rows = await page.$$eval('.stops li', ls => ls.map(l => ({ c: l.className, t: l.innerText })));
+  expect(rows[0].c, 'the first stop (1.–3. March) is over').toContain('past');
+  expect(rows[0].t, 'a stop shows its dates').toMatch(/1\.\s*[–-]\s*3\./);
+  expect(rows[1].c, 'the second stop (4.–6. March) is today').toContain('now');
+  await expect(page.locator('.stops li.now .nowtag')).toHaveText('Jetzt hier');
+});

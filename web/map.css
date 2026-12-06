@@ -124,6 +124,11 @@ html:root #ctl button::before{content:'';position:absolute;inset:-4px 0}
 .stops .pm{font-size:0.9375rem;color:var(--sv-ink);flex:none;text-align:right}
 .stops .pm small{font-size:0.875rem;color:var(--sv-muted);font-variant-numeric:tabular-nums}
 .stops li.opt .pn{color:var(--sv-muted)}
+/* PER-73: where we are in the plan: today's stop marked, earlier stops quieter */
+.stops li.past .pn,.stops li.past .pm{color:var(--sv-muted)}
+.stops li.now .pgo{background:var(--sv-surface-2)}
+.stops .nowtag{font-style:normal;font-size:0.75rem;font-weight:600;white-space:nowrap;padding:1px 7px;margin-left:6px;border-radius:6px;vertical-align:2px;background:color-mix(in srgb,var(--sv-accent) 14%,transparent);color:color-mix(in srgb,var(--sv-accent) 62%,var(--sv-text))}
+.stops .pm{white-space:nowrap}
 .stops li.opt em{font-style:normal;font-size:0.75rem;font-weight:600;color:var(--sv-warn);border:1px dashed var(--sv-warn);border-radius:999px;padding:1px 7px;margin-left:6px;vertical-align:2px}
 .pmark{background:none;border:0}
 .pmark i{position:absolute;left:-11px;top:-11px;width:22px;height:22px;border-radius:50%;box-shadow:0 0 0 2px var(--sv-accent);animation:pmk .5s cubic-bezier(.2,.8,.2,1)}

@@ -129,7 +129,7 @@
       nameWhy: 'Damit wir sehen, wer kommentiert.', namePh: 'z. B. Grosi', go: 'Los geht\'s', goLong: 'Weiter zur Reise', later: 'Später',
       guestSub: 'Gastzugang zu dieser Reise', leaveGuest: 'Gastzugang verlassen', settings: 'Einstellungen', yourName: n => `Dein Name: ${n}`, change: 'Ändern', watchAs: n => `Du schaust als: ${n}`, roleGuest: 'Rolle: Gast',
       lastIn: (c, a) => `Zuletzt in ${c} · ${a}`, localTime: (tm, w) => `Ortszeit ${tm}${w ? ' · ' + w : ''}`, backSince: d => `Zurück seit ${d}`, nDaysS: n => `${n} Tage`, nowHome: 'Jetzt wieder in Zürich',
-      tapDay: 'Tippe auf einen Tag', seeAll: 'Alle ansehen', chipAll: n => `1 / ${n} · Alle Fotos`, sunS: 'Sonne', details: 'Details', lSun: 'Sonne', lWay: 'Weg', lSpend: 'Ausgaben', lCo2: 'CO₂', onMap: 'Auf der Karte', photoGone: 'Foto nicht verfügbar',
+      tapDay: 'Tippe auf einen Tag', seeAll: 'Alle ansehen', chipAll: n => `1 / ${n} · Alle Fotos`, sunS: 'Sonne', details: 'Details', lSun: 'Sonne', lWay: 'Weg', lSpend: 'Ausgaben', lCo2: 'CO₂', onMap: 'Auf der Karte', photoGone: 'Foto nicht verfügbar', nowHere: 'Jetzt hier', planSpan: (a, b, n) => `${a} – ${b} · ${n} Stationen`,
       commentBtn: 'Kommentieren', comments: 'Kommentare', you: 'du', and: 'und', others: n => `${n} andere`, newest: 'Neuester Tag', auto: 'Automatisch', neu: 'neu', hide: 'Schliessen',
       inviteNote: 'Das ist ein Einladungslink: Wer ihn hat, kann sich damit anmelden. Gib ihn nur an Leute weiter, die mitlesen sollen.', tooMany: 'Zu viele Versuche. Bitte warte eine Stunde und versuch es dann nochmals.', linkOld: 'Dieser Link ist abgelaufen oder wurde schon benutzt. Lass dir einen neuen schicken.', noTrip: n => `Hallo ${n}. Hier gibt es für dich noch keine Reise. Schau bald wieder vorbei.`,
       codeWrong: 'Der Code stimmt nicht oder ist abgelaufen.', offline: 'Keine Verbindung. Bitte versuch es nochmals.', mailBad: 'Diese E-Mail-Adresse sieht nicht vollständig aus.',
@@ -142,7 +142,7 @@
       nameWhy: 'So we can see who comments.', namePh: 'e.g. Grosi', go: 'Let\'s go', goLong: 'Continue to the trip', later: 'Later',
       guestSub: 'Guest access to this trip', leaveGuest: 'Leave guest access', settings: 'Settings', yourName: n => `Your name: ${n}`, change: 'Change', watchAs: n => `You are viewing as: ${n}`, roleGuest: 'Role: guest',
       lastIn: (c, a) => `Last seen in ${c} · ${a}`, localTime: (tm, w) => `Local time ${tm}${w ? ' · ' + w : ''}`, backSince: d => `Back since ${d}`, nDaysS: n => `${n} days`, nowHome: 'Now back in Zurich',
-      tapDay: 'Tap a day', seeAll: 'See all', chipAll: n => `1 / ${n} · All photos`, sunS: 'Sun', details: 'Details', lSun: 'Sun', lWay: 'Route', lSpend: 'Spending', lCo2: 'CO₂', onMap: 'On the map', photoGone: 'Photo not available',
+      tapDay: 'Tap a day', seeAll: 'See all', chipAll: n => `1 / ${n} · All photos`, sunS: 'Sun', details: 'Details', lSun: 'Sun', lWay: 'Route', lSpend: 'Spending', lCo2: 'CO₂', onMap: 'On the map', photoGone: 'Photo not available', nowHere: 'We are here', planSpan: (a, b, n) => `${a} – ${b} · ${n} stops`,
       commentBtn: 'Comment', comments: 'Comments', you: 'you', and: 'and', others: n => `${n} others`, newest: 'Latest day', auto: 'Automatic', neu: 'new', hide: 'Close',
       inviteNote: 'This is an invite link: anyone who has it can sign in with it. Share it only with people who should read along.', tooMany: 'Too many tries. Please wait an hour and try again.', linkOld: 'This link has expired or was already used. Ask for a new one.', noTrip: n => `Hello ${n}. There is no trip for you here yet. Come back soon.`,
       codeWrong: 'That code is wrong or has expired.', offline: 'No connection. Please try again.', mailBad: 'This e-mail address does not look complete.',
@@ -155,7 +155,7 @@
       guestSub: 'Vendéghozzáférés ehhez az utazáshoz', leaveGuest: 'Kilépés a vendéghozzáférésből', settings: 'Beállítások', yourName: n => `A neved: ${n}`, change: 'Módosítás', watchAs: n => `Így nézed: ${n}`, roleGuest: 'Szerep: vendég',
       lastIn: (c, a) => `Utoljára: ${c} · ${a}`, localTime: (tm, w) => `Helyi idő ${tm}${w ? ' · ' + w : ''}`, backSince: d => `Itthon ${d} óta`, nDaysS: n => `${n} nap`, nowHome: 'Most újra Zürichben',
       tapDay: 'Koppints egy napra', seeAll: 'Összes megtekintése', chipAll: n => `1 / ${n} · Összes fotó`, sunS: 'Nap', details: 'Részletek', lSun: 'Nap', lWay: 'Út', lSpend: 'Kiadások', lCo2: 'CO₂',
-      onMap: 'A térképen', photoGone: 'A fotó nem érhető el', commentBtn: 'Hozzászólás', comments: 'Hozzászólások', you: 'te', and: 'és', others: n => `további ${n} ember`, newest: 'Legújabb nap', auto: 'Automatikus', neu: 'új', hide: 'Bezárás',
+      onMap: 'A térképen', photoGone: 'A fotó nem érhető el', nowHere: 'Itt vagyunk', planSpan: (a, b, n) => `${a} – ${b} · ${n} állomás`, commentBtn: 'Hozzászólás', comments: 'Hozzászólások', you: 'te', and: 'és', others: n => `további ${n} ember`, newest: 'Legújabb nap', auto: 'Automatikus', neu: 'új', hide: 'Bezárás',
       inviteNote: 'Ez egy meghívólink: bárki, akinél megvan, bejelentkezhet vele. Csak azokkal oszd meg, akiknek szintén olvasniuk kell.', tooMany: 'Túl sok próbálkozás. Kérlek, várj egy órát, és próbáld újra.', linkOld: 'Ez a link lejárt vagy már felhasználták. Kérj egy újat.', noTrip: n => `Szia ${n}! Itt még nincs utazás számodra. Nézz vissza hamarosan.`,
       codeWrong: 'A kód nem helyes vagy lejárt.', offline: 'Nincs kapcsolat. Kérlek, próbáld újra.', mailBad: 'Ez az e-mail-cím nem tűnik teljesnek.', sendFail: 'Ez nem sikerült. Kérlek, próbáld újra.', heartsN: n => `${n} szív`,
     },
@@ -235,7 +235,7 @@
   /* town for the "Jetzt" line: the place name from the geocoder can be a terminal or a park */
   const CITIES = [['Bangkok', 13.75, 100.5], ['Phuket', 7.9, 98.4], ['Zürich', 47.37, 8.54], ['Budapest', 47.5, 19.04], ['Hanoi', 21.03, 105.85], ['Ho-Chi-Minh-Stadt', 10.78, 106.7], ['Tokyo', 35.68, 139.69], ['Lima', -12.05, -77.04]];
   const town = e => { const c = e.ll && CITIES.map(([n, la, lo]) => [n, Mini.dist(e.ll, [la, lo])]).sort((a, b) => a[1] - b[1])[0]; return c && c[1] < 80 ? c[0] : plain((e.place || '').split(',')[0]); };
-  const daysTo = d => Math.round((new Date(d + 'T12:00:00') - new Date("2026-11-28T12:00:00")) / 864e5);
+  const daysTo = d => Math.round((new Date(d + 'T12:00:00') - new Date(TODAY + 'T12:00:00')) / 864e5); /* PER-73: was the mockup's frozen 28 Nov 2026 */
   /* local clock of a place (UTC offset from the longitude; the weather service gives the real one where it is needed) */
   const placeNow = (lon, shiftH = 0, offS = null) => {
     const d = new Date(Date.now() + ((offS != null ? offS / 3600 : Math.round(lon / 15)) - shiftH) * 36e5);
@@ -1612,7 +1612,7 @@
     /* place line */
     let ph;
     if (fin)
-      ph = `<div class="wplace">${place} heute</div><div class="wdate">${esc(new Date("2026-11-28T12:00:00").toLocaleDateString(loc(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))} · am letzten Reiseort</div>`;
+      ph = `<div class="wplace">${place} heute</div><div class="wdate">${esc(new Date(TODAY + 'T12:00:00').toLocaleDateString(loc(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))} · am letzten Reiseort</div>`;
     else
       ph = `<div class="wplace">${place}<span class="muted">, ${lt}${clk}</span></div>`;
     const cond = wxText(c.weather_code), ic0 = Mini.wxIcon(c.weather_code);
@@ -1624,7 +1624,7 @@
   /* + owner (r6): after 'Bangkok heute' and the trip's own weather, what the next places will bring (climate values of the plan stops) */
   function planOutlook() {
     if (!PLAN || !PLAN.length) return '';
-    const yr = 2027, start = new Date("2027-" + PLAN[0].from + 'T12:00:00'), dd = Math.max(0, Math.round((start - new Date("2026-11-28T12:00:00")) / 864e5));
+    const yr = 2027, start = new Date("2027-" + PLAN[0].from + 'T12:00:00'), dd = Math.max(0, Math.round((start - new Date(TODAY + 'T12:00:00')) / 864e5));
     const f = md => new Date("2027-" + md + 'T12:00:00').toLocaleDateString(loc(), { day: 'numeric', month: 'short' }).replace('.', '');
     const ic = s => s.rain >= 35 ? 'cloud-rain' : s.rain >= 20 ? 'cloud-sun' : 'sun';
     const rows = PLAN.slice(0, 8).map(s => `<div class="po"><span class="pn"><b>${esc(s.n)}</b><small>${esc(f(s.from))}${s.to !== s.from ? '–' + esc(f(s.to)) : ''}</small></span><span class="pi">${I(ic(s), 20, 1.6)}</span><span class="pt">${deg(s.tn)} / ${deg(s.tx)}</span><span class="pr">${num(s.rain)} %</span></div>`).join('');
@@ -1872,8 +1872,16 @@
     const back = LIVET ? `<button class="ghostlink" id="planBack">${I('arrow-left', 16, 2)}<span>${esc(t('backTo', LIVET.title))}</span></button>` : '';
     const all = PLAN.map((s2, i) => ({ ...s2, k: 'p' + i })).concat(OPTS.map((o, i) => ({ ...o, k: 'o' + i, opt: true }))).sort((a, b) => a.from.localeCompare(b.from) || (a.opt ? 1 : 0) - (b.opt ? 1 : 0));
     const wxs = s2 => s2.tx != null ? `<small>${Math.round(s2.tn)}–${deg(s2.tx)}</small>` : '';
-    const rows = all.map(s2 => `<li${s2.opt ? ' class="opt"' : ''}><button type="button" class="pgo" data-k="${s2.k}"><span class="pn">${esc(s2.n)}${s2.opt ? ' <em>offen</em>' : ''}<small>${esc(s2.opt ? s2.why || cName(s2.c) : cName(s2.c))}</small></span><span class="pm">${esc(mon(s2))}${wxs(s2)}</span></button></li>`).join('');
-    pb.innerHTML = `<div class="planv"><div class="cd2"><b>${t('planLeft', left)}</b></div><ul class="stops">${rows}</ul>${back}</div>`;
+    /* PER-73 (owner): when we expect to be where, and where we are now: dates and days per stop, the stop of today
+       marked (earlier ones quieter), and the expected start and end of the whole trip on top */
+    const iso = md => '2027-' + md, when = s2 => s2.from ? shortRange(iso(s2.from), iso(s2.to || s2.from)) : mon(s2);
+    const stat = s2 => s2.opt || !s2.from ? '' : iso(s2.to || s2.from) < TODAY ? 'past' : iso(s2.from) <= TODAY ? 'now' : '';
+    const ends = PLAN.filter(x => x.from), last = ends.reduce((m, x) => (x.to || x.from) > m ? (x.to || x.from) : m, ''), lf = (d, y) => new Date(iso(d) + 'T12:00:00').toLocaleDateString(loc(), y ? { day: 'numeric', month: 'long', year: 'numeric' } : { day: 'numeric', month: 'long' });
+    const span = ends.length ? `<span>${esc(uiT('planSpan', lf(ends[0].from), lf(last, 1), PLAN.length))}</span>` : '';
+    const rows = all.map(s2 => { const st = stat(s2), cls = [s2.opt ? 'opt' : '', st].filter(Boolean).join(' ');
+      return `<li${cls ? ` class="${cls}"` : ''}><button type="button" class="pgo" data-k="${s2.k}"${st === 'now' ? ' aria-current="location"' : ''}><span class="pn">${esc(s2.n)}${s2.opt ? ' <em>offen</em>' : ''}${st === 'now' ? ` <i class="nowtag">${esc(uiT('nowHere'))}</i>` : ''}<small>${esc(s2.opt ? s2.why || cName(s2.c) : cName(s2.c))}${!s2.opt && s2.d ? ' · ' + esc(t('nDays', s2.d)) : ''}</small></span><span class="pm">${esc(when(s2))}${wxs(s2)}</span></button></li>`; }).join('');
+    pb.innerHTML = `<div class="planv"><div class="cd2"><b>${left > 0 ? t('planLeft', left) : esc(t('plan'))}</b>${span}</div><ul class="stops">${rows}</ul>${back}</div>`;
+    { const cur = $('.stops li.now', pb); if (cur) requestAnimationFrame(() => { pb.scrollTop = Math.max(0, cur.offsetTop - 96); }); }
     const bk = $('#planBack');if (bk) bk.onclick = () => openTrip(LIVE);
     $$('.pgo', pb).forEach(b => b.onclick = () => { const x = all.find(y => y.k === b.dataset.k); if (x) { planGo([x.lat, shL(x.lon)], x.n); $$('.pgo.on', pb).forEach(o => o.classList.remove('on')); b.classList.add('on'); } });
   }
