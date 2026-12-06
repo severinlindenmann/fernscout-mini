@@ -110,6 +110,7 @@ One trip (`.json` is optional). `404` for a missing trip and, for visitors, for 
   "id": "…", "title": "…", "tagline": "…", "intro": "…", "accent": null, "from": "2026-11-01", "to": "2026-11-03",
   "vis": "public", "cover": "media/…", "people": ["Test"], "countries": ["CH"],
   "budget": {…}, "costTotalCHF": 120.5,
+  "booked": [{"label": "Flug Zürich–Bern", "amount": 80, "category": "flights", "currency": "CHF"}],
   "entries": [{
     "id": "2026-11-02-tag-2-am-see", "date": "2026-11-02", "time": "10:00", "tz": "Europe/Zurich",
     "title": "Am See", "title_en": "At the lake", "text": "…", "text_en": "…",
@@ -129,7 +130,9 @@ with the file; `null` when there is none. It is the file `trip.json` names in `"
 `figures/`), else `figures/<trip id>.svg`, else `figures/party-default.svg`, whichever exists first.
 Built from the folder (`trips/<id>/trip.json`, `entries/*.json` with `status: "published"`, `track.json`,
 `media/`) on each request and cached until a file changes, so a synced day shows at once.
-Visitors get no `budget`, `costTotalCHF` or entry `costs`, and only entries and media whose `vis` is `public`;
+`booked`: costs paid before the trip (flights, hotels booked ahead), from `trip.json` `costs.items`; always a list
+(empty when there are none). `costTotalCHF` counts the CHF costs of the days and of `booked`.
+Visitors get no `budget`, `costTotalCHF`, `booked` or entry `costs`, and only entries and media whose `vis` is `public`;
 `track`, `countries` and `cover` are built from those public days only (the route of a date that also has a
 guest entry stays hidden; `hasTrack` is false when no public piece is left). In the content files a `visibility`
 other than missing, `public` (or `trip` on days and media) counts as guest, so a typo never makes anything public.
