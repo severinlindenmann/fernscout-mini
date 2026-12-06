@@ -684,6 +684,8 @@ export type BookWarning = {
      */
     | "brought-back-for-gap"
     | "page-count"
+    /** fernscout-mini: a photo in the folder that could not be used (not a JPEG, unreadable). */
+    | "folder-photo"
     /**
      * A photograph the book did not print, and why — B1978.
      *

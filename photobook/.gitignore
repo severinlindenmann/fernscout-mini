@@ -1,3 +1,4 @@
 node_modules/
 src/app/mapdata/
 src/app/ingest/data/
+.photobook/

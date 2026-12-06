@@ -14,7 +14,11 @@ cd photobook
 npm install
 npm test          # fetches the map data once (see below), then vitest
 npm run typecheck
+npm run photobook -- build example/trip     # PDFs, preview.html and report.json in example/trip/.photobook/book/
 ```
+
+The input is the **standard photo folder**: `docs/photo-folder.md` (book.json, photos/, photos.json). A
+fernscout-mini trip works too: `npm run photobook -- build --trip <content-dir> <trip-id>`.
 
 ## Folders
 
@@ -25,6 +29,9 @@ npm run typecheck
 | `src/engine/postcardSpec.ts` | the millimetre unit `mm` the sizes use (Fernscout `paid/postcard/lib/postcard/spec.ts`) |
 | `src/engine/select.ts` | which photos are printed: screenshots, documents, dark, too small, near-duplicates (from Fernscout `source.ts`) |
 | `src/engine/print-fonts/` | Liberation Sans, embedded in every PDF (SIL OFL, see its `LICENSE`) |
+| `src/folder/` | the standard photo folder: format checks, reader, fernscout-mini trip reader, and the book input (`toBookSource`) |
+| `src/cli.ts` | the `photobook` command the skill runs |
+| `example/trip/` | a standard photo folder with generated pictures (`scripts/make-example.mjs`) |
 | `src/app/` | the few pieces of the Fernscout app the engine uses (figures, vehicles, map frame, basemap, places, country codes, EXIF, image hash) and small stand-ins (`config.ts`, `types.ts`, `validate/`) |
 | `test/` | Fernscout's photobook tests, imports moved; `test/fixtures/gradient.jpg` is a generated image |
 | `scripts/fetch-mapdata.mjs` | fetches the map data (below) |

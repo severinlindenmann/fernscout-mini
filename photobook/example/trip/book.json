@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "kind": "trip",
+  "title": "Example trip",
+  "subtitle": "Three days, generated pictures",
+  "names": [
+    "Alex",
+    "Sam"
+  ],
+  "language": "en",
+  "timezone": "Europe/Zurich"
+}
