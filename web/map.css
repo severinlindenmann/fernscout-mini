@@ -124,6 +124,11 @@ html:root #ctl button::before{content:'';position:absolute;inset:-4px 0}
 .stops .pm{font-size:0.9375rem;color:var(--sv-ink);flex:none;text-align:right}
 .stops .pm small{font-size:0.875rem;color:var(--sv-muted);font-variant-numeric:tabular-nums}
 .stops li.opt .pn{color:var(--sv-muted)}
+/* PER-73: where we are in the plan: today's stop marked, earlier stops quieter */
+.stops li.past .pn,.stops li.past .pm{color:var(--sv-muted)}
+.stops li.now .pgo{background:var(--sv-surface-2)}
+.stops .nowtag{font-style:normal;font-size:0.75rem;font-weight:600;white-space:nowrap;padding:1px 7px;margin-left:6px;border-radius:6px;vertical-align:2px;background:color-mix(in srgb,var(--sv-accent) 14%,transparent);color:color-mix(in srgb,var(--sv-accent) 62%,var(--sv-text))}
+.stops .pm{white-space:nowrap}
 .stops li.opt em{font-style:normal;font-size:0.75rem;font-weight:600;color:var(--sv-warn);border:1px dashed var(--sv-warn);border-radius:999px;padding:1px 7px;margin-left:6px;vertical-align:2px}
 .pmark{background:none;border:0}
 .pmark i{position:absolute;left:-11px;top:-11px;width:22px;height:22px;border-radius:50%;box-shadow:0 0 0 2px var(--sv-accent);animation:pmk .5s cubic-bezier(.2,.8,.2,1)}
@@ -206,6 +211,7 @@ body.replaying .head.figs .party svg{animation:figwalk .42s ease-in-out infinite
 .head.figs.lookC .disc{inset:10px;background:var(--red);box-shadow:0 0 0 3px var(--bg),0 1px 4px rgba(0,0,0,.3)}
 .head.figs.lookC .disc svg,.head.figs.lookD .disc{display:none}
 .stopn{display:grid;place-items:center}
+.stopn.tap{cursor:pointer}
 .stopn b{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--bg);color:var(--ink);font:700 11px/1 var(--f);box-shadow:0 0 0 1.5px var(--sv-ink),0 1px 3px rgba(0,0,0,.2)}
 .stopn.later b{color:var(--mute);box-shadow:0 0 0 1.5px var(--sv-line-strong)}
 .stopn.cur b{background:var(--red);color:#fff;box-shadow:0 0 0 3px var(--bg),0 1px 4px rgba(0,0,0,.3);width:24px;height:24px;font-size:12px}
@@ -342,11 +348,28 @@ html.lk .atag{background:color-mix(in srgb,var(--sv-accent,var(--red)) 14%,trans
 .allcard .t small{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 /* map credit: wraps instead of being cut */
 html.lk .leaflet-control-attribution{white-space:normal;text-overflow:clip;max-width:min(300px,calc(100vw - 180px))}
-/* badges always on their own small line under the title; selected trip = light background (rows clip anything outside them) */
-html.lk .atag,html.lk .ptag{display:table;margin:3px 0 1px}
+/* badges always on their own small line under the title, outside the clamped title so they are never cut (PER-71) */
+html.lk .atag,html.lk .ptag{display:table;margin:3px 0 1px;margin-left:0;white-space:nowrap}
 html.lk .trip.on::before{content:none}
-html.lk .trip.on{background:var(--sv-surface-2);border-radius:12px;margin-left:-8px;margin-right:-8px;padding-left:8px;padding-right:8px;width:calc(100% + 16px);border-bottom-color:transparent}
-html.lk:root .trip.on,html.lk:root .trip.two.on{padding-left:8px;padding-right:8px}
+/* PER-71 v2 (owner: 'not the same design, different sizes'; the first version still mixed cards and plain rows):
+   Alle Reisen, the plan and every trip are the same card: one background, 12 px inside, 8 px apart, a 56 px tile with
+   the same corner, title 1rem, one muted .875rem line and a 48 px slot on the right (route sketch or chevron, empty
+   when a trip has no line) so every text column is equally wide. The trip on the map gets an accent ring, not
+   another background or size. Titles and badges wrap, never cut. */
+html.lk .tsbody .trip,html.lk:root .tsbody .trip,html.lk:root .tsbody .trip.two,html.lk .tsbody .allbtn{display:flex;align-items:center;gap:12px;width:100%;min-height:80px;margin:0 0 8px;padding:12px;border:0;border-radius:14px;background:var(--sv-surface-2);box-shadow:none;content-visibility:visible}
+html.lk .tsbody .trip.on{box-shadow:inset 0 0 0 2px var(--sv-accent,var(--red))}
+html.lk .tsbody .trip img,html.lk .tsbody .trip .ph,html.lk .tsbody .allbtn .ph{width:56px;height:56px;border-radius:10px;flex:none;display:grid;place-items:center;color:var(--sv-muted);background:color-mix(in srgb,var(--sv-ink) 7%,transparent)}
+html.lk .tsbody .trip img{object-fit:cover;display:block}
+html.lk .tsbody .trip .m,html.lk .tsbody .allbtn>span{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+html.lk .tsbody .trip b,html.lk .tsbody .allbtn b{display:block;font-size:1rem;font-weight:600;line-height:1.25;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;-webkit-line-clamp:unset}
+html.lk .tsbody .trip small,html.lk:root .tsbody .trip.two small,html.lk .tsbody .allbtn small{display:block;font-size:.875rem;line-height:1.3;color:var(--sv-muted,var(--mute))}
+html.lk .tsbody .atag,html.lk .tsbody .ptag{display:inline-block;margin:1px 0;white-space:nowrap}
+html.lk .tsbody .ptag{background:color-mix(in srgb,var(--sv-ink) 9%,transparent)} /* the card is surface-2 too: the badge needs its own tint */
+html.lk .tsbody .skt,html.lk .tsbody .slot{flex:none;width:48px;height:40px;margin-left:0;display:grid;place-items:center;background:transparent}
+html.lk .tsbody .trip .skt .sk{width:48px;height:40px}
+html.lk .tsbody .slot{color:var(--sv-muted)}
+html.lk .tsbody .ysec>h3.yr{padding:16px 4px 8px}
+@media (max-width:379px){html.lk .tsbody .trip,html.lk:root .tsbody .trip,html.lk:root .tsbody .trip.two,html.lk .tsbody .allbtn{padding:10px;gap:10px}html.lk .tsbody .trip img,html.lk .tsbody .trip .ph,html.lk .tsbody .allbtn .ph{width:48px;height:48px}html.lk .tsbody .skt,html.lk .tsbody .slot,html.lk .tsbody .trip .skt .sk{width:40px;height:32px}}
 
 /* PER-25: smaller credit; folded to a round '©' after a few seconds, a tap opens it again */
 html.lk .leaflet-control-attribution{font-size:9px;cursor:pointer;transition:opacity .3s}

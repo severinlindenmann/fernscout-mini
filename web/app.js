@@ -20,7 +20,30 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const AC = () => Mini.accent();
   const cssv = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-  const FI = ' class="fi" onload="this.classList.add(\'ld\')" onerror="this.classList.add(\'ld\')"';
+  const FI = ' class="fi" onload="Mini.imgOk(this)" onerror="Mini.imgErr(this)"';
+  /* PER-70: a photo that fails (a slow resize, a dropped connection) asks again for the next smaller copy, then the
+     same copy once more; after that a calm placeholder instead of the browser's broken-image icon.
+     PER-77: the app can be offline for a minute or two (a restart for an update gives 502s), so behind the placeholder
+     the photo is asked for again after 4, 10, 20, 40 and 60 s and when the phone is back online; it then replaces it */
+  const LATER = [4, 10, 20, 40, 60];
+  const again = (im, u, r) => { im.loading = 'eager'; im.src = u.replace(/&r=\d+/, '') + '&r=' + r; };
+  Mini.imgOk = im => {
+    im.classList.add('ld'); const g = im.previousElementSibling;
+    if (g && g.classList.contains('fi-gone')) { g.remove(); im.hidden = false; const ph = im.closest('.ph'); if (ph) ph.classList.remove('gone'); }
+  };
+  Mini.imgErr = im => {
+    const u = im.currentSrc || im.getAttribute('src') || '', n = +(im.dataset.retry || 0), m = u.match(/([?&])w=(\d+)/);
+    if (m && n < 2) { im.dataset.retry = n + 1; const w = { 2000: 1280, 1280: 640 }[m[2]] || m[2]; im.removeAttribute('srcset');
+      again(im, u.replace(/([?&])w=\d+/, '$1w=' + w), n + 1); return; }
+    if (!im.hidden) {
+      const g = document.createElement('span'); g.className = 'fi-gone'; g.setAttribute('role', 'img'); g.setAttribute('aria-label', uiT('photoGone'));
+      g.innerHTML = I('camera', 22, 1.8) + `<em>${esc(uiT('photoGone'))}</em>`;
+      const ph = im.closest('.ph'); if (ph) ph.classList.add('gone'); im.hidden = true; im.before(g);
+    }
+    const k = +(im.dataset.later || 0); if (k >= LATER.length || !m) return; im.dataset.later = k + 1;
+    let t = 0; const go = () => { clearTimeout(t); removeEventListener('online', go); if (im.isConnected && im.hidden) again(im, u, 3 + k); };
+    t = setTimeout(go, LATER[k] * 1000); addEventListener('online', go);
+  };
 
   /* Americas shifted by 360 degrees so the 2027 plan crosses the Pacific */
   const shL = lon => lon < 0 ? lon + 360 : lon;
@@ -119,7 +142,7 @@
       nameWhy: 'Damit wir sehen, wer kommentiert.', namePh: 'z. B. Grosi', go: 'Los geht\'s', goLong: 'Weiter zur Reise', later: 'Später',
       guestSub: 'Gastzugang zu dieser Reise', leaveGuest: 'Gastzugang verlassen', settings: 'Einstellungen', yourName: n => `Dein Name: ${n}`, change: 'Ändern', watchAs: n => `Du schaust als: ${n}`, roleGuest: 'Rolle: Gast',
       lastIn: (c, a) => `Zuletzt in ${c} · ${a}`, localTime: (tm, w) => `Ortszeit ${tm}${w ? ' · ' + w : ''}`, nDaysS: n => `${n} Tage`, nowHome: 'Jetzt wieder in Zürich',
-      tapDay: 'Tippe auf einen Tag', seeAll: 'Alle ansehen', chipAll: n => `1 / ${n} · Alle Fotos`, sunS: 'Sonne', details: 'Details', lSun: 'Sonne', lWay: 'Weg', lSpend: 'Ausgaben', lCo2: 'CO₂', onMap: 'Auf der Karte',
+      tapDay: 'Tippe auf einen Tag', seeAll: 'Alle ansehen', chipAll: n => `1 / ${n} · Alle Fotos`, sunS: 'Sonne', details: 'Details', lSun: 'Sonne', lWay: 'Weg', lSpend: 'Ausgaben', lCo2: 'CO₂', onMap: 'Auf der Karte', photoGone: 'Foto nicht verfügbar', nowHere: 'Jetzt hier', planSpan: (a, b, n) => `${a} – ${b} · ${n} Stationen`,
       commentBtn: 'Kommentieren', comments: 'Kommentare', you: 'du', and: 'und', others: n => `${n} andere`, newest: 'Neuester Tag', auto: 'Automatisch', neu: 'neu', hide: 'Schliessen',
       inviteNote: 'Das ist ein Einladungslink: Wer ihn hat, kann sich damit anmelden. Gib ihn nur an Leute weiter, die mitlesen sollen.', tooMany: 'Zu viele Versuche. Bitte warte eine Stunde und versuch es dann nochmals.', linkOld: 'Dieser Link ist abgelaufen oder wurde schon benutzt. Lass dir einen neuen schicken.', noTrip: n => `Hallo ${n}. Hier gibt es für dich noch keine Reise. Schau bald wieder vorbei.`,
       codeWrong: 'Der Code stimmt nicht oder ist abgelaufen.', offline: 'Keine Verbindung. Bitte versuch es nochmals.', mailBad: 'Diese E-Mail-Adresse sieht nicht vollständig aus.',
@@ -132,7 +155,7 @@
       nameWhy: 'So we can see who comments.', namePh: 'e.g. Grosi', go: 'Let\'s go', goLong: 'Continue to the trip', later: 'Later',
       guestSub: 'Guest access to this trip', leaveGuest: 'Leave guest access', settings: 'Settings', yourName: n => `Your name: ${n}`, change: 'Change', watchAs: n => `You are viewing as: ${n}`, roleGuest: 'Role: guest',
       lastIn: (c, a) => `Last seen in ${c} · ${a}`, localTime: (tm, w) => `Local time ${tm}${w ? ' · ' + w : ''}`, nDaysS: n => `${n} days`, nowHome: 'Now back in Zurich',
-      tapDay: 'Tap a day', seeAll: 'See all', chipAll: n => `1 / ${n} · All photos`, sunS: 'Sun', details: 'Details', lSun: 'Sun', lWay: 'Route', lSpend: 'Spending', lCo2: 'CO₂', onMap: 'On the map',
+      tapDay: 'Tap a day', seeAll: 'See all', chipAll: n => `1 / ${n} · All photos`, sunS: 'Sun', details: 'Details', lSun: 'Sun', lWay: 'Route', lSpend: 'Spending', lCo2: 'CO₂', onMap: 'On the map', photoGone: 'Photo not available', nowHere: 'We are here', planSpan: (a, b, n) => `${a} – ${b} · ${n} stops`,
       commentBtn: 'Comment', comments: 'Comments', you: 'you', and: 'and', others: n => `${n} others`, newest: 'Latest day', auto: 'Automatic', neu: 'new', hide: 'Close',
       inviteNote: 'This is an invite link: anyone who has it can sign in with it. Share it only with people who should read along.', tooMany: 'Too many tries. Please wait an hour and try again.', linkOld: 'This link has expired or was already used. Ask for a new one.', noTrip: n => `Hello ${n}. There is no trip for you here yet. Come back soon.`,
       codeWrong: 'That code is wrong or has expired.', offline: 'No connection. Please try again.', mailBad: 'This e-mail address does not look complete.',
@@ -145,7 +168,7 @@
       guestSub: 'Vendéghozzáférés ehhez az utazáshoz', leaveGuest: 'Kilépés a vendéghozzáférésből', settings: 'Beállítások', yourName: n => `A neved: ${n}`, change: 'Módosítás', watchAs: n => `Így nézed: ${n}`, roleGuest: 'Szerep: vendég',
       lastIn: (c, a) => `Utoljára: ${c} · ${a}`, localTime: (tm, w) => `Helyi idő ${tm}${w ? ' · ' + w : ''}`, nDaysS: n => `${n} nap`, nowHome: 'Most újra Zürichben',
       tapDay: 'Koppints egy napra', seeAll: 'Összes megtekintése', chipAll: n => `1 / ${n} · Összes fotó`, sunS: 'Nap', details: 'Részletek', lSun: 'Nap', lWay: 'Út', lSpend: 'Kiadások', lCo2: 'CO₂',
-      onMap: 'A térképen', commentBtn: 'Hozzászólás', comments: 'Hozzászólások', you: 'te', and: 'és', others: n => `további ${n} ember`, newest: 'Legújabb nap', auto: 'Automatikus', neu: 'új', hide: 'Bezárás',
+      onMap: 'A térképen', photoGone: 'A fotó nem érhető el', nowHere: 'Itt vagyunk', planSpan: (a, b, n) => `${a} – ${b} · ${n} állomás`, commentBtn: 'Hozzászólás', comments: 'Hozzászólások', you: 'te', and: 'és', others: n => `további ${n} ember`, newest: 'Legújabb nap', auto: 'Automatikus', neu: 'új', hide: 'Bezárás',
       inviteNote: 'Ez egy meghívólink: bárki, akinél megvan, bejelentkezhet vele. Csak azokkal oszd meg, akiknek szintén olvasniuk kell.', tooMany: 'Túl sok próbálkozás. Kérlek, várj egy órát, és próbáld újra.', linkOld: 'Ez a link lejárt vagy már felhasználták. Kérj egy újat.', noTrip: n => `Szia ${n}! Itt még nincs utazás számodra. Nézz vissza hamarosan.`,
       codeWrong: 'A kód nem helyes vagy lejárt.', offline: 'Nincs kapcsolat. Kérlek, próbáld újra.', mailBad: 'Ez az e-mail-cím nem tűnik teljesnek.', sendFail: 'Ez nem sikerült. Kérlek, próbáld újra.', heartsN: n => `${n} szív`,
     },
@@ -225,7 +248,7 @@
   /* town for the "Jetzt" line: the place name from the geocoder can be a terminal or a park */
   const CITIES = [['Bangkok', 13.75, 100.5], ['Phuket', 7.9, 98.4], ['Zürich', 47.37, 8.54], ['Budapest', 47.5, 19.04], ['Hanoi', 21.03, 105.85], ['Ho-Chi-Minh-Stadt', 10.78, 106.7], ['Tokyo', 35.68, 139.69], ['Lima', -12.05, -77.04]];
   const town = e => { const c = e.ll && CITIES.map(([n, la, lo]) => [n, Mini.dist(e.ll, [la, lo])]).sort((a, b) => a[1] - b[1])[0]; return c && c[1] < 80 ? c[0] : plain((e.place || '').split(',')[0]); };
-  const daysTo = d => Math.round((new Date(d + 'T12:00:00') - new Date("2026-11-28T12:00:00")) / 864e5);
+  const daysTo = d => Math.round((new Date(d + 'T12:00:00') - new Date(TODAY + 'T12:00:00')) / 864e5); /* PER-73: was the mockup's frozen 28 Nov 2026 */
   /* local clock of a place (UTC offset from the longitude; the weather service gives the real one where it is needed) */
   const placeNow = (lon, shiftH = 0, offS = null) => {
     const d = new Date(Date.now() + ((offS != null ? offS / 3600 : Math.round(lon / 15)) - shiftH) * 36e5);
@@ -417,7 +440,13 @@
       /* FERN-37: the free area is what is right of the landing panel (its real edge, not a guessed 560 px), and the dot
          with its 'Zuletzt in' label (about 150 px to the right of the dot) is centred in it, not the dot alone */
       const ln = $('#landing .ln'), lr = ln ? Math.round(ln.getBoundingClientRect().right - mr.left) : 0;
-      return desktop() ? { tl: [Math.max(lr, 480) + 24, 40], br: [24 + 170, 40] } : { tl: [20, 40], br: [20, 330] };
+      if (desktop()) return { tl: [Math.max(lr, 480) + 24, 40], br: [24 + 170, 40] };
+      /* PER-74 (owner, iPhone with the browser bars): the panel is often taller than the 330 px this assumed and covered
+         half the dot; the dot goes in the middle of what is really free above the panel (at least 60 px of it) */
+      const lt = ln ? Math.round(mr.bottom - ln.getBoundingClientRect().top) : 330, free = Math.round(mr.height) - lt;
+      /* PER-74 (2nd round): the place line hangs about 47 px below the dot and the pulse about 20 px above it, so the pair is
+         centred, not the dot alone (28 px more room below than above) */
+      return free >= 150 ? { tl: [20, 40], br: [20, lt + 52] } : { tl: [20, 12], br: [20, Math.min(lt + 40, Math.round(mr.height) - 24)] }; /* a short screen: the middle of the strip that is left */
     }
     /* f25: the trip is fitted into the part of the map the reader sees (left of the panel), 64 px around, bottom above the timeline control */
     if (desktop()) return { tl: [64, 100], br: [Math.round(mr.right - pr.left) + 64, 104] };
@@ -554,7 +583,7 @@
     applyVisited();
     const n = TRIP.entries.length, play = o.play && !reduced();
     const from = play ? Math.max(0, Math.min(n - 2, o.from || 0)) : 0; /* PER-21: replay only the days that are new */
-    thread = Mini.thread(map, TRIP, { start: o.keep ? curIdx : play ? from : n - 1 });
+    thread = Mini.thread(map, TRIP, { start: o.keep ? curIdx : play ? from : n - 1, onStop: stranger() ? null : openFromMap });
     if (openIdx >= 0 && thread) thread.focus(TRIP.entries[openIdx].date);
     if (!o.keep) { const fr = overviewFrame(); fitB(fr.b, { fly: o.fly, pads: fr.pads, maxZoom: fr.maxZoom, duration: o.duration }); }
     if (TRIP.id === LIVE && PLAN) { planLayer = drawPlan(false); planVis(); }
@@ -1022,6 +1051,13 @@
       pinSig = '';renderPins();
     }); updateDayUI(i, true); focusDay(i); renderDayLabel();
     if (scrollList) { ignoreUntil = performance.now() + 800; setTab('days'); const r = rowEls[i]; if (r) $('#pbody').scrollTo({ top: r.offsetTop, behavior: reduced() ? 'auto' : 'smooth' }); }
+  }
+  /* PER-69 (owner): a tap on a day number on the map opens that day in the sheet */
+  function openFromMap(i) {
+    if (!TRIP || !TRIP.entries[i] || mapMode !== 'trip') return;
+    stopReplay(); if (!desktop() && snap === 'peek') setSnap('mid', { refocus: false });
+    if (tab !== 'days') setTab('days');
+    if (openIdx !== i) toggleRow(i);
   }
   function dismissHint() { if (S.hint) { S.hint = false; save(); } $('#hint').hidden = true; $$('.hbub').forEach(x => x.remove()); }
   /* no text, the newest row's date pulses once (600 ms) after the replay; */
@@ -1614,7 +1650,7 @@
     /* place line */
     let ph;
     if (fin)
-      ph = `<div class="wplace">${place} heute</div><div class="wdate">${esc(new Date("2026-11-28T12:00:00").toLocaleDateString(loc(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))} · am letzten Reiseort</div>`;
+      ph = `<div class="wplace">${place} heute</div><div class="wdate">${esc(new Date(TODAY + 'T12:00:00').toLocaleDateString(loc(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))} · am letzten Reiseort</div>`;
     else
       ph = `<div class="wplace">${place}<span class="muted">, ${lt}${clk}</span></div>`;
     const cond = wxText(c.weather_code), ic0 = Mini.wxIcon(c.weather_code);
@@ -1626,7 +1662,7 @@
   /* + owner (r6): after 'Bangkok heute' and the trip's own weather, what the next places will bring (climate values of the plan stops) */
   function planOutlook() {
     if (!PLAN || !PLAN.length) return '';
-    const yr = 2027, start = new Date("2027-" + PLAN[0].from + 'T12:00:00'), dd = Math.max(0, Math.round((start - new Date("2026-11-28T12:00:00")) / 864e5));
+    const yr = 2027, start = new Date("2027-" + PLAN[0].from + 'T12:00:00'), dd = Math.max(0, Math.round((start - new Date(TODAY + 'T12:00:00')) / 864e5));
     const f = md => new Date("2027-" + md + 'T12:00:00').toLocaleDateString(loc(), { day: 'numeric', month: 'short' }).replace('.', '');
     const ic = s => s.rain >= 35 ? 'cloud-rain' : s.rain >= 20 ? 'cloud-sun' : 'sun';
     const rows = PLAN.slice(0, 8).map(s => `<div class="po"><span class="pn"><b>${esc(s.n)}</b><small>${esc(f(s.from))}${s.to !== s.from ? '–' + esc(f(s.to)) : ''}</small></span><span class="pi">${I(ic(s), 20, 1.6)}</span><span class="pt">${deg(s.tn)} / ${deg(s.tx)}</span><span class="pr">${num(s.rain)} %</span></div>`).join('');
@@ -1811,14 +1847,15 @@
     const ctry = (tr.countries || []).filter(c => c !== 'CH'), cn = (ctry.length ? ctry : (tr.countries || [])).map(cName).join(', ');
     const tdx = `<span class="tdx"><span>${esc(t('nDays', nd))}</span><small>${esc(cn)}</small></span>${I('chevron-right', 16)}`;
     let sk = '';
-    if (ROUTES[tr.id]) sk = `<span class="skt${live ? ' cur' : ''}">${sketch2(ROUTES[tr.id], false, 72, 48, { pad: 8, stroke: 2 })}</span>`; /* no route line: no empty box */
-    return `<button class="${cls} two" data-id="${tr.id}">${img()}<span class="m"><b>${clean(noYear(tr.title))}${live ? `<span class="atag">${esc(t(LIVET && LIVET.to < TODAY ? 'tagLast' : 'tagOn'))}</span>` : ''}</b><small><span class="nw">${esc(shortRange(tr.from, to))}</span> <span class="nw">· ${esc(t('nDays', nd))}</span></small></span>${sk}</button>`;
+    if (ROUTES[tr.id]) sk = `<span class="skt${live ? ' cur' : ''}">${sketch2(ROUTES[tr.id], false, 72, 48, { pad: 8, stroke: 2 })}</span>`;
+    else if (Mini.LOOK) sk = '<span class="slot"></span>'; /* PER-71: no route line: an empty slot keeps the text column as wide as in every other row */
+    return `<button class="${cls} two" data-id="${tr.id}">${img()}<span class="m"><b>${clean(noYear(tr.title))}</b>${live ? `<span class="atag">${esc(t(LIVET && LIVET.to < TODAY ? 'tagLast' : 'tagOn'))}</span>` : ''}<small><span class="nw">${esc(shortRange(tr.from, to))} ·</span> <span class="nw">${esc(t('nDays', nd))}</span></small></span>${sk}</button>`;
     return `<button class="${cls}" data-id="${tr.id}">${img()}<span class="m"><b>${clean(tr.title)}</b><small>${esc(rangeTxt(tr.from, to))}</small><small>${t('nDays', nd)}</small></span>${sk}</button>`;
   }
   function planRow() {
     const left = daysTo('2027-03-01'), on = mapMode === 'plan' ? 'on' : '', pp = PLAN.map(s => [s.lat, shL(s.lon)]);
     const sk = `<span class="skt plan">${sketch2(pp, true, 72, 48, { pad: 8, stroke: 2 })}</span>`;
-    return `<button class="trip next ${on}" data-plan="1"><span class="ph">${I('globe', 22)}</span><span class="m"><b>${t('plan')}<span class="ptag">${esc(t('planned'))}</span></b><small>${esc(t('planStart', left))}</small></span>${sk}</button>`;
+    return `<button class="trip next ${on}" data-plan="1"><span class="ph">${I('globe', 22)}</span><span class="m"><b>${t('plan')}</b><span class="ptag">${esc(t('planned'))}</span><small>${esc(t('planShort', left))}</small></span>${sk}</button>`; /* PER-71: the short line fits one row on a phone */
     return `<button class="trip next ${on}" data-plan="1"><span class="ph">${I('globe', 22)}</span><span class="m"><b>${t('plan')}</b><small>${t('planShort', left)}</small></span>${sk}</button>`;
   }
   function tripsHTML() {
@@ -1858,7 +1895,7 @@
   function openTripsSheet() {
     if (!TRIP) return; /* only the plan is public: there is no other trip to pick */
     const m = tripsMeta();
-    openSheet(`<div class="shead tsh"><h2>${esc(t('tripsH'))}</h2><span class="muted">${esc(t('tripsSince', m.n, m.y))}</span><button class="round tsx" id="tsx" aria-label="${esc(t('close'))}">${I('x', 20, 2)}</button></div><div class="tsbody" id="tsb">${Mini.LOOK ? `<button class="allbtn" id="allGo">${I('globe', 20)}<span><b>${esc(t('allMap'))}</b><small>${esc((() => { const tt = INDEX.trips.filter(x => (x.from || '') <= TODAY), cc = new Set(tt.flatMap(x => x.countries || [])); return t('nTrips', tt.length) + ' · ' + t('nLands', cc.size); })())}</small></span>${I('chevron-right', 18)}</button>` : ''}${tripsHTML()}</div>`, null, 'tripsheet');
+    openSheet(`<div class="shead tsh"><h2>${esc(t('tripsH'))}</h2><span class="muted">${esc(t('tripsSince', m.n, m.y))}</span><button class="round tsx" id="tsx" aria-label="${esc(t('close'))}">${I('x', 20, 2)}</button></div><div class="tsbody" id="tsb">${Mini.LOOK ? `<button class="allbtn" id="allGo"><i class="ph">${I('globe', 22)}</i><span><b>${esc(t('allMap'))}</b><small>${esc((() => { const tt = INDEX.trips.filter(x => (x.from || '') <= TODAY), cc = new Set(tt.flatMap(x => x.countries || [])); return t('nTrips', tt.length) + ' · ' + t('nLands', cc.size); })())}</small></span><i class="slot">${I('chevron-right', 18)}</i></button>` : ''}${tripsHTML()}</div>`, null, 'tripsheet');
     const root = $('#tsb'); bindTrips(root, (id, el) => { popLayer(); setTimeout(() => tripsOpen(id, el), 280); });
     $('#tsx').onclick = popLayer;
     const ag = $('#allGo'); if (ag) ag.onclick = () => { popLayer(); setTimeout(openAll, 280); };
@@ -1874,8 +1911,16 @@
     const back = LIVET ? `<button class="ghostlink" id="planBack">${I('arrow-left', 16, 2)}<span>${esc(t('backTo', LIVET.title))}</span></button>` : '';
     const all = PLAN.map((s2, i) => ({ ...s2, k: 'p' + i })).concat(OPTS.map((o, i) => ({ ...o, k: 'o' + i, opt: true }))).sort((a, b) => a.from.localeCompare(b.from) || (a.opt ? 1 : 0) - (b.opt ? 1 : 0));
     const wxs = s2 => s2.tx != null ? `<small>${Math.round(s2.tn)}–${deg(s2.tx)}</small>` : '';
-    const rows = all.map(s2 => `<li${s2.opt ? ' class="opt"' : ''}><button type="button" class="pgo" data-k="${s2.k}"><span class="pn">${esc(s2.n)}${s2.opt ? ' <em>offen</em>' : ''}<small>${esc(s2.opt ? s2.why || cName(s2.c) : cName(s2.c))}</small></span><span class="pm">${esc(mon(s2))}${wxs(s2)}</span></button></li>`).join('');
-    pb.innerHTML = `<div class="planv"><div class="cd2"><b>${t('planLeft', left)}</b></div><ul class="stops">${rows}</ul>${back}</div>`;
+    /* PER-73 (owner): when we expect to be where, and where we are now: dates and days per stop, the stop of today
+       marked (earlier ones quieter), and the expected start and end of the whole trip on top */
+    const iso = md => '2027-' + md, when = s2 => s2.from ? shortRange(iso(s2.from), iso(s2.to || s2.from)) : mon(s2);
+    const stat = s2 => s2.opt || !s2.from ? '' : iso(s2.to || s2.from) < TODAY ? 'past' : iso(s2.from) <= TODAY ? 'now' : '';
+    const ends = PLAN.filter(x => x.from), last = ends.reduce((m, x) => (x.to || x.from) > m ? (x.to || x.from) : m, ''), lf = (d, y) => new Date(iso(d) + 'T12:00:00').toLocaleDateString(loc(), y ? { day: 'numeric', month: 'long', year: 'numeric' } : { day: 'numeric', month: 'long' });
+    const span = ends.length ? `<span>${esc(uiT('planSpan', lf(ends[0].from), lf(last, 1), PLAN.length))}</span>` : '';
+    const rows = all.map(s2 => { const st = stat(s2), cls = [s2.opt ? 'opt' : '', st].filter(Boolean).join(' ');
+      return `<li${cls ? ` class="${cls}"` : ''}><button type="button" class="pgo" data-k="${s2.k}"${st === 'now' ? ' aria-current="location"' : ''}><span class="pn">${esc(s2.n)}${s2.opt ? ' <em>offen</em>' : ''}${st === 'now' ? ` <i class="nowtag">${esc(uiT('nowHere'))}</i>` : ''}<small>${esc(s2.opt ? s2.why || cName(s2.c) : cName(s2.c))}${!s2.opt && s2.d ? ' · ' + esc(t('nDays', s2.d)) : ''}</small></span><span class="pm">${esc(when(s2))}${wxs(s2)}</span></button></li>`; }).join('');
+    pb.innerHTML = `<div class="planv"><div class="cd2"><b>${left > 0 ? t('planLeft', left) : esc(t('plan'))}</b>${span}</div><ul class="stops">${rows}</ul>${back}</div>`;
+    { const cur = $('.stops li.now', pb); if (cur) requestAnimationFrame(() => { pb.scrollTop = Math.max(0, cur.offsetTop - 96); }); }
     const bk = $('#planBack');if (bk) bk.onclick = () => openTrip(LIVE);
     $$('.pgo', pb).forEach(b => b.onclick = () => { const x = all.find(y => y.k === b.dataset.k); if (x) { planGo([x.lat, shL(x.lon)], x.n); $$('.pgo.on', pb).forEach(o => o.classList.remove('on')); b.classList.add('on'); } });
   }
@@ -2083,6 +2128,8 @@
   })();
 
   /* ---------- gallery: swipe, swipe down to close, double tap to zoom ---------- */
+  /* PER-70: the gallery asks for the copy the screen needs (a phone: 1280 px), not always the 2000 px one */
+  const lbW = () => Math.round(Math.min(2000, Math.max(innerWidth, innerHeight * 0.75) * (devicePixelRatio || 1)));
   function lightbox(media, k, origin) {
     const lb = $('#lb');let cur = k, z = 1, px = 0, py = 0;
     lb.style.background = '';
@@ -2094,7 +2141,7 @@
     const navB = (id, side, ic, lab) => `<button class="lbn" id="${id}"${side ? ` style="${side}"` : ''} aria-label="${lab}">${I(ic, 24)}</button>`;
     lb.innerHTML = `<button id="lbClose" aria-label="${t('close')}">${I('x', 24, 1.8)}</button>${'<div id="lbCount"></div>'}
       ${navB('lbPrev', 'left:16px', 'chevron-left', t('lbPrev')) + navB('lbNext', 'right:16px', 'chevron-right', t('lbNext'))}
-      <div id="lbTrack">${media.map((m, i) => `<div class="slide"><div class="ph">${m.vid ? `<video class="fi ld" controls playsinline preload="metadata" src="${esc(Api.video(m.src))}"></video>` : `<img${FI} ${i === k ? 'fetchpriority="high"' : Math.abs(i - k) < 2 ? '' : 'loading="lazy"'} decoding="async" src="${Mini.img(m.src)}" alt="" draggable="false">`}${ovHTML(m)}</div>${dotsHTML(i)}${capHTML(m)}</div>`).join('')}</div>
+      <div id="lbTrack">${media.map((m, i) => `<div class="slide"><div class="ph">${m.vid ? `<video class="fi ld" controls playsinline preload="metadata" src="${esc(Api.video(m.src))}"></video>` : `<img${FI} ${i === k ? 'fetchpriority="high"' : Math.abs(i - k) < 2 ? '' : 'loading="lazy"'} decoding="async" src="${Mini.img(m.src, lbW())}" alt="" draggable="false">`}${ovHTML(m)}</div>${dotsHTML(i)}${capHTML(m)}</div>`).join('')}</div>
       ${''}${''}`;
     showEl(lb);
     const tr = $('#lbTrack'), ph = () => $$('.slide .ph', tr)[cur], step = () => $('.slide', tr).offsetWidth + (parseFloat(getComputedStyle(tr).columnGap) || 0);
@@ -2235,6 +2282,24 @@
   }
   /* after a sign-in: load what a reader may see and open it */
   async function afterSignIn() { authStep = 'choice'; looking = false; stopReplay(); await loadData(); applyAccess(); }
+  /* PER-72 (owner, iPhone): with the keyboard open iOS pushed the e-mail field up under the browser bar. While a field of
+     the sign-in panel has the focus and the keyboard covers the screen, the panel fills exactly the part that is still
+     visible (the visual viewport), the big title steps aside and the field with its label and the send button below it
+     scrolls into the middle of that part (when all of it does not fit: the field at the top). iOS also scrolls the page
+     under the keyboard (offsetTop > 0): the panel follows that, so it always sits in the visible part. */
+  function kbFit() {
+    const vv = window.visualViewport, land = $('#landing'); if (!vv || !land) return;
+    const el = document.activeElement, kb = innerHeight - vv.height, open = !desktop() && !land.hidden && kb > 120 && !!el && land.contains(el) && el.matches('input, textarea');
+    document.documentElement.classList.toggle('kbopen', open);
+    land.style.top = open ? Math.round(vv.offsetTop) + 'px' : ''; land.style.bottom = open ? Math.round(Math.max(0, innerHeight - vv.offsetTop - vv.height)) + 'px' : '';
+    if (open) requestAnimationFrame(() => {
+      const ln = $('.ln', land), f = el.form, lab = el.id && f ? f.querySelector(`label[for="${el.id}"]`) : null, go = f ? f.querySelector('button[type=submit]') : null;
+      const r = el.getBoundingClientRect(), b = ln.getBoundingClientRect(), top = Math.min(r.top, lab ? lab.getBoundingClientRect().top : r.top), bot = Math.max(r.bottom, go ? go.getBoundingClientRect().bottom : r.bottom);
+      ln.scrollTop += bot - top <= b.height - 24 ? (top + bot) / 2 - (b.top + b.height / 2) : top - b.top - 12;
+    });
+  }
+  if (window.visualViewport) { visualViewport.addEventListener('resize', kbFit); visualViewport.addEventListener('scroll', kbFit); }
+  document.addEventListener('focusin', () => setTimeout(kbFit, 60)); document.addEventListener('focusout', () => setTimeout(kbFit, 60));
   function authRender(dir) {
     const box = $('#auth'); if (!box) return; const k = S.known;
     let h = '';
@@ -2404,7 +2469,7 @@
     if (st && !peek) { lan.classList.remove('leave'); lan.hidden = false; }
     else if (!lan.hidden) { lan.classList.add('leave'); lan._t = setTimeout(() => { lan.hidden = true; lan.classList.remove('leave'); }, reduced() ? 0 : 400); }
     ownerBar();
-    if (st) { started = false; stopReplay(); teaser(); if (!peek) authInit(); ourTime(); bootDone(); return; }
+    if (st) { started = false; stopReplay(); if (!peek) authInit(); teaser(); /* PER-74: frame the dot once the panel has its buttons and its real height */ ourTime(); bootDone(); return; }
     /* FERN-36: a reader with nothing to show (no trip yet, or the browser did not send the session) gets a line on the
        landing instead of a page that stops at an error */
     if (!TRIP && !PLAN) {

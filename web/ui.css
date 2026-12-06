@@ -373,6 +373,14 @@ html:root body[data-mode=plan] #title .ttt{white-space:normal;overflow:visible}
 html:root body.planonly #title svg{display:none}html:root body.planonly #title,html:root body.planonly #title .ttb{cursor:default}
 /* PER-48: 'Nur auf Einladung' above the e-mail field */
 .af .ionly{display:inline-flex;align-self:flex-start;align-items:center;gap:6px;margin:0 0 12px;padding:4px 10px;border:1px solid var(--sv-line-strong);border-radius:999px;font-size:0.875rem;font-weight:600;color:var(--sv-ink);max-width:none}.af .ionly svg{flex:none}
+/* PER-72: keyboard open on a phone: the sign-in panel fits above the keyboard and scrolls inside; the title steps aside */
+html.kbopen #landing{transition:none}
+html.kbopen #landing .ln{max-height:100%;overflow-y:auto;overscroll-behavior:contain;border-radius:0;padding-top:16px}
+html.kbopen #landing .ln>h1,html.kbopen #landing .ln>p[data-i=tagline],html.kbopen #landing .ln>.by{display:none}
+html.kbopen #landing .ln #auth{margin-top:0}
+/* PER-74: on a short phone screen the sign-in panel scrolls instead of pushing its title off the top, and leaves a 120 px
+   strip of map above it for the live dot and its place line (with the keyboard open the panel may use the whole height) */
+@media (max-width:899px){html:root #landing .ln{max-height:100%;overflow-y:auto;overscroll-behavior:contain}html:not(.kbopen) #landing .ln{max-height:calc(100% - 120px)}}
 
 /* PER-60 (owner pick 1D = draft 1A + 'Von Anfang lesen' of 1B): a compact trip header. The trip switch is the title
    with its chevron, the account button shows initials, one line says dates, days, photos and places (it may wrap on a
