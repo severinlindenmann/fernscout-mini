@@ -164,6 +164,9 @@ html:root .strip{margin-left:-16px;padding-left:16px}
 /* ======================= GALLERY ======================= */
 /* moving between photos */
 html:root #lbTrack{padding:0 6%;gap:8px;scroll-padding:0 6%}
+/* PER-59: on a phone one photo fills the width; the next one does not peek in at the edge */
+@media (max-width:899px){html:root #lbTrack{padding:0;gap:0;scroll-padding:0}}
+html:root .lbn.off{display:none}
 html:root #lbCount{font-size:0.9375rem;color:#e9ecf1}
 .dots{display:flex;gap:6px;justify-content:center}
 .dots i{width:6px;height:6px;border-radius:50%;background:#353a43}
@@ -359,7 +362,7 @@ html:root #rdNo{white-space:nowrap;padding-left:8px}
 html:root #ctl :is(#replay,#fit,#here){width:auto;min-width:0;padding:0 12px;gap:6px;font-size:0.9375rem;font-weight:600;border-radius:22px;color:var(--ink)}
 html:root #ctl :is(#replay,#fit,#here) span{display:inline}html:root #ctl #replay{display:inline-flex;align-items:center}
 body.dayopen #otherTrips{display:none}
-html.lk:root #acc,html:root #acc{width:auto;max-width:104px;border-radius:22px;padding:0 10px;gap:6px} /* the trip name keeps the room */html.lk:root #acc span,html:root #acc span{position:static;width:auto;height:auto;clip:auto}
+html.lk:root #acc,html:root #acc{width:auto;max-width:min(176px,40vw);border-radius:22px;padding:0 10px;gap:6px} /* the trip name keeps the room */html.lk:root #acc span,html:root #acc span{position:static;width:auto;height:auto;clip:auto}
 #otherTrips{margin-top:10px;min-height:44px;gap:8px;font-size:1rem;color:var(--ink)}
 .rn-meta .tr,.rn-meta .ch{display:none}
 .daynav{display:flex;gap:10px;margin:22px 0 8px}.daynav .btn{flex:1;justify-content:center;min-height:52px;font-size:1rem}.daynav .btn:disabled{opacity:.35}

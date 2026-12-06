@@ -178,6 +178,7 @@ async fn trip_json_public_and_reader_views() {
     let pj = p.json();
     assert_eq!(pj["entries"].as_array().unwrap().len(), 2, "day 2 of the example is guest-only");
     assert!(pj.get("costTotalCHF").is_none(), "public view hides costs");
+    assert!(pj.get("booked").is_none(), "public view hides costs booked ahead");
     assert!(!String::from_utf8_lossy(&p.body).contains("tag-2-am-see"), "guest-only day and its photos hidden");
 
     // ETag revalidation
@@ -188,6 +189,10 @@ async fn trip_json_public_and_reader_views() {
     let g = t.get(&format!("/api/trips/{TRIP}.json"), &[("cookie", &cookie(&tok))]).await;
     assert!(g.h(header::CACHE_CONTROL).contains("private"));
     assert!(g.json()["costTotalCHF"].as_f64().is_some());
+    // costs booked ahead (trip.json costs.items) come apart from the days and count in the total
+    assert_eq!(g.json()["booked"][0]["amount"], json!(120));
+    assert_eq!(g.json()["booked"][0]["category"], "accommodation");
+    assert_eq!(g.json()["costTotalCHF"], json!(270.0), "40 + 50 + 60 on the days + 120 booked ahead");
     assert_eq!(g.json()["entries"].as_array().unwrap().len(), 3);
     assert!(String::from_utf8_lossy(&g.body).contains("p2.jpg"));
     // Authorization header works too

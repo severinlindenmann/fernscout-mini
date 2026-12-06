@@ -226,7 +226,18 @@ pub fn build_trip(content: &Path, id: &str, cfg: &Value, stamp: u64) -> Result<T
     trip.insert("vis".into(), json!(if trip_public { "public" } else { "guest" }));
     trip.insert("cover".into(), json!(cover));
     trip.insert("people".into(), Value::Array(people));
+    // costs paid before the trip (flights, hotels booked ahead): trip.json costs.items, shown apart from the days
+    let booked: Vec<Value> = t.pointer("/costs/items").and_then(|i| i.as_array()).cloned().unwrap_or_default().iter()
+        .filter(|c| c.get("amount").and_then(|a| a.as_f64()).is_some())
+        .map(|c| json!({"label": c.get("label"), "amount": c["amount"], "category": c.get("category").cloned().unwrap_or(json!("other")), "currency": c.get("currency").and_then(|x| x.as_str()).unwrap_or(&base_cur)}))
+        .collect();
+    for c in &booked {
+        if c["currency"] == "CHF" {
+            total += c["amount"].as_f64().unwrap_or(0.0);
+        }
+    }
     trip.insert("budget".into(), t.pointer("/costs/budget").cloned().unwrap_or(Value::Null));
+    trip.insert("booked".into(), Value::Array(booked));
     trip.insert("costTotalCHF".into(), json!((total * 100.0f64).round() / 100.0));
     trip.insert("countries".into(), json!(countries));
     trip.insert("entries".into(), Value::Array(entries));
@@ -266,6 +277,7 @@ fn public_view(t: &Value) -> Value {
     let o = t.as_object_mut().unwrap();
     o.remove("budget");
     o.remove("costTotalCHF");
+    o.remove("booked");
     if let Some(Value::Array(es)) = o.get_mut("entries") {
         es.retain(|e| e["vis"] == "public");
         for e in es.iter_mut() {

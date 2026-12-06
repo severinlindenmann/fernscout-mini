@@ -170,8 +170,13 @@ html:root .trip.two b{white-space:normal;display:-webkit-box;-webkit-line-clamp:
 #scrub #sdNo{margin-left:10px} /* the knob at the end reaches 9 px past the track */
 /* PER-51: everything fits on a phone (360 px and narrower too) */
 .daynav .btn{min-width:0;padding:0 10px;gap:6px;white-space:normal;line-height:1.2;text-align:center}.daynav .btn svg{flex:none}
+/* PER-59: on a phone both labels stay on one line (they wrapped to "Vorheriger / Tag") */
+@media (max-width:899px){html:root .daynav{gap:8px}html:root .daynav .btn{padding:0 6px;gap:2px;font-size:0.9375rem;letter-spacing:-.01em}html:root .daynav .btn svg{width:18px;height:18px}}
 html:root body.hcol #grabT{display:none} /* the collapsed 6 px handle showed half the words */
 @media (max-width:399px){.wf-b{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:12px}
   html:root #ctl :is(#replay,#fit,#here){padding:0 9px;gap:4px}}
 @media (max-width:359px){html:root #ctl #fit span{display:none}html:root #ctl #fit{padding:0 12px}} /* name stays in aria-label and title */
 @media (max-width:379px){html[lang=hu]:root #ctl #fit span{display:none}html[lang=hu]:root #ctl #fit{padding:0 12px}} /* the Hungarian words are longer */
+/* PER-59: costs booked ahead, apart from the days */
+.bkof{margin:6px 0 0;font-size:0.9375rem;color:var(--mute)}
+.tb.bk{grid-template-columns:minmax(0,1fr) 96px}html:root .tb.bk>span{display:block;-webkit-line-clamp:none;white-space:normal}.tb.bk small{font-size:0.75rem;color:var(--mute)}
