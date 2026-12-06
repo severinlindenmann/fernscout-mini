@@ -44,28 +44,35 @@ If the folder is unusable the tool says which field, in one sentence: fix `book.
      and run `describe` / `story` without `--helper`; they stop at a cost limit per book (`--limit`).
    - Without the OK, skip this step: the book works without it (captions from the source, chapters by place or
      moment).
-3. **Design** (free, local; yours to make): Fernscout had to ship one fixed look; here an agent designs each book,
-   so be creative. Two ways, mixable across proposals:
-   - **Planned styles**: `photobook design options` prints what the engine can lay out by itself: title page styles
-     (journal, magazine, window, tone, places, fullbleed, map, grid), chapter openers, back covers (route, photo,
-     mosaic, quiet), map styles (closeup, numbered, chapters, countries, strip) with terrain, photo density, which
-     pages, cover/title/back photo, focal points and per-day plans. A design is `{"name", "idea", "options": {...}}`.
-   - **Free layout**: add `"layout"` to a design and place every element of every page and of the cover yourself,
-     in millimetres from the trim's top-left: photos (cover-cropped, focal point, zoom), text (size, bold/italic,
-     colour, alignment, caps), colour fields, lines and maps of the trip's real route with filled countries
-     (`photobook/src/engine/free.ts`). The engine keeps the format: pages padded to Gelato's count, the two end leaves,
-     the cover sheet with the real spine and wrap. Write the layout with a small generator script, not by hand.
-   - Keep a design: `photobook design add <folder> <file>` (names any bad field, page and element). Build it without
-     choosing it: `photobook build <folder> --design <name>` (print PDFs and `preview.html` in `.photobook/designs/<name>/`).
-   - **Every option gets a preview PDF on the ticket** (owner's rule, PER-112): `photobook build <folder> --design
-     <name> --preview` makes `<name>-preview.pdf` from the small previews (a few MB, not for print); attach it with
-     `orch ticket attach <ticket> --name <book>-<letter>-<name>-preview.pdf`. Look at the pages yourself first.
-   - Usually make **three or more clearly different designs**, letters A, B, C, ..., and show them as a drafts board
-     (the `picks` skill, `drafts` app) with a picture each, the PDFs on the ticket. Their pick:
-     `photobook design use <folder> <name>`; the editor, the check and the order then print it.
+3. **Design** (free, local; yours to make): every book is designed by hand with the **free layout**, not from the
+   engine's templates (the owner, PER-112: template designs looked boring). Fernscout had to ship one fixed look;
+   an agent can make each book its own.
+   - **Idea first**: find one strong concept in the material (PER-112's best: the trip as a menu card, "Sieben
+     Tische"; a summer letter with a colour per day). Read the diary, look at the previews and the descriptions.
+     Use only facts from the folder: places, people and events are never invented.
+   - **Layout**: a design is `{"name", "idea", "options": {}, "layout": {pages, cover}}`. Every photo (cover crop,
+     focal point, zoom), text (size, bold/italic, colour, alignment, caps, letter spacing, a leader line that starts
+     where the text really ends), colour field or outline, (dashed) line and map of the real route (filled
+     countries, a highlighted stop, renamed labels) is placed in mm from the trim's top-left (`photobook design
+     options`, `photobook/src/engine/free.ts`). Write it with a small generator script in the book's folder, not by
+     hand. Design an even number of pages, at least 28. The engine keeps the format: Gelato's page count, the two
+     end leaves, the cover sheet with the real spine and wrap.
+   - **Loop until clean**: `photobook design add <folder> <file>` (refuses a bad field; prints the lint count) ->
+     `photobook design lint <folder> <name>` (collisions, text through lines, hidden text, safe area 8 mm, gutter
+     15 mm, lone last words, repeated photos, photos under 200 dpi; fix every high) -> `photobook build <folder>
+     --design <name> --preview` (a light PDF from the small previews) -> render the pages to PNG and look at every
+     page yourself.
+   - **Second opinion**: give the preview PDF to another agent (a different model than the designer) as a strict
+     print reviewer: every page, overlaps, crops, rhythm, invented facts; it writes the fixes in mm. Apply them.
+   - **Show options**: two or three clearly different concepts as a drafts board (the `picks` skill, `drafts`
+     app) with a picture each, letters A, B, C. When the owner likes one, make variants of it (D1, D2, D3: the
+     polished version plus bolder tries) the same way. **Every option has its preview PDF on the ticket**:
+     `orch ticket attach <ticket> --name <book>-<letter>-<name>-preview.pdf < <pdf>`.
+   - The pick: `photobook design use <folder> <name>`; the editor, the check and the order then print it.
    - The format is not free: only sizes and covers Gelato makes (`design options` lists them), and the owner's size
      and cover from the editor win over the design. `prepare-order` still checks pages, spine, cover and bleed.
-   - A wedding starts from wedding defaults (no map or costs); a design may turn things back on.
+   - Planned styles (`"options"` without a layout: title, chapter and back styles, map styles, photo density) still
+     work and are a quick fallback when the owner just wants a book fast; never the proposal on its own.
 4. **Editor** (private link): `photobook edit <folder> --port 8796 --link-host battlebox.nb.severin.io --ticket <ticket>`
    - On BATTLEBOX use a free port 8796-8799 on 127.0.0.1; Management's forwarder puts it on the private network.
      Run it from the helper session (run in background), **not** as an orch service: macOS keeps background

@@ -441,11 +441,12 @@ export class PdfBuilder {
     /** Extra space after every character, in points (letter spacing). */
     spacing = 0,
   ) {
-    page.operations.push(
-      `BT /${font} ${size.toFixed(2)} Tf ${color.r} ${color.g} ${color.b} rg ` +
-        (spacing ? `${F(spacing)} Tc ` : "") +
-        `${F(x)} ${F(y)} Td (${pdfString(text)}) Tj ET`,
-    );
+    // Letter spacing (Tc) is text state, which outlives ET: wrapped in q/Q so it
+    // ends with this text and never spreads to the text drawn after it.
+    const op = `BT /${font} ${size.toFixed(2)} Tf ${color.r} ${color.g} ${color.b} rg ` +
+      (spacing ? `${F(spacing)} Tc ` : "") +
+      `${F(x)} ${F(y)} Td (${pdfString(text)}) Tj ET`;
+    page.operations.push(spacing ? `q ${op} Q` : op);
   }
 
   /** Text on its side, for the spine of a book cover. */

@@ -27,7 +27,7 @@ export type FreeBox = { x: number; y: number; w: number; h: number };
 export type FreeFont = "regular" | "bold" | "italic";
 
 export type FreeElement =
-  | ({ type: "photo"; file: string; focal?: { x: number; y: number }; zoom?: number } & FreeBox)
+  | ({ type: "photo"; file: string; focal?: { x: number; y: number }; zoom?: number; shape?: "rect" | "circle" } & FreeBox)
   | {
       type: "text";
       text: string;
@@ -45,9 +45,11 @@ export type FreeElement =
       caps?: boolean;
       /** Letter spacing as a share of the size (0.1 = a tenth of an em), -0.05 to 1. */
       tracking?: number;
+      /** A line from where the last line of text really ends to x = `to` mm (a menu leader), at the text's middle. */
+      leader?: { to: number; color?: FreeColor; width?: number; dash?: [number, number]; gap?: number };
     }
   | ({ type: "rect"; color?: FreeColor; stroke?: FreeColor; strokeWidth?: number } & FreeBox)
-  | { type: "line"; x1: number; y1: number; x2: number; y2: number; width?: number; color?: FreeColor }
+  | { type: "line"; x1: number; y1: number; x2: number; y2: number; width?: number; color?: FreeColor; dash?: [number, number] }
   | ({
       type: "map";
       /** The route line and stops. */
@@ -63,6 +65,11 @@ export type FreeElement =
       labelColor?: FreeColor;
       /** Points. */
       lineWidth?: number;
+      /** Stops (by their place name) drawn as a larger marker, e.g. the day's own stop. */
+      highlight?: string[];
+      highlightColor?: FreeColor;
+      /** Place name -> the words printed for it ("Balaton-felvidéki Nemzeti Park" -> "Balaton"); "" hides that label. */
+      rename?: Record<string, string>;
     } & FreeBox);
 
 export type FreePage = { background?: FreeColor; elements: FreeElement[] };
@@ -70,7 +77,8 @@ export type FreeCover = {
   background?: FreeColor;
   front: FreeElement[];
   back: FreeElement[];
-  spine?: { text?: string; color?: FreeColor; background?: FreeColor; size?: number };
+  /** The spine: a ground, its words (set on their side), and any elements in spine mm (x across the spine, y down its length). */
+  spine?: { text?: string; color?: FreeColor; background?: FreeColor; size?: number; elements?: FreeElement[] };
 };
 export type FreeLayout = { pages: FreePage[]; cover: FreeCover };
 
@@ -92,6 +100,7 @@ export function rgb(color: FreeColor | undefined, fallback: Rgb): Rgb {
 // ---------------------------------------------------------------------------
 
 const num = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+const isDash = (v: unknown) => Array.isArray(v) && v.length === 2 && v.every((n) => num(n) && n >= 0) && (v[0] as number) > 0;
 const MAX_PAGES = 200;
 
 function checkElement(e: unknown, where: string, photos: ReadonlySet<string>, limit: { w: number; h: number }): string[] {
@@ -120,6 +129,7 @@ function checkElement(e: unknown, where: string, photos: ReadonlySet<string>, li
         }
       }
       if (el.zoom !== undefined && (!num(el.zoom) || (el.zoom as number) < 1 || (el.zoom as number) > 4)) out.push(`${where}: zoom is between 1 and 4`);
+      if (el.shape !== undefined && el.shape !== "rect" && el.shape !== "circle") out.push(`${where}: shape is rect or circle`);
       break;
     case "text":
       for (const k of ["x", "y", "w"]) if (!num(el[k])) out.push(`${where}: ${k} must be a number of millimetres`);
@@ -129,6 +139,12 @@ function checkElement(e: unknown, where: string, photos: ReadonlySet<string>, li
       if (el.align !== undefined && !["left", "center", "right"].includes(el.align as string)) out.push(`${where}: align is left, center or right`);
       if (el.leading !== undefined && (!num(el.leading) || (el.leading as number) < 0.8 || (el.leading as number) > 3)) out.push(`${where}: leading is 0.8 to 3`);
       if (el.tracking !== undefined && (!num(el.tracking) || (el.tracking as number) < -0.05 || (el.tracking as number) > 1)) out.push(`${where}: tracking is -0.05 to 1`);
+      if (el.leader !== undefined) {
+        const l = el.leader as Record<string, unknown>;
+        if (!l || !num(l.to)) out.push(`${where}: leader is {to: x in mm, color?, width?, dash?: [on, off] mm, gap?}`);
+        else if (l.dash !== undefined && !isDash(l.dash)) out.push(`${where}: leader.dash is [on, off] in mm`);
+        else if (l.color !== undefined && (typeof l.color !== "string" || !HEX.test(l.color))) out.push(`${where}: leader.color is a colour`);
+      }
       color("color");
       break;
     case "rect":
@@ -141,11 +157,15 @@ function checkElement(e: unknown, where: string, photos: ReadonlySet<string>, li
     case "line":
       for (const k of ["x1", "y1", "x2", "y2"]) if (!num(el[k])) out.push(`${where}: ${k} must be a number of millimetres`);
       if (el.width !== undefined && (!num(el.width) || (el.width as number) <= 0 || (el.width as number) > 20)) out.push(`${where}: width is points, up to 20`);
+      if (el.dash !== undefined && !isDash(el.dash)) out.push(`${where}: dash is [on, off] in mm`);
       color("color");
       break;
     case "map":
       box();
       for (const k of ["color", "land", "background", "labelColor"]) color(k);
+      if (el.highlight !== undefined && (!Array.isArray(el.highlight) || el.highlight.some((h) => typeof h !== "string"))) out.push(`${where}: highlight is a list of place names`);
+      if (el.rename !== undefined && (typeof el.rename !== "object" || Object.values(el.rename as object).some((v) => typeof v !== "string"))) out.push(`${where}: rename is {"place name": "printed name"}`);
+      color("highlightColor");
       if (el.countries !== undefined && (!Array.isArray(el.countries) || el.countries.some((c) => typeof c !== "string" || !/^[A-Z]{2}$/.test(c)))) {
         out.push(`${where}: countries is a list of ISO codes like ["HU"]`);
       }
@@ -189,6 +209,10 @@ export function checkLayout(layout: unknown, spec: BookSpec, photos: ReadonlySet
       else {
         for (const k of ["color", "background"]) if (s[k] !== undefined && (typeof s[k] !== "string" || !HEX.test(s[k] as string))) out.push(`cover.spine: ${k} is a colour`);
         if (s.text !== undefined && typeof s.text !== "string") out.push("cover.spine: text is words");
+        if (s.elements !== undefined) {
+          if (!Array.isArray(s.elements)) out.push("cover.spine: elements is a list");
+          else s.elements.forEach((e, j) => out.push(...checkElement(e, `cover spine, element ${j + 1}`, photos, { w: 40, h: page.h })));
+        }
       }
     }
   }
@@ -209,6 +233,7 @@ export function layoutPhotoSizes(pages: readonly FreePage[], cover: FreeCover | 
   if (cover) {
     note(cover.front);
     note(cover.back);
+    note(cover.spine?.elements ?? []);
   }
   return out;
 }
@@ -269,6 +294,22 @@ function drawPhotoEl(s: FreeSurface, e: Extract<FreeElement, { type: "photo" }>)
     return;
   }
   const draw = coverCrop(image.width, image.height, e, e.focal, e.zoom);
+  if (e.shape === "circle") {
+    // An ellipse in the box (a circle in a square box) as the clip, then the photo as usual inside it.
+    const r = pdfRect(s, e);
+    const [cx, cy, rx, ry] = [r.x + r.width / 2, r.y + r.height / 2, r.width / 2, r.height / 2];
+    const k = 0.5523;
+    const f = (n: number) => n.toFixed(3);
+    s.page.operations.push(
+      `q ${f(cx + rx)} ${f(cy)} m ${f(cx + rx)} ${f(cy + ry * k)} ${f(cx + rx * k)} ${f(cy + ry)} ${f(cx)} ${f(cy + ry)} c ` +
+        `${f(cx - rx * k)} ${f(cy + ry)} ${f(cx - rx)} ${f(cy + ry * k)} ${f(cx - rx)} ${f(cy)} c ` +
+        `${f(cx - rx)} ${f(cy - ry * k)} ${f(cx - rx * k)} ${f(cy - ry)} ${f(cx)} ${f(cy - ry)} c ` +
+        `${f(cx + rx * k)} ${f(cy - ry)} ${f(cx + rx)} ${f(cy - ry * k)} ${f(cx + rx)} ${f(cy)} c h W n`,
+    );
+    PdfBuilder.drawImageClipped(s.page, image, pdfRect(s, clip), pdfRect(s, draw));
+    s.page.operations.push("Q");
+    return;
+  }
   PdfBuilder.drawImageClipped(s.page, image, pdfRect(s, clip), pdfRect(s, draw));
 }
 
@@ -301,19 +342,66 @@ export function trackingPt(e: Extract<FreeElement, { type: "text" }>): number {
   return (e.tracking ?? (e.caps ? 0.15 : 0)) * e.size;
 }
 
-function drawTextEl(s: FreeSurface, e: Extract<FreeElement, { type: "text" }>) {
+export type TextLayout = {
+  lines: { text: string; x: number; baseline: number; w: number }[];
+  /** The ink box the text really takes, in designer mm. */
+  box: FreeBox;
+  /** Where the leader starts and ends, when the text has one. */
+  leader?: { x1: number; x2: number; y: number };
+};
+
+/** Where every line of a text element goes and how much room it really takes — the renderer, the preview and the lint all use this. */
+export function layoutText(e: Extract<FreeElement, { type: "text" }>): TextLayout {
   const font = e.font ?? "regular";
   const value = e.caps ? e.text.toUpperCase() : e.text;
-  const color = rgb(e.color, INK);
   const track = trackingPt(e);
   const lineMm = e.size * PT_MM * (e.leading ?? 1.3);
-  const widthPt = e.w / PT_MM;
-  let baseline = e.y + e.size * PT_MM * 0.78;
-  for (const line of wrapTracked(value, e.size, widthPt, WEIGHT[font], track)) {
+  const capMm = e.size * PT_MM * 0.78;
+  const lines: TextLayout["lines"] = [];
+  let baseline = e.y + capMm;
+  for (const line of wrapTracked(value, e.size, e.w / PT_MM, WEIGHT[font], track)) {
     const w = trackedWidth(line, e.size, WEIGHT[font], track) * PT_MM;
     const x = e.align === "center" ? e.x + (e.w - w) / 2 : e.align === "right" ? e.x + e.w - w : e.x;
-    if (line) PdfBuilder.drawText(s.page, toWinAnsi(line), s.px(x), s.py(baseline), e.size, color, FONT[font], track);
+    lines.push({ text: line, x, baseline, w });
     baseline += lineMm;
+  }
+  const shown = lines.filter((l) => l.text);
+  const left = shown.length ? Math.min(...shown.map((l) => l.x)) : e.x;
+  const right = shown.length ? Math.max(...shown.map((l) => l.x + l.w)) : e.x;
+  // Below the last baseline only as deep as its letters go: g, j, p, q, y and commas descend; digits and capitals do not.
+  const lastText = lines.length ? lines[lines.length - 1].text : "";
+  const descent = e.size * PT_MM * (/[gjpqyQ,;()\[\]]/.test(lastText) ? 0.22 : 0.02);
+  const box = { x: left, y: e.y, w: right - left, h: lines.length ? lines[lines.length - 1].baseline + descent - e.y : 0 };
+  let leader: TextLayout["leader"];
+  const last = lines[lines.length - 1];
+  if (e.leader && last) {
+    const x1 = last.x + last.w + (e.leader.gap ?? 1.5);
+    if (e.leader.to > x1) leader = { x1, x2: e.leader.to, y: last.baseline - e.size * PT_MM * 0.3 };
+  }
+  return { lines, box, leader };
+}
+
+function dashOp(dash: [number, number] | undefined): string {
+  return dash ? `[${mm(dash[0]).toFixed(2)} ${mm(dash[1]).toFixed(2)}] 0 d ` : "";
+}
+
+function drawLineMm(s: FreeSurface, x1: number, y1: number, x2: number, y2: number, width: number, color: Rgb, dash?: [number, number]) {
+  s.page.operations.push(
+    `q ${color.r} ${color.g} ${color.b} RG ${width.toFixed(3)} w ${dashOp(dash)}` +
+      `${s.px(x1).toFixed(3)} ${s.py(y1).toFixed(3)} m ${s.px(x2).toFixed(3)} ${s.py(y2).toFixed(3)} l S Q`,
+  );
+}
+
+function drawTextEl(s: FreeSurface, e: Extract<FreeElement, { type: "text" }>) {
+  const font = e.font ?? "regular";
+  const color = rgb(e.color, INK);
+  const track = trackingPt(e);
+  const laid = layoutText(e);
+  for (const line of laid.lines) {
+    if (line.text) PdfBuilder.drawText(s.page, toWinAnsi(line.text), s.px(line.x), s.py(line.baseline), e.size, color, FONT[font], track);
+  }
+  if (laid.leader && e.leader) {
+    drawLineMm(s, laid.leader.x1, laid.leader.y, laid.leader.x2, laid.leader.y, e.leader.width ?? 0.4, rgb(e.leader.color ?? e.color, INK), e.leader.dash);
   }
 }
 
@@ -358,13 +446,18 @@ export function mapGeometry(e: Extract<FreeElement, { type: "map" }>, stops: rea
   const gap = (e.labelSize ?? 7) * PT_MM * 2;
   const labelled: number[] = [];
   const names = new Set<string>();
-  stops.forEach((stop, i) => {
-    if (!stop.label || names.has(stop.label)) return;
-    if (labelled.some((j) => Math.hypot(points[j][0] - points[i][0], points[j][1] - points[i][1]) < gap)) return;
-    names.add(stop.label);
+  const nameOf = (i: number) => e.rename?.[stops[i].label] ?? stops[i].label;
+  // Highlighted stops are labelled first, so a neighbour never takes their place.
+  const order = stops.map((_s, i) => i).sort((a, b) => Number(e.highlight?.includes(stops[b].label) ?? 0) - Number(e.highlight?.includes(stops[a].label) ?? 0));
+  for (const i of order) {
+    const name = nameOf(i);
+    if (!name || names.has(name)) continue;
+    if (labelled.some((j) => Math.hypot(points[j][0] - points[i][0], points[j][1] - points[i][1]) < gap)) continue;
+    names.add(name);
     labelled.push(i);
-  });
-  return { shapes, toMm, points, labelled };
+  }
+  const highlighted = stops.map((_s, i) => i).filter((i) => e.highlight?.includes(stops[i].label));
+  return { shapes, toMm, points, labelled, nameOf, highlighted };
 }
 
 function drawMapEl(s: FreeSurface, e: Extract<FreeElement, { type: "map" }>) {
@@ -391,9 +484,10 @@ function drawMapEl(s: FreeSurface, e: Extract<FreeElement, { type: "map" }>) {
     const size = e.labelSize ?? 7;
     const color = rgb(e.labelColor, INK);
     for (const i of geo.labelled) {
-      PdfBuilder.drawText(s.page, toWinAnsi(s.stops[i].label), pts[i][0] + width * 3, pts[i][1] - size * 0.3, size, color, "F1");
+      PdfBuilder.drawText(s.page, toWinAnsi(geo.nameOf(i)), pts[i][0] + width * 3, pts[i][1] - size * 0.3, size, color, "F1");
     }
   }
+  for (const i of geo.highlighted) PdfBuilder.drawCircle(s.page, pts[i][0], pts[i][1], width * 4, rgb(e.highlightColor, line));
   PdfBuilder.popClip(s.page);
 }
 
@@ -423,7 +517,7 @@ export function drawFreeElements(s: FreeSurface, elements: readonly FreeElement[
         break;
       }
       case "line":
-        PdfBuilder.drawLine(s.page, s.px(e.x1), s.py(e.y1), s.px(e.x2), s.py(e.y2), e.width ?? 0.6, rgb(e.color, INK));
+        drawLineMm(s, e.x1, e.y1, e.x2, e.y2, e.width ?? 0.6, rgb(e.color, INK), e.dash);
         break;
       case "map":
         drawMapEl(s, e);
@@ -475,20 +569,34 @@ export function freeHtml(
         const f = e.focal ?? { x: 0.5, y: 0.5 };
         const zoom = e.zoom ?? 1;
         parts.push(
-          `<div style="position:absolute;overflow:hidden;${box(e)}"><img src="${esc(srcOf(e.file))}" alt="" ` +
+          `<div style="position:absolute;overflow:hidden;${box(e)}${e.shape === "circle" ? ";border-radius:50%" : ""}"><img src="${esc(srcOf(e.file))}" alt="" ` +
             `style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:${f.x * 100}% ${f.y * 100}%;` +
             `transform:scale(${zoom});transform-origin:${f.x * 100}% ${f.y * 100}%"></div>`,
         );
         break;
       }
       case "text": {
+        // The engine's own line breaks and positions, so the preview breaks exactly where the PDF does.
         const weight = e.font === "bold" ? "font-weight:700;" : e.font === "italic" ? "font-style:italic;" : "";
-        const caps = (e.caps ? "text-transform:uppercase;" : "") + `letter-spacing:${e.tracking ?? (e.caps ? 0.15 : 0)}em;`;
-        parts.push(
-          `<div style="position:absolute;left:${pctX(e.x)};top:${pctY(e.y)};width:${len(e.w, frame.w)};${font(e.size)};` +
-            `line-height:${e.leading ?? 1.3};color:${e.color && HEX.test(e.color) ? e.color : "#1b2129"};text-align:${e.align ?? "left"};` +
-            `${weight}${caps}font-family:'Liberation Sans',Arial,sans-serif;white-space:pre-wrap">${esc(e.text)}</div>`,
-        );
+        const spacing = `letter-spacing:${e.tracking ?? (e.caps ? 0.15 : 0)}em;`;
+        const color = e.color && HEX.test(e.color) ? e.color : "#1b2129";
+        const laid = layoutText(e);
+        for (const line of laid.lines) {
+          if (!line.text) continue;
+          parts.push(
+            `<div style="position:absolute;left:${pctX(line.x)};top:${pctY(line.baseline - e.size * PT_MM * 0.78)};${font(e.size)};` +
+              `line-height:1;color:${color};${weight}${spacing}font-family:'Liberation Sans',Arial,sans-serif;white-space:nowrap">${esc(line.text)}</div>`,
+          );
+        }
+        if (laid.leader && e.leader) {
+          const l = laid.leader;
+          const dash = e.leader.dash ? ` stroke-dasharray="${e.leader.dash.join(" ")}"` : "";
+          parts.push(
+            `<svg style="position:absolute;inset:0;width:100%;height:100%;overflow:visible" viewBox="0 0 ${frame.w} ${frame.h}" preserveAspectRatio="none">` +
+              `<line x1="${l.x1 + frame.originX}" y1="${l.y + frame.originY}" x2="${l.x2 + frame.originX}" y2="${l.y + frame.originY}" ` +
+              `stroke="${e.leader.color ?? color}" stroke-width="${(e.leader.width ?? 0.4) * PT_MM}"${dash}/></svg>`,
+          );
+        }
         break;
       }
       case "rect": {
@@ -501,7 +609,7 @@ export function freeHtml(
         parts.push(
           `<svg style="position:absolute;inset:0;width:100%;height:100%;overflow:visible" viewBox="0 0 ${frame.w} ${frame.h}" preserveAspectRatio="none">` +
             `<line x1="${e.x1 + frame.originX}" y1="${e.y1 + frame.originY}" x2="${e.x2 + frame.originX}" y2="${e.y2 + frame.originY}" ` +
-            `stroke="${e.color ?? "#1b2129"}" stroke-width="${(e.width ?? 0.6) * PT_MM}"/></svg>`,
+            `stroke="${e.color ?? "#1b2129"}" stroke-width="${(e.width ?? 0.6) * PT_MM}"${e.dash ? ` stroke-dasharray="${e.dash.join(" ")}"` : ""}/></svg>`,
         );
         break;
       case "map": {
@@ -521,10 +629,11 @@ export function freeHtml(
           const pts = geo.points.map(([x, y]) => `${(x + frame.originX).toFixed(2)},${(y + frame.originY).toFixed(2)}`);
           const width = (e.lineWidth ?? 1.2) * PT_MM;
           svg.push(`<polyline points="${pts.join(" ")}" fill="none" stroke="${e.color ?? "#9e6b1f"}" stroke-width="${width}"/>`);
+          for (const i of geo.highlighted) svg.push(`<circle cx="${pts[i].split(",")[0]}" cy="${pts[i].split(",")[1]}" r="${width * 4}" fill="${e.highlightColor ?? e.color ?? "#9e6b1f"}"/>`);
           if (e.dots !== false) for (const p of pts) svg.push(`<circle cx="${p.split(",")[0]}" cy="${p.split(",")[1]}" r="${width * 1.8}" fill="${e.color ?? "#9e6b1f"}"/>`);
           if (e.labels) {
             geo.labelled.forEach((i) => {
-              const stop = stops[i];
+              const stop = { label: geo.nameOf(i) };
               const [x, y] = pts[i].split(",").map(Number);
               svg.push(`<text x="${x + width * 3}" y="${y + (e.labelSize ?? 7) * PT_MM * 0.3}" font-size="${(e.labelSize ?? 7) * PT_MM}" fill="${e.labelColor ?? "#1b2129"}" font-family="Arial">${esc(stop.label)}</text>`);
             });
@@ -543,3 +652,129 @@ export function freeHtml(
 }
 
 export { PT_MM };
+
+// ---------------------------------------------------------------------------
+// Lint: the visual problems a designer cannot see in the JSON, measured with
+// the renderer's own text layout. Run it on every design before showing it.
+// ---------------------------------------------------------------------------
+
+export type LintIssue = { where: string; severity: "high" | "medium" | "low"; problem: string };
+
+const SAFE_MM = 8;
+const GUTTER_MM = 15;
+
+function overlap(a: FreeBox, b: FreeBox): number {
+  const r = intersect(a, b);
+  return r ? Math.min(r.w, r.h) : 0;
+}
+
+function contains(outer: FreeBox, inner: FreeBox): boolean {
+  return inner.x >= outer.x - 0.01 && inner.y >= outer.y - 0.01 && inner.x + inner.w <= outer.x + outer.w + 0.01 && inner.y + inner.h <= outer.y + outer.h + 0.01;
+}
+
+function label(e: FreeElement, i: number): string {
+  const what = e.type === "text" ? `text "${e.text.length > 24 ? `${e.text.slice(0, 24)}...` : e.text}"` : e.type === "photo" ? `photo ${e.file.split("/").pop()}` : e.type;
+  return `element ${i + 1} (${what})`;
+}
+
+/** One surface (a page or a cover panel): what overlaps, what leaves the safe area, what sits in the gutter. */
+function lintSurface(
+  elements: readonly FreeElement[],
+  where: string,
+  size: { w: number; h: number },
+  inner: "left" | "right" | null,
+): LintIssue[] {
+  const out: LintIssue[] = [];
+  const texts = elements.map((e, i) => (e.type === "text" ? { i, e, laid: layoutText(e) } : null)).filter((t): t is NonNullable<typeof t> => t !== null);
+  for (const t of texts) {
+    const at = `${where}, ${label(t.e, t.i)}`;
+    const b = t.laid.box;
+    if (b.w <= 0) continue;
+    if (b.y + b.h > size.h || b.x < 0 || b.x + b.w > size.w || b.y < 0) out.push({ where: at, severity: "high", problem: `runs off the page (text box ${fmt(b)})` });
+    else if (b.x < SAFE_MM || b.y < SAFE_MM || b.x + b.w > size.w - SAFE_MM || b.y + b.h > size.h - SAFE_MM) {
+      out.push({ where: at, severity: "medium", problem: `closer than ${SAFE_MM} mm to the trim, may be cut (text box ${fmt(b)})` });
+    }
+    if (inner === "left" && b.x < GUTTER_MM) out.push({ where: at, severity: "medium", problem: `in the gutter: starts ${b.x.toFixed(1)} mm from the binding, keep ${GUTTER_MM} mm` });
+    if (inner === "right" && b.x + b.w > size.w - GUTTER_MM) out.push({ where: at, severity: "medium", problem: `in the gutter: ends ${(size.w - b.x - b.w).toFixed(1)} mm from the binding, keep ${GUTTER_MM} mm` });
+    if (t.e.leader && !t.laid.leader) out.push({ where: at, severity: "medium", problem: `leader.to ${t.e.leader.to} mm is left of where the text ends; nothing is drawn` });
+    if (t.laid.lines.length > 1 && t.laid.lines[t.laid.lines.length - 1].text.split(" ").length === 1 && t.laid.lines.length <= 4) {
+      out.push({ where: at, severity: "low", problem: `last line is a single word ("${t.laid.lines[t.laid.lines.length - 1].text}"); widen or rewrap` });
+    }
+    // Everything drawn on the same page: text vs text, text vs lines, text vs photo edges, text hidden under a later element.
+    elements.forEach((o, j) => {
+      if (j === t.i) return;
+      const other = `${label(o, j)}`;
+      if (o.type === "text" && j > t.i) {
+        const ob = layoutText(o).box;
+        const d = overlap(b, ob);
+        if (d > 0.3) out.push({ where: at, severity: "high", problem: `collides with ${other} by ${d.toFixed(1)} mm` });
+      }
+      if (o.type === "line") {
+        const lb = { x: Math.min(o.x1, o.x2), y: Math.min(o.y1, o.y2) - 0.2, w: Math.abs(o.x2 - o.x1) || 0.4, h: Math.abs(o.y2 - o.y1) + 0.4 };
+        if (overlap(b, lb) > 0) out.push({ where: at, severity: "high", problem: `a line (${other}) runs through the text` });
+      }
+      if (t.laid.leader) {
+        // The text's own leader against other text on the line.
+        const l = t.laid.leader;
+        if (o.type === "text") {
+          const ob = layoutText(o).box;
+          if (overlap({ x: l.x1, y: l.y - 0.2, w: l.x2 - l.x1, h: 0.4 }, ob) > 0) out.push({ where: at, severity: "high", problem: `its leader runs into ${other}` });
+        }
+      }
+      if ((o.type === "photo" || o.type === "rect" || o.type === "map") && overlap(b, o) > 0) {
+        if (j > t.i) out.push({ where: at, severity: "high", problem: `hidden: ${other} is drawn on top of it` });
+        else if (!contains(o, b)) out.push({ where: at, severity: "medium", problem: `runs over the edge of ${other}` });
+      }
+    });
+  }
+  return out;
+}
+
+const fmt = (b: FreeBox) => `x ${b.x.toFixed(1)}, y ${b.y.toFixed(1)}, w ${b.w.toFixed(1)}, h ${b.h.toFixed(1)} mm`;
+
+/**
+ * Everything a layout gets visibly wrong that can be measured: collisions,
+ * the safe area and the gutter, leaders, hidden text, single-word last lines,
+ * photos printed twice and photos under the resolution floor. `photos` gives
+ * each file's pixel size.
+ */
+export function lintLayout(layout: FreeLayout, spec: BookSpec, photos: ReadonlyMap<string, { width: number; height: number }>): LintIssue[] {
+  const size = { w: spec.size.trimWidthMm, h: spec.size.trimHeightMm };
+  const out: LintIssue[] = [];
+  layout.pages.forEach((p, i) => {
+    const number = i + 1;
+    // Page 1 is a right-hand page: its binding is on the left.
+    out.push(...lintSurface(p.elements, `page ${number}`, size, number % 2 === 1 ? "left" : "right"));
+  });
+  out.push(...lintSurface(layout.cover.front, "cover front", size, "left"));
+  out.push(...lintSurface(layout.cover.back, "cover back", size, "right"));
+
+  const uses = new Map<string, string[]>();
+  const note = (els: readonly FreeElement[], where: string) => {
+    for (const e of els) {
+      if (e.type !== "photo") continue;
+      uses.set(e.file, [...(uses.get(e.file) ?? []), where]);
+      const px = photos.get(e.file);
+      if (px) {
+        const scale = Math.max(e.w / px.width, e.h / px.height) * (e.zoom ?? 1);
+        const dpi = Math.round(25.4 / scale);
+        if (dpi < 200) out.push({ where: `${where}, photo ${e.file.split("/").pop()}`, severity: "medium", problem: `prints at ${dpi} dpi (under 200 looks soft); make it smaller or pick a sharper photo` });
+      }
+    }
+  };
+  layout.pages.forEach((p, i) => note(p.elements, `page ${i + 1}`));
+  note(layout.cover.front, "cover front");
+  note(layout.cover.back, "cover back");
+  for (const [file, where] of uses) {
+    if (where.length > 1) out.push({ where: where.join(" + "), severity: "low", problem: `the same photo ${file.split("/").pop()} is printed ${where.length} times` });
+  }
+  const blanks = normalisePages(layout.pages.length, spec) - layout.pages.length;
+  if (blanks > 0) out.push({ where: "book", severity: "low", problem: `${blanks} blank page(s) will be added to reach Gelato's count; design ${layout.pages.length + blanks} pages instead` });
+  const order = { high: 0, medium: 1, low: 2 };
+  return out.sort((a, b) => order[a.severity] - order[b.severity]);
+}
+
+function normalisePages(n: number, spec: BookSpec): number {
+  const atLeast = Math.max(n, spec.pageCount.min);
+  return Math.ceil(atLeast / spec.pageCount.multipleOf) * spec.pageCount.multipleOf;
+}

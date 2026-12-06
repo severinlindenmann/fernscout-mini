@@ -37,6 +37,7 @@ import { Budget, OverLimit } from "./ai/cost.ts";
 import { describeAll, descriptionsFor } from "./ai/describe.ts";
 import { writeStory, type StoryInput } from "./ai/story.ts";
 import { exportDescribeTasks, exportStoryTask, importDescriptions, importStory } from "./ai/helper.ts";
+import { lintLayout } from "./engine/free.ts";
 import { DESIGN_VOCABULARY, activeDesign, designedOptions, listDesigns, readDesign, saveDesign, useDesign, type Design } from "./design.ts";
 import { createEditor, editorToken, loadGelatoKey, optionsFor } from "./editor/server.ts";
 import { checkReport } from "./order/check.ts";
@@ -322,7 +323,7 @@ async function draftOrder(argv: string[]) {
 
 /** design options | list | add <file> | use <name>: the agent's own designs (see src/design.ts). */
 async function design(argv: string[]) {
-  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { trip: { type: "boolean", default: false } } });
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { trip: { type: "boolean", default: false }, json: { type: "boolean", default: false } } });
   const [action, ...rest] = positionals;
   if (action === "options") {
     console.log(JSON.stringify(DESIGN_VOCABULARY, null, 2));
@@ -341,9 +342,15 @@ async function design(argv: string[]) {
   if (action === "add") {
     if (!args.length) fail("name the design file(s)");
     for (const file of args) {
-      const problems = saveDesign(folder, JSON.parse(fs.readFileSync(here(file), "utf8")));
+      const design = JSON.parse(fs.readFileSync(here(file), "utf8")) as Design;
+      const problems = saveDesign(folder, design);
       if (problems.length) fail(`${file}: ${problems.join("; ")}`);
       console.log(`${file}: kept`);
+      if (design.layout) {
+        const issues = lintLayout(design.layout, specFor(designedOptions(folder, design)), new Map(folder.photos.map((p) => [p.file, { width: p.width, height: p.height }])));
+        const count = (s: string) => issues.filter((i) => i.severity === s).length;
+        console.log(`  lint: ${count("high")} high, ${count("medium")} medium, ${count("low")} low; details: photobook design lint <folder> ${design.name}`);
+      }
     }
     return;
   }
@@ -357,7 +364,27 @@ async function design(argv: string[]) {
     }
     return;
   }
-  fail("design options | list <folder> | add <folder> <file>... | use <folder> <name>");
+  if (action === "lint") {
+    // The visual problems of a design's free layout, measured with the renderer's own text layout.
+    const d = args[0] ? readDesign(folder.dir, args[0]) : activeDesign(folder.dir);
+    if (!d) fail(args[0] ? `no design "${args[0]}"` : "no design chosen; name one");
+    if (!d!.layout) {
+      console.log(`${d!.name} has no free layout; nothing to lint`);
+      return;
+    }
+    const spec = specFor(designedOptions(folder, d));
+    const issues = lintLayout(d!.layout, spec, new Map(folder.photos.map((p) => [p.file, { width: p.width, height: p.height }])));
+    if (values.json) {
+      console.log(JSON.stringify(issues, null, 1));
+      return;
+    }
+    if (!issues.length) console.log(`${d!.name}: no problems found`);
+    for (const i of issues) console.log(`${i.severity.padEnd(6)} ${i.where}: ${i.problem}`);
+    const high = issues.filter((i) => i.severity === "high").length;
+    if (high) console.log(`${high} high: fix them before showing the design`);
+    return;
+  }
+  fail("design options | list <folder> | add <folder> <file>... | use <folder> <name> | lint <folder> [<name>] [--json]");
 }
 
 const commands: Record<string, (argv: string[]) => Promise<void>> = { design, build, clean, keep, "ai-ok": aiOk, describe, story, edit, "prepare-order": prepare, "draft-order": draftOrder, "describe-import": describeImport, "story-import": storyImport };
