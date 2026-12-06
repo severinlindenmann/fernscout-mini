@@ -1,0 +1,55 @@
+# photobook
+
+The print engine for photobooks: Gelato sizes and prices, the page planner and its page rules, cover and spine
+geometry, the print PDF (PDF/X readiness), the HTML preview, route and title maps, and the Gelato quote and draft
+order. A small TypeScript tool beside the Rust server; the photobook skill in `skills/` drives it.
+
+Carried over from Fernscout, not rewritten (decision in PER-81 / PER-83): it holds what the test prints taught.
+
+## Run
+
+```bash
+. /Volumes/2TB_M2/Personal/tools/env.sh   # Node 24+ on BATTLEBOX
+cd photobook
+npm install
+npm test          # fetches the map data once (see below), then vitest
+npm run typecheck
+```
+
+## Folders
+
+| Folder | What |
+|---|---|
+| `src/engine/` | the print engine, file names as in Fernscout's `paid/photobook/lib/photobook/` |
+| `src/engine/pdf.ts`, `truetype.ts` | the minimal PDF writer and font subsetter (Fernscout `paid/printOrder/lib/postcard/`) |
+| `src/engine/postcardSpec.ts` | the millimetre unit `mm` the sizes use (Fernscout `paid/postcard/lib/postcard/spec.ts`) |
+| `src/engine/select.ts` | which photos are printed: screenshots, documents, dark, too small, near-duplicates (from Fernscout `source.ts`) |
+| `src/engine/print-fonts/` | Liberation Sans, embedded in every PDF (SIL OFL, see its `LICENSE`) |
+| `src/app/` | the few pieces of the Fernscout app the engine uses (figures, vehicles, map frame, basemap, places, country codes, EXIF, image hash) and small stand-ins (`config.ts`, `types.ts`, `validate/`) |
+| `test/` | Fernscout's photobook tests, imports moved; `test/fixtures/gradient.jpg` is a generated image |
+| `scripts/fetch-mapdata.mjs` | fetches the map data (below) |
+
+## What changed against Fernscout
+
+- `build.ts`: `buildPhotobook({ source, options, outDir, resolveFile, relief })` takes the book input (`BookSource`)
+  and the output folder directly. Fernscout's trip reader (`source.ts`), contacts and order folders are not here;
+  the standard photo folder reader replaces them.
+- `quote.ts`: the price is Gelato's own (print + postage, in its currency), keyed by destination country. Fernscout's
+  resale price, Plus discount and vouchers are gone; the memo rules (a shown price may be remembered, a charged one
+  never) are unchanged.
+- `gelato.ts` is unchanged: a free **draft** order unless `~/.config/photobook/config.json` says
+  `{"photobook": {"live": true}}`; the key comes only from `GELATO_API_KEY`.
+- Not carried over: orders database, Stripe checkout, receipts and mail, recipients, retention, the Next.js editor
+  and its routes, and their tests.
+
+## Map data
+
+Route and title maps use about 17 MB of map data (Natural Earth borders and rivers, parks, peaks, place names).
+It is not in git: `npm run mapdata` (also run before `npm test`) fetches it once from the public Fernscout repo at a
+fixed commit and checks each file's hash, into `src/app/mapdata/` and `src/app/ingest/data/` (ignored by git).
+
+## Not yet here
+
+- PDF/X conversion needs Ghostscript (`gs`), which is not installed on BATTLEBOX yet; without it a book is a plain
+  PDF with embedded fonts and says so in its readiness report.
+- Origin: fernscout-features `7e8c361`, fernscout `8cb0c72` (6 Dec 2026).
