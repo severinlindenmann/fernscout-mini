@@ -2,12 +2,14 @@
 //! Env: HOST PORT DATA_DIR (set by orch) + MINI_SYNC_TOKEN MINI_GPS_TOKEN MINI_SECRET MINI_SMTP_URL ... (see docs/api.md).
 pub mod api;
 pub mod auth;
+pub mod cities;
 pub mod contacts;
 pub mod invites;
 pub mod content;
 pub mod mail;
 pub mod media;
 pub mod print;
+pub mod teaser;
 pub mod util;
 #[cfg(test)]
 mod tests;
@@ -27,7 +29,8 @@ pub type Q = Query<HashMap<String, String>>;
 pub struct E(pub StatusCode, pub String);
 impl IntoResponse for E {
     fn into_response(self) -> Response {
-        (self.0, [(header::CONTENT_TYPE, "application/json")], format!("{{\"error\":{}}}", serde_json::json!(self.1))).into_response()
+        // no-store: an error (a 404 for a stranger on a guest-only URL) must never be kept by a shared cache
+        (self.0, [(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-store")], format!("{{\"error\":{}}}", serde_json::json!(self.1))).into_response()
     }
 }
 pub type Res = Result<Response, E>;
@@ -68,6 +71,11 @@ pub struct App {
     /// sign-in attempts per client IP (timestamps within the last hour)
     pub ip_hits: Mutex<HashMap<String, Vec<i64>>>,
     pub resize_sem: tokio::sync::Semaphore,
+    /// the weekly teaser being sent now, or the last one (teaser.rs)
+    pub mail_job: Mutex<Option<teaser::Job>>,
+    /// milliseconds between two teaser mails (MINI_MAIL_GAP_MS, 1000)
+    pub mail_gap_ms: u64,
+    pub mail_from: Option<String>,
 }
 
 pub fn env(k: &str) -> Option<String> {
@@ -91,6 +99,7 @@ pub struct Settings {
     pub mail_per_hour: i64,
     pub ip_per_hour: i64,
     pub trusted_proxies: Vec<(std::net::IpAddr, u8)>,
+    pub mail_gap_ms: u64,
 }
 
 /// What the reader page shows: now, 6 days, hourly, sunrise and sunset, and the place's UTC offset (timezone=auto).
@@ -114,6 +123,7 @@ impl Default for Settings {
             mail_per_hour: 100,
             ip_per_hour: 30,
             trusted_proxies: vec![],
+            mail_gap_ms: 1000,
         }
     }
 }
@@ -138,6 +148,8 @@ impl Settings {
             mail_per_hour: num("MINI_MAIL_PER_HOUR", 100),
             ip_per_hour: num("MINI_IP_PER_HOUR", 30),
             trusted_proxies: env("MINI_TRUSTED_PROXIES").map(|v| v.split(',').filter_map(|p| util::parse_net(p.trim())).collect()).unwrap_or_default(),
+            // never faster than one teaser mail per second
+            mail_gap_ms: num("MINI_MAIL_GAP_MS", 1000).max(1000) as u64,
         }
     }
 }
@@ -194,6 +206,9 @@ impl App {
             mail_per_hour: s.mail_per_hour,
             ip_per_hour: s.ip_per_hour,
             trusted_proxies: s.trusted_proxies,
+            mail_job: Mutex::new(None),
+            mail_gap_ms: s.mail_gap_ms,
+            mail_from: s.mail_from,
             ip_hits: Mutex::new(HashMap::new()),
             mailer,
             db: Mutex::new(db),
@@ -305,7 +320,11 @@ impl App {
 
 pub type S = State<Arc<App>>;
 
+/// The answer depends on who asks (session cookie, Authorization header), so caches must key on both.
+pub const VARY_READER: &str = "Cookie, Authorization";
+
 /// JSON body with ETag + 304 support. `no-cache` = always revalidate (cheap), so edits show at once.
+/// `private` (a reader's view) keeps shared caches (CDN, proxy) from storing it at all.
 pub fn json_resp(headers: &HeaderMap, body: String, private: bool) -> Response {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -313,10 +332,10 @@ pub fn json_resp(headers: &HeaderMap, body: String, private: bool) -> Response {
     let etag = format!("\"{:016x}-{}\"", h.finish(), body.len());
     let cc = if private { "private, no-cache" } else { "no-cache" };
     if headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()) == Some(etag.as_str()) {
-        return (StatusCode::NOT_MODIFIED, [(header::ETAG, etag), (header::CACHE_CONTROL, cc.to_string())]).into_response();
+        return (StatusCode::NOT_MODIFIED, [(header::ETAG, etag), (header::CACHE_CONTROL, cc.to_string()), (header::VARY, VARY_READER.to_string())]).into_response();
     }
     (
-        [(header::CONTENT_TYPE, "application/json".to_string()), (header::ETAG, etag), (header::CACHE_CONTROL, cc.to_string())],
+        [(header::CONTENT_TYPE, "application/json".to_string()), (header::ETAG, etag), (header::CACHE_CONTROL, cc.to_string()), (header::VARY, VARY_READER.to_string())],
         body,
     ).into_response()
 }
@@ -411,6 +430,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/sync/file/{*path}", get(api::sync_get).put(api::sync_put).delete(api::sync_delete))
         .route("/api/gps", post(api::gps_post))
         .route("/api/now", get(api::now))
+        .route("/api/live", get(api::live_public))
         .route("/api/weather", get(api::weather))
         .route("/api/sync/inbox", get(api::inbox))
         .route("/api/print/{id}/{file}", axum::routing::put(print::put))
@@ -429,6 +449,16 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/comments/{id}", axum::routing::delete(api::comments_delete))
         .route("/api/react", post(api::react))
         .route("/api/reactions", get(api::reactions_get))
+        .route("/api/me/prefs", post(teaser::me_prefs))
+        .route("/api/auth/mail-key", post(teaser::mail_key))
+        .route("/api/mail/send", post(teaser::send))
+        .route("/api/mail/status", get(teaser::status))
+        .route("/api/mail/cancel", post(teaser::cancel))
+        .route("/api/mail/img/{name}", get(teaser::img))
+        .route("/api/mail/unsubscribe", post(teaser::unsubscribe))
+        .route("/api/mail/prefs", post(teaser::prefs_post))
+        .route("/mail/open", get(teaser::open))
+        .route("/mail/prefs", get(teaser::prefs_page))
         .route("/api/invites", get(invites::list).post(invites::create))
         .route("/api/invites/{*code}", axum::routing::delete(invites::stop))
         // group invite links (/<group>/<code>), else the web pages

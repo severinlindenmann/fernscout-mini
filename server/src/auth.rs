@@ -115,7 +115,8 @@ pub fn migrate(db: &rusqlite::Connection) -> Result<(), String> {
     if !code_cols.is_empty() && !code_cols.iter().any(|c| c == "invite") {
         db.execute_batch("ALTER TABLE signin_codes ADD COLUMN invite TEXT;").map_err(|e| e.to_string())?;
     }
-    Ok(())
+    // the weekly teaser: language, on/off, send log
+    crate::teaser::migrate(db)
 }
 
 pub const CODE_SECS: i64 = 15 * 60;
@@ -216,7 +217,7 @@ pub fn norm_email(v: &Value) -> Option<String> {
 }
 
 #[derive(PartialEq, Debug)]
-enum Allow {
+pub(crate) enum Allow {
     Yes,
     No,
     Removed,
@@ -246,7 +247,7 @@ pub fn allow_mode(app: &App) -> String {
 /// removed: never. anyone: yes. invited: in guests.json now, approved by the owner, or carrying a group
 /// invite link that still works (having signed in before is not enough, so dropping an address from
 /// guests.json stops new sign-ins).
-fn allowed(app: &App, db: &rusqlite::Connection, email: &str, invite: Option<&str>) -> Allow {
+pub(crate) fn allowed(app: &App, db: &rusqlite::Connection, email: &str, invite: Option<&str>) -> Allow {
     let row: Option<(String, i64)> = match db.query_row("SELECT status, approved FROM readers WHERE email = ?1", [email], |r| Ok((r.get(0)?, r.get(1)?))) {
         Ok(r) => Some(r),
         Err(rusqlite::Error::QueryReturnedNoRows) => None,
@@ -277,7 +278,7 @@ fn six_digits() -> String {
 }
 
 /// MINI_PUBLIC_URL; the Host header only in log mode (no mail leaves the server; startup refuses SMTP without it).
-fn link_base(app: &App, h: &HeaderMap) -> String {
+pub(crate) fn link_base(app: &App, h: &HeaderMap) -> String {
     let base = app.public_url.clone().unwrap_or_else(|| format!("http://{}/", h.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("localhost")));
     if base.ends_with('/') { base } else { format!("{base}/") }
 }
@@ -298,22 +299,30 @@ pub fn cookie_named(app: &App, name: &str, val: &str, max_age: i64) -> String {
     format!("{name}={val}; Path={}; Max-Age={max_age}; SameSite=Lax; HttpOnly{secure}", cookie_path(app))
 }
 
-/// POST api/auth/start {name, email, lang?} -> always {"sent":true} for a valid request (also for addresses that may not sign in).
+/// The name the owner or the reader gave this address before: the reader list first, then guests.json; else "".
+fn known_name(app: &App, db: &rusqlite::Connection, email: &str) -> String {
+    let n: String = db.query_row("SELECT name FROM readers WHERE email = ?1", [email], |r| r.get(0)).unwrap_or_default();
+    if !n.is_empty() {
+        return n;
+    }
+    guests(app).into_iter().find(|(e, _)| e == email).map(|(_, n)| n).unwrap_or_default()
+}
+
+/// POST api/auth/start {name?, email, lang?}: name only on a sign-up through an invite link (else the known one) -> always {"sent":true} for a valid request (also for addresses that may not sign in).
 pub async fn start(State(app): S, headers: HeaderMap, ext: Extensions, Json(b): Json<Value>) -> Res {
     let ip = client_ip(&app, &headers, &ext);
     ip_check(&app, &ip)?;
     ip_hit(&app, &ip);
-    let name = clean_name(&b["name"]);
+    let typed = clean_name(&b["name"]);
     let email = norm_email(&b["email"]).ok_or_else(|| err(400, "a valid e-mail address is required"))?;
-    if name.is_empty() {
-        return Err(err(400, "first name required"));
-    }
     let lang = b["lang"].as_str().filter(|l| ["de", "en", "hu"].contains(l)).unwrap_or("de").to_string();
     let invite = crate::invites::code_from(&headers, &b);
+    // the language the reader uses on the site (any two-letter code), kept for the weekly teaser
+    let site_lang = crate::teaser::clean_lang(&b["lang"]);
     let now = now_secs();
     let code = six_digits();
     let link_tok = hex::encode(random_bytes(24));
-    let ok = {
+    let (ok, name) = {
         let db = app.db.lock().unwrap();
         let _ = db.execute("DELETE FROM signin_codes WHERE created < ?1", [now - 86400]);
         let n: i64 = db.query_row("SELECT COUNT(*) FROM signin_codes WHERE email = ?1 AND created > ?2", rusqlite::params![email, now - 3600], |r| r.get(0)).map_err(|e| err(500, &e.to_string()))?;
@@ -327,9 +336,15 @@ pub async fn start(State(app): S, headers: HeaderMap, ext: Extensions, Json(b): 
         let allow = allowed(&app, &db, &email, invite.as_deref());
         // the link's code goes with the sign-in code, so the group is saved when the reader confirms
         let invite = invite.filter(|c| crate::invites::active_group(&db, c).is_some());
+        // PER-19: signing in asks only the e-mail; the name comes from the reader list or guests.json. Only a
+        // sign-up through an invite link must bring a first name (the page asks for it there).
+        let name = if typed.is_empty() { known_name(&app, &db, &email) } else { typed };
+        if name.is_empty() && invite.is_some() {
+            return Err(err(400, "first name required"));
+        }
         db.execute(
-            "INSERT INTO signin_codes(email, name, code_hash, link_hash, created, expires, mailed, invite) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
-            rusqlite::params![email, name, code_hash(&app.secret, &email, &code), sha_hex(link_tok.as_bytes()), now, now + CODE_SECS, (allow == Allow::Yes) as i64, invite],
+            "INSERT INTO signin_codes(email, name, code_hash, link_hash, created, expires, mailed, invite, lang) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+            rusqlite::params![email, name, code_hash(&app.secret, &email, &code), sha_hex(link_tok.as_bytes()), now, now + CODE_SECS, (allow == Allow::Yes) as i64, invite, site_lang],
         ).map_err(|e| err(500, &e.to_string()))?;
         if allow == Allow::No {
             // an access request the owner can approve (GET api/readers)
@@ -338,13 +353,15 @@ pub async fn start(State(app): S, headers: HeaderMap, ext: Extensions, Json(b): 
                 let _ = db.execute("INSERT OR IGNORE INTO readers(email, name, status, invited_by, created, updated) VALUES (?1,?2,'pending','self',?3,?3)", rusqlite::params![email, name, now]);
             }
         }
-        allow == Allow::Yes
+        (allow == Allow::Yes, name)
     };
     if ok {
         let title = app.config()["title"].as_str().unwrap_or("fernscout-mini").to_string();
         let link = format!("{}?signin={link_tok}", link_base(&app, &headers));
-        let (subject, body) = signin_text(&lang, &title, &name, &code, &link);
-        let html = Some(signin_html(&lang, &title, &name, &code, &link));
+        // an address the owner approved without a name: the mail greets the part before the @
+        let hi = if name.is_empty() { email.split('@').next().unwrap_or("").to_string() } else { name };
+        let (subject, body) = signin_text(&lang, &title, &hi, &code, &link);
+        let html = Some(signin_html(&lang, &title, &hi, &code, &link));
         let a = app.clone();
         // in the background: the answer takes the same time whether or not a mail goes out
         tokio::task::spawn_blocking(move || {
@@ -360,19 +377,25 @@ pub async fn start(State(app): S, headers: HeaderMap, ext: Extensions, Json(b): 
 /// `sid` is made before the db lock is taken (no file access while holding it).
 /// `invite`: the group link the sign-in started from; while it still works the reader joins its group (a
 /// reader who has a group keeps it) and may sign in again later without the link.
-fn finish(app: &App, db: &rusqlite::Connection, email: &str, name: &str, sid: String, invite: Option<&str>) -> Res {
+pub(crate) fn finish(app: &App, db: &rusqlite::Connection, email: &str, name: &str, sid: String, invite: Option<&str>) -> Res {
     let now = now_secs();
+    // the language of the newest sign-in request (the site's language at that moment)
+    let lang: Option<String> = db.query_row("SELECT lang FROM signin_codes WHERE email = ?1 AND lang IS NOT NULL ORDER BY id DESC LIMIT 1", [email], |r| r.get(0)).ok();
     db.execute("UPDATE signin_codes SET used = 1 WHERE email = ?1", [email]).map_err(|e| err(500, &e.to_string()))?;
     let link = invite.and_then(|c| crate::invites::active_group(db, c).map(|g| (c, g)));
     let by = if invited(app, email) { "owner" } else if link.is_some() { "link" } else { "self" };
     // the name the reader typed is a change like the owner's rename: the newer one wins (contacts sync)
     db.execute(
         "INSERT INTO readers(email, name, status, invited_by, created, last_seen, first_signin, last_signin, updated) VALUES (?1,?2,'active',?4,?3,?3,?3,?3,?3)
-         ON CONFLICT(email) DO UPDATE SET updated = CASE WHEN name <> excluded.name OR status <> 'active' THEN excluded.updated ELSE updated END,
-           name = excluded.name, status = 'active', last_seen = excluded.last_seen, first_signin = COALESCE(first_signin, excluded.first_signin), last_signin = excluded.last_signin",
+         ON CONFLICT(email) DO UPDATE SET updated = CASE WHEN (excluded.name <> '' AND name <> excluded.name) OR status <> 'active' THEN excluded.updated ELSE updated END,
+           name = CASE WHEN excluded.name = '' THEN name ELSE excluded.name END, status = 'active', last_seen = excluded.last_seen, first_signin = COALESCE(first_signin, excluded.first_signin), last_signin = excluded.last_signin",
         rusqlite::params![email, name, now, by],
     ).map_err(|e| err(500, &e.to_string()))?;
-    let id: i64 = db.query_row("SELECT id FROM readers WHERE email = ?1", [email], |r| r.get(0)).map_err(|e| err(500, &e.to_string()))?;
+    let (id, name): (i64, String) = db.query_row("SELECT id, name FROM readers WHERE email = ?1", [email], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| err(500, &e.to_string()))?;
+    if let Some(l) = lang {
+        // a new language is a change like a rename (contacts sync: the newer one wins)
+        db.execute("UPDATE readers SET lang = ?1, updated = ?2 WHERE id = ?3 AND (lang IS NULL OR lang <> ?1)", rusqlite::params![l, now, id]).map_err(|e| err(500, &e.to_string()))?;
+    }
     if let Some((code, grp)) = &link {
         let e = |x: rusqlite::Error| err(500, &x.to_string());
         db.execute("UPDATE readers SET approved = 1, invited_by = CASE WHEN invited_by = 'self' THEN 'link' ELSE invited_by END WHERE id = ?1", [id]).map_err(e)?;

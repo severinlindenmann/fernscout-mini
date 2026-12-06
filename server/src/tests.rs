@@ -178,6 +178,7 @@ async fn trip_json_public_and_reader_views() {
     let pj = p.json();
     assert_eq!(pj["entries"].as_array().unwrap().len(), 2, "day 2 of the example is guest-only");
     assert!(pj.get("costTotalCHF").is_none(), "public view hides costs");
+    assert!(pj.get("booked").is_none(), "public view hides costs booked ahead");
     assert!(!String::from_utf8_lossy(&p.body).contains("tag-2-am-see"), "guest-only day and its photos hidden");
 
     // ETag revalidation
@@ -188,6 +189,10 @@ async fn trip_json_public_and_reader_views() {
     let g = t.get(&format!("/api/trips/{TRIP}.json"), &[("cookie", &cookie(&tok))]).await;
     assert!(g.h(header::CACHE_CONTROL).contains("private"));
     assert!(g.json()["costTotalCHF"].as_f64().is_some());
+    // costs booked ahead (trip.json costs.items) come apart from the days and count in the total
+    assert_eq!(g.json()["booked"][0]["amount"], json!(120));
+    assert_eq!(g.json()["booked"][0]["category"], "accommodation");
+    assert_eq!(g.json()["costTotalCHF"], json!(270.0), "40 + 50 + 60 on the days + 120 booked ahead");
     assert_eq!(g.json()["entries"].as_array().unwrap().len(), 3);
     assert!(String::from_utf8_lossy(&g.body).contains("p2.jpg"));
     // Authorization header works too
@@ -417,6 +422,35 @@ async fn now_is_delayed_and_needs_sign_in() {
         let r = t.get("/api/now", &[("cookie", &cookie(&tok))]).await.json();
         assert_eq!(r["lat"], 47.12, "anything but exact snaps to the ~2 km grid: {p}");
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn public_live_place_is_a_big_city_unless_the_owner_says_exact() {
+    let t = setup().await;
+    let now = crate::util::now_secs();
+    let ym = crate::util::year_month(now);
+    // a point near Lake Balaton, 7 h ago; the live one an hour ago is never shown
+    t.write(&format!("gps/{ym}.jsonl"), &format!("[{}, 46.9612, 17.8851]\n[{}, 47.5, 19.0]\n", now - 7 * 3600, now - 3600));
+    let r = t.get("/api/live", &[]).await;
+    assert_eq!(r.status, 200, "no sign-in needed");
+    let r = r.json();
+    assert_eq!((r["place"].as_str(), r["precision"].as_str(), r["lat"].as_f64()), (Some("Siófok"), Some("city"), Some(46.905)), "{r}");
+    assert_eq!(r["t"].as_i64().unwrap() % 3600, 0, "to the hour");
+    assert!(r["t"].as_i64().unwrap() <= now - 6 * 3600);
+    // exact on request: the readers' point, named after a city close by
+    t.set_config(|c| c["live"]["publicPrecision"] = json!("exact"));
+    let r = t.get("/api/live", &[]).await.json();
+    assert_eq!((r["lat"].as_f64(), r["place"].as_str()), (Some(46.9612), Some("Siófok")));
+    // far from every big city: a 1-degree grid, no name
+    t.set_config(|c| c["live"]["publicPrecision"] = json!("city"));
+    t.write(&format!("gps/{ym}.jsonl"), &format!("[{}, -10.4, -150.6]\n", now - 7 * 3600));
+    let r = t.get("/api/live", &[]).await.json();
+    assert_eq!((r["lat"].as_f64(), r["lon"].as_f64(), r["place"].is_null()), (Some(-10.0), Some(-151.0), true));
+    // hidden around home, off when the owner says so
+    t.set_config(|c| c["live"]["hideAround"] = json!([{"lat": -10.4, "lon": -150.6, "radiusM": 5000}]));
+    assert!(t.get("/api/live", &[]).await.json()["position"].is_null());
+    t.set_config(|c| c["live"]["public"] = json!(false));
+    assert_eq!(t.get("/api/live", &[]).await.json(), json!({"enabled": false}));
 }
 
 // ---------- the readers' forecast (api/weather, weather/forecast.json) ----------
@@ -811,9 +845,32 @@ async fn expired_session_greets_by_name() {
 #[tokio::test(flavor = "multi_thread")]
 async fn bad_sign_in_input() {
     let t = setup().await;
-    for b in [json!({"name": "A", "email": "nope"}), json!({"name": "", "email": "a@b.ch"}), json!({"name": "A", "email": "a b@c.ch"}), json!({"name": "A", "email": "a@b"})] {
+    for b in [json!({"name": "A", "email": "nope"}), json!({"name": "A", "email": "a b@c.ch"}), json!({"name": "A", "email": "a@b"})] {
         assert_eq!(t.post("/api/auth/start", &[], b.clone()).await.status, 400, "{b}");
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sign_in_with_only_the_email_keeps_the_known_name() {
+    let t = setup().await;
+    // PER-19: the start page asks only the e-mail; the name comes from guests.json, later from the reader list
+    t.write("guests.json", &json!([{"email": "anna@example.com", "name": "Anna"}]).to_string());
+    assert_eq!(t.post("/api/auth/start", &[], json!({"email": "anna@example.com"})).await.status, 200);
+    let m = t.mail(0).await.expect("mail sent");
+    assert!(m.body.starts_with("Hallo Anna"), "{}", m.body);
+    let r = t.post("/api/auth/verify", &[], json!({"email": "anna@example.com", "code": code_of(&m)})).await.json();
+    assert_eq!(r["name"], "Anna");
+    // again with an empty name: the reader keeps hers
+    t.post("/api/auth/start", &[], json!({"name": "", "email": "anna@example.com"})).await;
+    let m = t.mail(1).await.expect("second mail");
+    assert_eq!(t.post("/api/auth/verify", &[], json!({"email": "anna@example.com", "code": code_of(&m)})).await.json()["name"], "Anna");
+    // approved without a name: the mail greets the part before the @, the reader list keeps no made-up name
+    t.post("/api/readers/approve", &[("authorization", &format!("Bearer {SYNC}"))], json!({"email": "bo@example.com"})).await;
+    t.post("/api/auth/start", &[], json!({"email": "bo@example.com"})).await;
+    assert!(t.mail(2).await.expect("mail to bo").body.starts_with("Hallo bo"));
+    // unknown address: the same answer, no mail
+    assert_eq!(t.post("/api/auth/start", &[], json!({"email": "eve@example.com"})).await.status, 200);
+    assert_eq!(t.mails().len(), 3);
 }
 
 // ---------- comments and reactions ----------
@@ -1293,7 +1350,8 @@ async fn group_link_lets_a_stranger_sign_up_into_the_group() {
     assert_eq!(t.get("/api/me", &[("cookie", &c)]).await.json()["invite"], json!({"group": "family"}));
     assert!(t.get("/api/me", &[]).await.json().get("invite").is_none());
 
-    // a stranger (not in guests.json, allow = invited) signs up from there
+    // a stranger (not in guests.json, allow = invited) signs up from there; through a link the first name is needed
+    assert_eq!(t.post("/api/auth/start", &[("cookie", &c)], json!({"email": "dora@example.ch"})).await.status, 400);
     assert_eq!(t.post("/api/auth/start", &[("cookie", &c)], json!({"name": "Dora", "email": "dora@example.ch"})).await.status, 200);
     let m = t.mail(0).await.expect("link sign-up gets a mail");
     assert_eq!(m.to, "dora@example.ch");
@@ -1564,4 +1622,598 @@ async fn print_files_upload_serve_expire() {
     assert_eq!(t.call("DELETE", &format!("/api/print/{other}"), &[], "").await.status, 401);
     assert_eq!(t.call("DELETE", &format!("/api/print/{other}"), &h, "").await.json()["deleted"], true);
     assert_eq!(t.get(&format!("/print/{other}/book.pdf"), &[]).await.status, 404);
+}
+
+// ---------- strangers never get guest-only content (FERN-19) ----------
+
+/// Markers planted in guest-only places; none may appear in anything a stranger receives.
+const SECRETS: [&str; 12] = [
+    "GUEST-DAY-TEXT", "GUEST-DAY-CAPTION", "GUEST-PHOTO-CAPTION", "PRIVATE-NOTE", "secret-contact@example.org", "+41 79 000 00 00",
+    "COMMENT-FROM-ANNA", "geheimreise", "99.25", "12.3456", "77.7", "SIDE-TRIP-TEXT",
+];
+
+/// The example trip (public) with: a guest day (2), a guest photo inside public day 3, a guest side trip on the
+/// date of day 3, private fields and contacts on a public day and on the trip, an unlisted file in a public day's
+/// folder, a whole guest-only trip, a comment and a heart on a public day, GPS and live weather.
+async fn stranger_fixture() -> (T, String) {
+    let t = setup().await;
+    let ep = |f: &str| format!("trips/{TRIP}/entries/{f}");
+    let edit = |rel: &str, f: &dyn Fn(&mut Value)| {
+        let p = t.app.content.join(rel);
+        let mut v: Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+        f(&mut v);
+        std::fs::write(&p, v.to_string()).unwrap();
+    };
+    edit(&ep("2026-11-02-tag-2-am-see.json"), &|v| {
+        v["content"] = json!("GUEST-DAY-TEXT");
+        v["media"][0]["caption"] = json!("GUEST-DAY-CAPTION");
+        v["coordinates"] = json!({"lat": 12.3456, "lng": 12.3456});
+        v["weather"] = json!({"code": 1, "tempMax": 99.25});
+    });
+    edit(&ep("2026-11-03-tag-3-heimreise.json"), &|v| {
+        v["media"][1]["visibility"] = json!("guest");
+        v["media"][1]["caption"] = json!("GUEST-PHOTO-CAPTION");
+    });
+    edit(&ep("2026-11-01-tag-1-ankunft.json"), &|v| {
+        v["private"] = json!("PRIVATE-NOTE");
+        v["notes"] = json!("PRIVATE-NOTE");
+        v["contacts"] = json!([{"name": "X", "email": "secret-contact@example.org", "phone": "+41 79 000 00 00"}]);
+    });
+    edit(&format!("trips/{TRIP}/trip.json"), &|v| {
+        v["people"][0]["email"] = json!("secret-contact@example.org");
+        v["people"][0]["phone"] = json!("+41 79 000 00 00");
+        v["contacts"] = json!(["secret-contact@example.org"]);
+        v["private"] = json!("PRIVATE-NOTE");
+    });
+    // a guest side trip on the same date as public day 3
+    t.write(&ep("2026-11-03-z-side-trip.json"), &json!({"title": "Side", "date": "2026-11-03", "visibility": "guest", "content": "SIDE-TRIP-TEXT", "status": "published",
+        "media": [{"src": format!("/media/{TRIP}/tag-3-heimreise/side.jpg"), "caption": "GUEST-PHOTO-CAPTION"}]}).to_string());
+    let jpg = std::fs::read(t.app.content.join(format!("trips/{TRIP}/media/tag-3-heimreise/p0.jpg"))).unwrap();
+    std::fs::write(t.app.content.join(format!("trips/{TRIP}/media/tag-3-heimreise/side.jpg")), &jpg).unwrap();
+    // a file nobody listed, in a public day's folder (e.g. synced before the entry was written)
+    std::fs::write(t.app.content.join(format!("trips/{TRIP}/media/tag-1-ankunft/unlisted.jpg")), &jpg).unwrap();
+    // a whole guest-only trip
+    t.write("trips/geheimreise/trip.json", &json!({"title": "geheimreise", "dates": {"from": "2026-12-01", "to": "2026-12-02"}, "cover": "/media/geheimreise/d1/a.jpg"}).to_string());
+    t.write("trips/geheimreise/entries/2026-12-01-d1.json", &json!({"title": "geheimreise", "date": "2026-12-01", "visibility": "public", "status": "published", "media": [{"src": "/media/geheimreise/d1/a.jpg", "visibility": "public"}]}).to_string());
+    std::fs::create_dir_all(t.app.content.join("trips/geheimreise/media/d1")).unwrap();
+    std::fs::write(t.app.content.join("trips/geheimreise/media/d1/a.jpg"), &jpg).unwrap();
+    // live weather and a recent GPS fix
+    t.write("weather/now.json", &json!({"t": 1, "temp": 77.7}).to_string());
+    t.write("weather/2026-10.jsonl", &format!("{}\n", json!({"t": 1_790_000_000, "lat": 12.3456, "lon": 12.3456, "temp": 77.7})));
+    // a reader comments and hearts a public day
+    let tok = t.sign_in("Anna", "anna@example.com").await;
+    let c = cookie(&tok);
+    let day1 = "2026-11-01-tag-1-ankunft";
+    assert_eq!(t.post("/api/comments", &[("cookie", &c)], json!({"trip": TRIP, "day": day1, "text": "COMMENT-FROM-ANNA"})).await.status, 200);
+    assert_eq!(t.post("/api/react", &[("cookie", &c)], json!({"trip": TRIP, "day": day1})).await.status, 200);
+    (t, tok)
+}
+
+/// Every guest-only media URL of the fixture, plus guesses (unlisted file, other case, guest trip cover).
+fn guest_media_urls() -> Vec<String> {
+    let mut v: Vec<String> = ["tag-2-am-see/p0.jpg", "tag-2-am-see/p1.jpg", "tag-2-am-see/p2.jpg", "tag-3-heimreise/p1.jpg", "tag-3-heimreise/side.jpg", "tag-1-ankunft/unlisted.jpg", "tag-3-heimreise/P1.JPG"]
+        .iter().map(|f| format!("/media/{TRIP}/{f}")).collect();
+    v.push("/media/geheimreise/d1/a.jpg".into());
+    v
+}
+
+fn no_secret(what: &str, body: &[u8]) {
+    let s = String::from_utf8_lossy(body);
+    for m in SECRETS {
+        assert!(!s.contains(m), "{what} leaks {m:?}: {s}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stranger_json_has_nothing_guest_only() {
+    let (t, tok) = stranger_fixture().await;
+    let idx = t.get("/api/index.json", &[]).await;
+    assert_eq!(idx.status, 200);
+    no_secret("index", &idx.body);
+    let trips = idx.json()["trips"].as_array().unwrap().clone();
+    // the example content has more public trips; the guest-only one must not be among them
+    assert!(trips.iter().all(|r| r["id"] != "geheimreise"), "the guest-only trip is not listed");
+    assert!(trips.iter().any(|r| r["id"] == TRIP));
+    let p = t.get(&format!("/api/trips/{TRIP}.json"), &[]).await;
+    assert_eq!(p.status, 200);
+    no_secret("public trip", &p.body);
+    let pj = p.json();
+    let body = String::from_utf8_lossy(&p.body).to_string();
+    // whole guest day, guest photo of a public day, guest side trip: absent
+    assert!(!body.contains("2026-11-02") && !body.contains("tag-2-am-see") && !body.contains("tag-3-heimreise/p1.jpg") && !body.contains("side.jpg"));
+    let ids: Vec<&str> = pj["entries"].as_array().unwrap().iter().map(|e| e["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["2026-11-01-tag-1-ankunft", "2026-11-03-tag-3-heimreise"]);
+    // the route of a date that also has a guest entry stays hidden; the public-only date keeps it
+    let days: Vec<&str> = pj["track"].as_array().unwrap().iter().map(|s| s["day"].as_str().unwrap()).collect();
+    assert_eq!(days, ["2026-11-01"]);
+    // no money, no comments or hearts inline
+    for k in ["budget", "costTotalCHF", "comments", "reactions", "contacts", "private"] {
+        assert!(pj.get(k).is_none(), "public trip has {k}");
+    }
+    for e in pj["entries"].as_array().unwrap() {
+        for k in ["costs", "private", "notes", "contacts", "comments"] {
+            assert!(e.get(k).is_none(), "public entry has {k}");
+        }
+        assert!(e["media"].as_array().unwrap().iter().all(|m| m["vis"] == "public"));
+    }
+    assert_eq!(pj["people"], json!(["Test"]), "only the nickname of a person");
+    // index counts are counts of what a stranger can open, not of everything
+    let row = trips.iter().find(|r| r["id"] == TRIP).unwrap();
+    assert_eq!(row["days"], json!(2));
+    let photos: usize = pj["entries"].as_array().unwrap().iter().map(|e| e["media"].as_array().unwrap().len()).sum();
+    assert_eq!(row["photos"], json!(photos));
+    assert!(row.get("budget").is_none() && row.get("costTotalCHF").is_none());
+    // the guest-only trip looks like a missing one, with or without .json, also by guessing
+    for u in ["/api/trips/geheimreise.json", "/api/trips/geheimreise", "/api/trips/GEHEIMREISE.json"] {
+        let r = t.get(u, &[]).await;
+        assert_eq!(r.status, 404, "{u}");
+        assert_eq!(r.body, t.get("/api/trips/does-not-exist.json", &[]).await.body, "same answer as a missing trip");
+        no_secret(u, &r.body);
+    }
+    // a reader sees all of it (the markers are really there)
+    let g = t.get(&format!("/api/trips/{TRIP}.json"), &[("cookie", &cookie(&tok))]).await;
+    let gb = String::from_utf8_lossy(&g.body);
+    assert!(gb.contains("GUEST-DAY-TEXT") && gb.contains("GUEST-PHOTO-CAPTION") && gb.contains("SIDE-TRIP-TEXT"));
+    assert!(!gb.contains("PRIVATE-NOTE") && !gb.contains("secret-contact@example.org"), "private fields and contacts reach nobody");
+    assert_eq!(t.get("/api/trips/geheimreise.json", &[("cookie", &cookie(&tok))]).await.status, 200);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stranger_gets_no_guest_media_in_any_form() {
+    let (t, tok) = stranger_fixture().await;
+    let c = cookie(&tok);
+    // a reader first fetches every size, so the resized copies sit in the cache
+    for u in guest_media_urls().iter().filter(|u| !u.contains("unlisted") && !u.contains("P1.JPG")) {
+        for w in ["", "?w=640", "?w=1280", "?w=2000"] {
+            assert_eq!(t.get(&format!("{u}{w}"), &[("cookie", &c)]).await.status, 200, "reader {u}{w}");
+        }
+    }
+    let etag = t.get(&format!("/media/{TRIP}/tag-2-am-see/p0.jpg?w=640"), &[("cookie", &c)]).await.h(header::ETAG);
+    let missing = t.get(&format!("/media/{TRIP}/tag-2-am-see/nope.jpg"), &[]).await;
+    assert_eq!(missing.status, 404);
+    let bad_session = cookie(&crate::auth::sign_session(b"wrong-secret", "x", crate::util::now_secs() + 99));
+    let bearer_sync = format!("Bearer {SYNC}");
+    let tries: Vec<(&str, Vec<(&str, &str)>)> = vec![
+        ("", vec![]), ("?w=640", vec![]), ("?w=1280", vec![]), ("?w=2000", vec![]), ("?v=0123456789", vec![]), ("?w=640&v=abc", vec![]),
+        ("", vec![("range", "bytes=0-99")]), ("?w=640", vec![("range", "bytes=0-")]), ("?w=640", vec![("if-none-match", &etag)]),
+        ("?g=garbage", vec![]), ("?g=s1.x.9999999999.00", vec![]), ("", vec![("cookie", &bad_session)]), ("", vec![("cookie", "mini_session=")]),
+        ("", vec![("authorization", &bearer_sync)]), ("?w=999", vec![]),
+    ];
+    for u in guest_media_urls() {
+        for (q, h) in &tries {
+            let r = t.get(&format!("{u}{q}"), h).await;
+            assert_eq!(r.status, 404, "stranger {u}{q} {h:?}");
+            assert_eq!(r.body, missing.body, "{u}{q}: same answer as a missing file");
+            assert!(r.h(header::CACHE_CONTROL).contains("no-store"), "{u}{q}: a 404 is never cached");
+            assert!(r.h(header::CONTENT_RANGE).is_empty() && r.h(header::ETAG).is_empty());
+        }
+    }
+    // path tricks around the check
+    for u in [format!("/media/{TRIP}/tag-2-am-see/..%2fp0.jpg"), format!("/media/{TRIP}/tag-3-heimreise/%2e%2e%2ftag-2-am-see%2fp0.jpg"), format!("/media/{TRIP}/tag-2-am-see/p0.jpg%00.png"), format!("/media/{TRIP}/tag-2-am-see//p0.jpg"), "/media/geheimreise/d1/a.jpg/".into()] {
+        assert_ne!(t.get(&u, &[]).await.status, 200, "{u}");
+    }
+    // public photos still work for strangers
+    assert_eq!(t.get(&format!("/media/{TRIP}/tag-3-heimreise/p0.jpg?w=640"), &[]).await.status, 200);
+    assert_eq!(t.get(&format!("/media/{TRIP}/tag-1-ankunft/cover.jpg"), &[("range", "bytes=0-9")]).await.status, 206);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stranger_gets_no_comments_gps_weather_live_or_owner_data() {
+    let (t, _tok) = stranger_fixture().await;
+    let urls = [
+        format!("/api/comments?trip={TRIP}"), format!("/api/comments?trip={TRIP}&day=2026-11-01-tag-1-ankunft"), format!("/api/reactions?trip={TRIP}"),
+        "/api/now".into(), "/api/sync/manifest".into(), "/api/sync/inbox".into(), "/api/readers".into(),
+        "/api/sync/file/guests.json".into(), "/api/sync/file/config.json".into(), "/api/sync/file/gps/2026-10.jsonl".into(), "/api/sync/file/weather/now.json".into(),
+        "/api/sync/file/weather/2026-10.jsonl".into(), format!("/api/sync/file/trips/{TRIP}/entries/2026-11-02-tag-2-am-see.json"), format!("/api/sync/file/trips/{TRIP}/media/tag-2-am-see/p0.jpg"),
+        "/api/sync/file/figures/a.svg".into(), "/api/sync/manifest?t=wrong".into(), "/api/now?g=garbage".into(),
+    ];
+    for u in &urls {
+        let r = t.get(u, &[]).await;
+        assert!(r.status == 401 || r.status == 403, "{u}: {}", r.status);
+        no_secret(u, &r.body);
+        assert!(r.h(header::CACHE_CONTROL).contains("no-store"), "{u}");
+    }
+    // the owner's files are not reachable through the web folder either
+    std::fs::create_dir_all(t.dir.join("web")).unwrap();
+    std::fs::write(t.dir.join("web/index.html"), "<!doctype html><title>mini</title>").unwrap();
+    for u in ["/content/config.json", "/content/guests.json", "/guests.json", "/mini.sqlite", "/secret.key", "/cache/", "/content/gps/2026-10.jsonl", "/../content/guests.json", "/..%2fcontent%2fguests.json", "/..%2fmini.sqlite", "/figures/a.svg", "/gps/2026-10.jsonl", "/weather/now.json", &format!("/content/trips/{TRIP}/media/tag-2-am-see/p0.jpg")] {
+        let r = t.get(u, &[]).await;
+        assert_ne!(r.status, 200, "{u}");
+        no_secret(u, &r.body);
+    }
+    assert_eq!(t.get("/", &[]).await.status, 200, "the web page itself is served");
+    // /api/me tells a stranger only how sign-in works
+    let me = t.get("/api/me", &[]).await;
+    assert_eq!(me.json(), json!({"signedIn": false, "allow": "invited"}));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ended_sessions_fall_back_to_the_public_view() {
+    let (t, tok) = stranger_fixture().await;
+    let c = cookie(&tok);
+    let public = t.get(&format!("/api/trips/{TRIP}.json"), &[]).await.body;
+    assert_ne!(t.get(&format!("/api/trips/{TRIP}.json"), &[("cookie", &c)]).await.body, public);
+    // signed out: the same cookie is a stranger's again
+    assert_eq!(t.post("/api/auth/signout", &[("cookie", &c)], json!({})).await.status, 200);
+    let r = t.get(&format!("/api/trips/{TRIP}.json"), &[("cookie", &c)]).await;
+    assert_eq!(r.body, public);
+    assert_eq!(t.get(&format!("/media/{TRIP}/tag-2-am-see/p0.jpg?w=640"), &[("cookie", &c)]).await.status, 404);
+    // removed reader: same
+    let tok2 = t.sign_in("Ben", "ben@example.com").await;
+    assert!(t.call("DELETE", "/api/readers/ben@example.com", &[("authorization", &format!("Bearer {SYNC}"))], Body::empty()).await.status.is_success());
+    assert_eq!(t.get(&format!("/api/trips/{TRIP}.json"), &[("cookie", &cookie(&tok2))]).await.body, public);
+    assert_eq!(t.get(&format!("/media/{TRIP}/tag-2-am-see/p0.jpg?g={tok2}"), &[]).await.status, 404);
+    assert_eq!(t.get("/api/now", &[("cookie", &cookie(&tok2))]).await.status, 401);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn guest_answers_are_private_and_vary_on_the_session() {
+    let (t, tok) = stranger_fixture().await;
+    let c = cookie(&tok);
+    let guest_urls = [
+        "/api/index.json".to_string(), format!("/api/trips/{TRIP}.json"), "/api/trips/geheimreise.json".into(),
+        format!("/media/{TRIP}/tag-2-am-see/p0.jpg"), format!("/media/{TRIP}/tag-2-am-see/p0.jpg?w=640"), format!("/media/{TRIP}/tag-2-am-see/p0.jpg?w=2000&v=abc"),
+        format!("/api/comments?trip={TRIP}"), format!("/api/reactions?trip={TRIP}"), "/api/now".into(), "/api/me".into(),
+    ];
+    for u in &guest_urls {
+        let r = t.get(u, &[("cookie", &c)]).await;
+        assert_eq!(r.status, 200, "{u}");
+        let cc = r.h(header::CACHE_CONTROL);
+        assert!(cc.starts_with("private"), "{u}: Cache-Control {cc:?}");
+        assert!(!cc.contains("public"), "{u}");
+    }
+    // a Range request and a 304 for a guest-only photo stay private too
+    let u = format!("/media/{TRIP}/tag-2-am-see/p0.jpg");
+    let r = t.get(&u, &[("cookie", &c), ("range", "bytes=0-9")]).await;
+    assert_eq!(r.status, 206);
+    assert!(r.h(header::CACHE_CONTROL).starts_with("private"));
+    let r = t.get(&format!("{u}?w=640"), &[("cookie", &c)]).await;
+    let r2 = t.get(&format!("{u}?w=640"), &[("cookie", &c), ("if-none-match", &r.h(header::ETAG))]).await;
+    assert_eq!(r2.status, 304);
+    assert!(r2.h(header::CACHE_CONTROL).starts_with("private"));
+    // answers that depend on the session say so, so a cache never hands one person's answer to another
+    // (a stranger's 404 on a guest photo is no-store, so it needs no Vary; a public photo has one)
+    for (u, stranger) in [("/api/index.json".to_string(), true), (format!("/api/trips/{TRIP}.json"), true), (format!("{u}?w=640"), false), (format!("/media/{TRIP}/tag-3-heimreise/p0.jpg?w=640"), true)] {
+        for h in [vec![("cookie", c.as_str())]].into_iter().chain(stranger.then(Vec::new)) {
+            let v = t.get(&u, &h).await.h(header::VARY);
+            assert!(v.contains("Cookie") && v.contains("Authorization"), "{u}: Vary {v:?}");
+        }
+    }
+    let e = t.get(&format!("/api/trips/{TRIP}.json"), &[("cookie", &c)]).await.h(header::ETAG);
+    let r = t.get(&format!("/api/trips/{TRIP}.json"), &[("cookie", &c), ("if-none-match", &e)]).await;
+    assert_eq!(r.status, 304);
+    assert!(r.h(header::CACHE_CONTROL).starts_with("private") && r.h(header::VARY).contains("Cookie"));
+    // a stranger sending the reader's ETag gets the public body, never a 304 on the reader's version
+    let s = t.get(&format!("/api/trips/{TRIP}.json"), &[("if-none-match", &e)]).await;
+    assert_eq!(s.status, 200);
+    no_secret("stranger with reader etag", &s.body);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_trip_with_only_guest_days_shows_no_track_hint() {
+    let t = setup().await;
+    for f in ["2026-11-01-tag-1-ankunft.json", "2026-11-03-tag-3-heimreise.json"] {
+        let p = t.app.content.join(format!("trips/{TRIP}/entries/{f}"));
+        let mut v: Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+        v["visibility"] = json!("guest");
+        std::fs::write(&p, v.to_string()).unwrap();
+    }
+    let idx = t.get("/api/index.json", &[]).await.json();
+    let row = idx["trips"].as_array().unwrap().iter().find(|r| r["id"] == TRIP).unwrap();
+    assert_eq!(row["days"], json!(0));
+    assert_eq!(row["photos"], json!(0));
+    assert_eq!(row["hasTrack"], json!(false), "no hint that a route exists");
+    assert!(row["center"].is_null(), "no centre point from guest days");
+    let p = t.get(&format!("/api/trips/{TRIP}.json"), &[]).await.json();
+    assert_eq!(p["track"], json!([]));
+    assert!(p["cover"].is_null(), "no guest photo as cover");
+}
+
+// ---------- weekly teaser mail ----------
+
+const DAY2: &str = "2026-11-02-tag-2-am-see";
+
+fn tiny_png() -> String {
+    use base64::Engine;
+    let img = image::RgbImage::from_pixel(4, 2, image::Rgb([200, 210, 220]));
+    let mut out = std::io::Cursor::new(vec![]);
+    image::DynamicImage::ImageRgb8(img).write_to(&mut out, image::ImageFormat::Png).unwrap();
+    base64::engine::general_purpose::STANDARD.encode(out.into_inner())
+}
+
+fn teaser(week: &str) -> Value {
+    json!({
+        "week": week,
+        "mail": {"trip": TRIP, "day": DAY2, "photo": format!("media/{TRIP}/tag-2-am-see/p0.jpg"), "from": "2026-11-01", "to": "2026-11-03"},
+        "texts": {
+            "de": "subject: Woche 1: Am See\nheader: Woche 1 · 1.–3. Nov.\nbutton: Am See\ncaption: Der See\nstats: 3 Tage · 6 Fotos\nsignature: Test und Test\n---\nZwei Sätze vom See.",
+            "en": "subject: Week 1: By the lake\nheader: Week 1 · 1–3 Nov\nbutton: By the lake\ncaption: The lake\nstats: 3 days · 6 photos\nsignature: Test and Test\n---\nTwo sentences from the lake."
+        },
+        "map": tiny_png(),
+    })
+}
+
+impl T {
+    async fn wait_job(&self) -> Value {
+        let sync = format!("Bearer {SYNC}");
+        for _ in 0..200 {
+            let s = self.get("/api/mail/status", &[("authorization", &sync)]).await.json();
+            if s["job"]["running"] == json!(false) {
+                return s;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        panic!("send did not finish");
+    }
+    /// The readers for the teaser tests: Anna (signed in, German), Béla (English), Eve (no teasers).
+    async fn readers_for_teaser(&self) -> String {
+        let tok = self.sign_in("Anna", "anna@example.ch").await;
+        let sync = format!("Bearer {SYNC}");
+        let r = self
+            .call("PUT", "/api/sync/contacts", &[("authorization", &sync), ("content-type", "application/json")],
+                json!({"changes": [
+                    {"email": "bela@example.ch", "name": "Béla", "lang": "en"},
+                    {"email": "eve@example.ch", "name": "Eve", "mail": "off"}
+                ]}).to_string())
+            .await;
+        assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+        // Anna picks German on the site
+        assert_eq!(self.post("/api/me/prefs", &[("cookie", &cookie(&tok))], json!({"lang": "de"})).await.status, 200);
+        tok
+    }
+}
+
+fn teaser_mails(t: &T) -> Vec<Mail> {
+    // the sign-in mail has an HTML part too; every teaser (also a test one) links its settings page
+    t.mails().into_iter().filter(|m| m.html.is_some() && m.body.contains("mail/prefs?u=")).collect()
+}
+
+fn key_of(m: &Mail) -> String {
+    let i = m.body.find("mail/open?k=").unwrap() + 12;
+    m.body[i..].split(|c: char| c.is_whitespace() || c == '&').next().unwrap().to_string()
+}
+
+fn unsub_of(m: &Mail) -> String {
+    let h = &m.headers.iter().find(|(k, _)| k == "List-Unsubscribe").unwrap().1;
+    let i = h.find("?u=").unwrap() + 3;
+    h[i..].trim_end_matches('>').to_string()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn teaser_goes_to_each_reader_once_in_their_language() {
+    let t = setup_with(|s| s.mail_gap_ms = 0).await;
+    t.readers_for_teaser().await;
+    let sync = format!("Bearer {SYNC}");
+    let r = t.post("/api/mail/send", &[("authorization", &sync)], teaser("2026-W45")).await;
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    assert_eq!(r.json()["total"], 2, "Eve said no to teasers: {}", r.json());
+    assert_eq!(r.json()["languages"], json!({"de": 1, "en": 1}));
+    let s = t.wait_job().await;
+    assert_eq!(s["job"]["done"], 2);
+    assert_eq!(s["log"].as_array().unwrap().iter().filter(|l| l["status"] == "sent").count(), 2);
+
+    let ms = teaser_mails(&t);
+    assert_eq!(ms.len(), 2);
+    let anna = ms.iter().find(|m| m.to == "anna@example.ch").unwrap();
+    let bela = ms.iter().find(|m| m.to == "bela@example.ch").unwrap();
+    assert_eq!(anna.subject, "Woche 1: Am See");
+    assert_eq!(bela.subject, "Week 1: By the lake");
+    assert!(anna.html.as_ref().unwrap().contains("Hoi Anna,"));
+    assert!(bela.html.as_ref().unwrap().contains("Hi Béla,") && bela.body.contains("Two sentences from the lake."));
+    assert!(anna.headers.iter().any(|(k, v)| k == "List-Unsubscribe-Post" && v == "List-Unsubscribe=One-Click"));
+    assert!(anna.headers.iter().any(|(k, v)| k == "List-Unsubscribe" && v.starts_with("<https://mini.test/a/travel/api/mail/unsubscribe?u=")));
+    assert_ne!(key_of(anna), key_of(bela), "every person has an own key");
+
+    // the photo and the map have public addresses that cannot be guessed; no other image (no tracking pixel)
+    let html = anna.html.as_ref().unwrap();
+    let imgs: Vec<&str> = html.match_indices("src=\"").map(|(i, _)| html[i + 5..].split('"').next().unwrap()).collect();
+    assert_eq!(imgs.len(), 2);
+    for u in &imgs {
+        let path = u.strip_prefix("https://mini.test/a/travel").unwrap();
+        let g = t.get(path, &[]).await;
+        assert_eq!(g.status, 200, "{path}");
+        assert!(g.h(header::CACHE_CONTROL).contains("public"));
+    }
+    assert_eq!(t.get("/api/mail/img/0000000000000000000000000000000000000000.jpg", &[]).await.status, 404);
+
+    // sending the same draft again sends nobody twice
+    let r = t.post("/api/mail/send", &[("authorization", &sync)], teaser("2026-W45")).await;
+    assert_eq!((r.json()["total"].clone(), r.json()["alreadySent"].clone()), (json!(0), json!(2)));
+    assert_eq!(teaser_mails(&t).len(), 2);
+    // only the owner sends
+    assert_eq!(t.post("/api/mail/send", &[], teaser("2026-W45")).await.status, 401);
+    assert_eq!(t.get("/api/mail/status", &[]).await.status, 401);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn teaser_refuses_private_photos_and_unpublished_days() {
+    let t = setup_with(|s| s.mail_gap_ms = 0).await;
+    let sync = format!("Bearer {SYNC}");
+    let mut b = teaser("2026-W45");
+    b["mail"]["photo"] = json!(format!("media/{TRIP}/tag-2-am-see/not-in-any-entry.jpg"));
+    assert_eq!(t.post("/api/mail/send", &[("authorization", &sync)], b).await.status, 400);
+    let mut b = teaser("2026-W45");
+    b["mail"]["day"] = json!("2026-12-24-not-a-day");
+    assert_eq!(t.post("/api/mail/send", &[("authorization", &sync)], b).await.status, 400);
+    let mut b = teaser("../W45");
+    b["week"] = json!("../W45");
+    assert_eq!(t.post("/api/mail/send", &[("authorization", &sync)], b).await.status, 400);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn teaser_link_signs_in_once_and_opens_the_day() {
+    let t = setup_with(|s| s.mail_gap_ms = 0).await;
+    t.readers_for_teaser().await;
+    let sync = format!("Bearer {SYNC}");
+    t.post("/api/mail/send", &[("authorization", &sync)], teaser("2026-W45")).await;
+    t.wait_job().await;
+    let ms = teaser_mails(&t);
+    let bela = ms.iter().find(|m| m.to == "bela@example.ch").unwrap();
+    let k = key_of(bela);
+
+    // the button's page: opens exactly that day and takes the key out of the address
+    let p = t.get(&format!("/mail/open?k={k}"), &[]).await;
+    assert_eq!(p.status, 200);
+    let page = String::from_utf8_lossy(&p.body).to_string();
+    assert!(page.contains(&format!("https://mini.test/a/travel/?trip={TRIP}&day={DAY2}")), "{page}");
+    assert!(page.contains("history.replaceState") && page.contains("no-referrer"));
+    assert!(String::from_utf8_lossy(&t.get(&format!("/mail/open?k={k}&to=week"), &[]).await.body).contains("&from=2026-11-01"));
+
+    // Béla never signed in: the key does it (a guest-only day is then readable)
+    let r = t.post("/api/auth/mail-key", &[], json!({"key": k})).await;
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    assert!(r.h(header::SET_COOKIE).contains("Max-Age=31536000"), "365 days like a normal sign-in");
+    let tok = r.json()["token"].as_str().unwrap().to_string();
+    assert_eq!(r.json()["email"], "bela@example.ch");
+    let g = t.get(&format!("/api/trips/{TRIP}.json"), &[("cookie", &cookie(&tok))]).await;
+    assert_eq!(g.json()["entries"].as_array().unwrap().len(), 3);
+
+    // a forwarded mail does not sign in a second person: the key works once
+    assert_eq!(t.post("/api/auth/mail-key", &[], json!({"key": k})).await.status, 401);
+    assert_eq!(t.post("/api/auth/mail-key", &[], json!({"key": "nope"})).await.status, 401);
+
+    // a reader the owner blocks after the mail went out cannot use their key
+    let anna = ms.iter().find(|m| m.to == "anna@example.ch").unwrap();
+    assert_eq!(t.call("DELETE", "/api/readers/anna@example.ch", &[("authorization", &sync)], Body::empty()).await.status, 200);
+    assert_eq!(t.post("/api/auth/mail-key", &[], json!({"key": key_of(anna)})).await.status, 401);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn teaser_unsubscribe_one_click_and_settings_page() {
+    let t = setup_with(|s| s.mail_gap_ms = 0).await;
+    t.readers_for_teaser().await;
+    let sync = format!("Bearer {SYNC}");
+    t.post("/api/mail/send", &[("authorization", &sync)], teaser("2026-W45")).await;
+    t.wait_job().await;
+    let ms = teaser_mails(&t);
+    let anna = ms.iter().find(|m| m.to == "anna@example.ch").unwrap();
+    let u = unsub_of(anna);
+    assert!(anna.body.contains(&format!("mail/prefs?u={u}")), "the footer link is the same person's");
+
+    // the footer link's page shows the setting; opening it changes nothing
+    let p = t.get(&format!("/mail/prefs?u={u}"), &[]).await;
+    assert_eq!(p.status, 200);
+    assert!(String::from_utf8_lossy(&p.body).contains("Keine Teaser mehr"));
+    // RFC 8058 one click
+    let r = t.call("POST", &format!("/api/mail/unsubscribe?u={u}"), &[("content-type", "application/x-www-form-urlencoded")], "List-Unsubscribe=One-Click").await;
+    assert_eq!(r.status, 200);
+    assert_eq!(t.call("POST", "/api/mail/unsubscribe?u=wrong", &[], Body::empty()).await.status, 404);
+    let c = t.get("/api/sync/contacts", &[("authorization", &sync)]).await.json();
+    let a = c["contacts"].as_array().unwrap().iter().find(|p| p["email"] == "anna@example.ch").unwrap().clone();
+    assert_eq!(a["mail"], "off");
+    assert!(a["updated"].as_i64().unwrap() > 0, "counts as a change for mini sync");
+
+    // the next week's teaser leaves her out
+    let r = t.post("/api/mail/send", &[("authorization", &sync)], teaser("2026-W46")).await;
+    assert_eq!(r.json()["total"], 1);
+    t.wait_job().await;
+    assert!(!teaser_mails(&t).iter().skip(2).any(|m| m.to == "anna@example.ch"));
+
+    // the settings page: teasers back on, language changed
+    assert_eq!(t.post("/api/mail/prefs", &[], json!({"u": u, "mail": "weekly", "lang": "hu"})).await.json(), json!({"mail": "weekly", "lang": "hu"}));
+    assert_eq!(t.post("/api/mail/prefs", &[], json!({"u": u, "mail": "daily"})).await.status, 400);
+    assert_eq!(t.post("/api/mail/prefs", &[], json!({"u": "test", "mail": "off"})).await.status, 404);
+    // a settings change never lets anyone in: Dora (invited, never signed in) unsubscribes, then the owner
+    // takes her off the invite list; she can no longer sign in
+    t.write("guests.json", &json!(["anna@example.ch", "dora@example.ch"]).to_string());
+    let r = t.post("/api/mail/send", &[("authorization", &sync)], teaser("2026-W48")).await;
+    assert_eq!(r.json()["total"], 3, "{}", r.json());
+    t.wait_job().await;
+    let dora = teaser_mails(&t).into_iter().find(|m| m.to == "dora@example.ch").unwrap();
+    assert_eq!(t.call("POST", &format!("/api/mail/unsubscribe?u={}", unsub_of(&dora)), &[], Body::empty()).await.status, 200);
+    t.write("guests.json", &json!(["anna@example.ch"]).to_string());
+    let n = t.mails().len();
+    t.post("/api/auth/start", &[], json!({"name": "Dora", "email": "dora@example.ch"})).await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(t.mails().len(), n, "no code for an address that is no longer invited");
+    // the draft has no Hungarian: she gets English
+    let r = t.post("/api/mail/send", &[("authorization", &sync)], teaser("2026-W47")).await;
+    assert_eq!(r.json()["languages"], json!({"en": 2}));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn teaser_test_mail_sends_every_language_to_the_owner_only() {
+    let t = setup_with(|s| s.mail_gap_ms = 0).await;
+    t.readers_for_teaser().await;
+    let sync = format!("Bearer {SYNC}");
+    let mut b = teaser("2026-W45");
+    b["test"] = json!(true);
+    b["to"] = json!(["owner@example.ch"]);
+    let r = t.post("/api/mail/send", &[("authorization", &sync)], b.clone()).await;
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    assert_eq!(r.json()["total"], 2);
+    t.wait_job().await;
+    let ms = teaser_mails(&t);
+    assert_eq!(ms.len(), 2);
+    assert!(ms.iter().all(|m| m.to == "owner@example.ch" && m.subject.starts_with("[Test ") && m.headers.is_empty()));
+    assert!(ms[0].body.contains(&format!("?trip={TRIP}&day={DAY2}")), "a test link opens the day but signs nobody in");
+    // a test is not a send: the readers still get it afterwards
+    let s = t.get("/api/mail/status?week=2026-W45", &[("authorization", &sync)]).await.json();
+    assert_eq!(s["log"], json!([]));
+    b["to"] = json!([]);
+    assert_eq!(t.post("/api/mail/send", &[("authorization", &sync)], b).await.status, 400);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sign_in_keeps_the_readers_language() {
+    let t = setup().await;
+    t.write("guests.json", &json!(["cleo@example.ch"]).to_string());
+    t.post("/api/auth/start", &[], json!({"name": "Cleo", "email": "cleo@example.ch", "lang": "hu"})).await;
+    let m = t.mail(0).await.unwrap();
+    assert_eq!(t.post("/api/auth/verify", &[], json!({"email": "cleo@example.ch", "code": m.subject.rsplit(' ').next().unwrap()})).await.status, 200);
+    let c = t.get("/api/sync/contacts", &[("authorization", &format!("Bearer {SYNC}"))]).await.json();
+    let p = c["contacts"].as_array().unwrap().iter().find(|p| p["email"] == "cleo@example.ch").unwrap().clone();
+    assert_eq!((p["lang"].as_str(), p["mail"].as_str()), (Some("hu"), Some("weekly")));
+    // the reader changes it on the site
+    let tok = t.sign_in("Cleo", "cleo@example.ch").await;
+    let r = t.post("/api/me/prefs", &[("cookie", &cookie(&tok))], json!({"lang": "en"})).await;
+    assert_eq!(r.status, 200);
+    assert_eq!(t.post("/api/me/prefs", &[], json!({"lang": "en"})).await.status, 401);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn teaser_in_log_mode_writes_eml_files() {
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!("mini-teaser-log-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
+    let _ = std::fs::remove_dir_all(&dir);
+    copy_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../example/content"), &dir.join("content"));
+    std::fs::write(dir.join("content/guests.json"), json!([{"email": "dora@example.ch", "name": "Dora"}]).to_string()).unwrap();
+    let s = Settings { sync_token: Some(SYNC.into()), secret: Some("test-secret".into()), mail_gap_ms: 0, ..Settings::default() };
+    let db = rusqlite::Connection::open_in_memory().unwrap();
+    let app = Arc::new(App::with_db(dir.clone(), dir.join("web"), dir.join("content"), dir.join("cache"), db, s, Mailer::Log).unwrap());
+    let t = T { r: router(app.clone()), app, dir: dir.clone() };
+    let sync = format!("Bearer {SYNC}");
+    let r = t.post("/api/mail/send", &[("authorization", &sync), ("host", "127.0.0.1:8780")], teaser("2026-W45")).await;
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    assert_eq!(r.json()["logMode"], true);
+    let s = t.wait_job().await;
+    assert_eq!(s["job"]["done"], 1, "{s}");
+    let out: Vec<PathBuf> = std::fs::read_dir(dir.join("outbox/2026-W45")).unwrap().flatten().map(|e| e.path()).collect();
+    assert_eq!(out.len(), 1);
+    let eml = String::from_utf8(std::fs::read(&out[0]).unwrap()).unwrap();
+    assert!(out[0].file_name().unwrap().to_string_lossy().contains("-en-dora"), "no language known: English");
+    assert!(eml.contains("To: dora@example.ch") && eml.contains("List-Unsubscribe-Post: List-Unsubscribe=One-Click"));
+    assert!(eml.contains("multipart/alternative") && eml.contains("text/plain") && eml.contains("text/html"));
+    assert!(eml.contains("http://127.0.0.1:8780/mail/open?k="), "log mode: links point at the local server");
+}
+
+// ---------- trip pin on the map of all trips (PER-54) ----------
+
+#[test]
+fn trip_center_ignores_one_photo_from_the_home_airport() {
+    use crate::content::center_of;
+    let zrh = (47.45, 8.56);
+    // seven days in Vemdalen and one at Zurich airport: the pin is in Vemdalen, not halfway in Denmark
+    let mut v = vec![zrh];
+    v.extend([(62.42, 13.95); 7]);
+    assert_eq!(center_of(&v), Some((62.42, 13.95)));
+    // Åland: a Zurich day 1415 km from the first stop stays out; the pin is among the islands
+    let aland = [zrh, (58.901, 17.952), (58.919, 18.192), (59.478, 18.811), (60.099, 19.937), (59.985, 20.096), (59.654, 18.835), (59.401, 18.351), (59.402, 18.355)];
+    let (lat, lng) = center_of(&aland).unwrap();
+    assert!((58.9..=60.1).contains(&lat) && (17.9..=20.1).contains(&lng), "pin at {lat},{lng}");
+    // London: Zurich is only 780 km away, still not part of the trip
+    assert_eq!(center_of(&[zrh, (51.5, -0.13), (51.5, -0.13)]), Some((51.5, -0.13)));
+    // a round trip with stops far apart keeps its own middle, and no days give no pin
+    assert_eq!(center_of(&[(46.0, 8.0), (46.0, 10.0)]), Some((46.0, 9.0)));
+    assert_eq!(center_of(&[]), None);
 }

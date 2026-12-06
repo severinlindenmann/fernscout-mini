@@ -14,8 +14,9 @@ use tokio::io::AsyncWriteExt;
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
+/// Answers of token and reader endpoints (sync, GPS, now, comments, sign-in): never cached anywhere.
 pub fn json(v: Value) -> Response {
-    ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-store")], v.to_string()).into_response()
+    ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "private, no-store")], v.to_string()).into_response()
 }
 
 // ---------- tokens ----------
@@ -316,7 +317,7 @@ async fn weather_update(app: Arc<App>, t: i64, lat: f64, lon: f64) {
     }
 }
 
-fn haversine_m(a: (f64, f64), b: (f64, f64)) -> f64 {
+pub(crate) fn haversine_m(a: (f64, f64), b: (f64, f64)) -> f64 {
     let r = 6_371_000.0;
     let (p1, p2) = (a.0.to_radians(), b.0.to_radians());
     let (dp, dl) = ((b.0 - a.0).to_radians(), (b.1 - a.1).to_radians());
@@ -394,6 +395,31 @@ pub async fn now(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
         }
     }
     Ok(json(json!({"enabled": true, "delayHours": delay_h, "t": t, "lat": lat, "lon": lon, "weather": weather})))
+}
+
+/// GET api/live (anyone, PER-20): where the travellers are for visitors who are not signed in, for the dot on the
+/// start page. `live.public` false hides it (default: shown). `live.publicPrecision`: "exact" shows the point readers
+/// see; anything else (the default, a typo) snaps it to the nearest big city within 300 km, else to a 1-degree grid
+/// (about 100 km) without a name. Same delay and hideAround circles as for readers.
+pub async fn live_public(State(app): S) -> Res {
+    let cfg = app.config();
+    if cfg["live"]["public"] == json!(false) {
+        return Ok(json(json!({"enabled": false})));
+    }
+    let (delay_h, t, lat, lon) = match delayed_fix(&app, &cfg) {
+        Fix::Off => return Ok(json(json!({"enabled": false}))),
+        Fix::Hidden(d) | Fix::Missing(d) => return Ok(json(json!({"enabled": true, "delayHours": d, "position": null}))),
+        Fix::At(d, t, lat, lon) => (d, t, lat, lon),
+    };
+    let t = t - t.rem_euclid(3600); // to the hour: the minute adds nothing for a visitor
+    if cfg["live"]["publicPrecision"] == json!("exact") {
+        let place = crate::cities::nearest(lat, lon, 60.0).map(|c| c.0);
+        return Ok(json(json!({"enabled": true, "delayHours": delay_h, "t": t, "lat": lat, "lon": lon, "place": place, "precision": "exact"})));
+    }
+    Ok(json(match crate::cities::nearest(lat, lon, 300.0) {
+        Some((name, cc, a, b, _)) => json!({"enabled": true, "delayHours": delay_h, "t": t, "lat": a, "lon": b, "place": name, "cc": cc, "precision": "city"}),
+        None => json!({"enabled": true, "delayHours": delay_h, "t": t, "lat": lat.round(), "lon": lon.round(), "place": null, "precision": "region"}),
+    }))
 }
 
 // ---------- the readers' forecast: weather/forecast.json ----------

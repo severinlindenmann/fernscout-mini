@@ -1,0 +1,38 @@
+# Checks every pull request and every push to main. Merging into main does not deploy anything.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Every pull request goes to main. A PR onto another PR's branch is how 16 PRs piled up unmerged (Dec 2026).
+  base-is-main:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: The pull request targets main
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [ "$BASE" != "main" ]; then
+            echo "::error::This pull request targets '$BASE'. Branch from main and open the pull request to main (AGENTS.md)."
+            exit 1
+          fi
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo test (server + mini)
+        run: cargo test --workspace --no-fail-fast
+      - name: skills tests
+        run: sh skills/run-tests.sh

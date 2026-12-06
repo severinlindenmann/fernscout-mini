@@ -23,7 +23,7 @@ pub const MAX_CHANGES: usize = 1000;
 pub fn list(db: &rusqlite::Connection, guests: &[(String, String)]) -> Result<Vec<Value>, String> {
     let mut out: BTreeMap<String, Value> = BTreeMap::new();
     let mut st = db
-        .prepare("SELECT email, name, status, invited_by, first_signin, last_signin, last_seen, created, updated, grp FROM readers")
+        .prepare("SELECT email, name, status, invited_by, first_signin, last_signin, last_seen, created, updated, grp, lang, mail FROM readers")
         .map_err(|e| e.to_string())?;
     let rows = st
         .query_map([], |r| {
@@ -32,6 +32,7 @@ pub fn list(db: &rusqlite::Connection, guests: &[(String, String)]) -> Result<Ve
                 "invitedBy": r.get::<_, String>(3)?, "firstSignIn": r.get::<_, Option<i64>>(4)?, "lastSignIn": r.get::<_, Option<i64>>(5)?,
                 "lastSeen": r.get::<_, Option<i64>>(6)?, "created": r.get::<_, i64>(7)?, "updated": r.get::<_, i64>(8)?,
                 "group": r.get::<_, Option<String>>(9)?.filter(|g| !g.is_empty()),
+                "lang": r.get::<_, Option<String>>(10)?, "mail": r.get::<_, String>(11)?,
             }))
         })
         .map_err(|e| e.to_string())?;
@@ -47,7 +48,7 @@ pub fn list(db: &rusqlite::Connection, guests: &[(String, String)]) -> Result<Ve
                 out.insert(
                     email.clone(),
                     json!({"email": email, "name": name, "status": "active", "invitedBy": "owner", "firstSignIn": null, "lastSignIn": null,
-                           "lastSeen": null, "created": null, "updated": 0, "group": null, "from": "guests.json"}),
+                           "lastSeen": null, "created": null, "updated": 0, "group": null, "lang": null, "mail": "weekly", "from": "guests.json"}),
                 );
             }
         }
@@ -81,6 +82,16 @@ fn apply(db: &rusqlite::Connection, c: &Value, now: i64) -> Result<(String, Opti
         Some(s @ ("active" | "removed")) => Some(s),
         Some(_) => return Err("status must be active or removed".into()),
     };
+    // the weekly teaser: language and on/off (docs/api.md, "Weekly teaser mail")
+    let lang = match c.get("lang") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(crate::teaser::clean_lang(v).ok_or("lang must be a two-letter code such as de")?),
+    };
+    let mail = match c["mail"].as_str() {
+        None => None,
+        Some(m @ ("weekly" | "off")) => Some(m),
+        Some(_) => return Err("mail must be weekly or off".into()),
+    };
     // a change from the future counts as now (a laptop clock that runs ahead must not win every conflict)
     let when = c["updated"].as_i64().unwrap_or(now).clamp(1, now);
     let row: Option<(i64, i64)> = match db.query_row("SELECT id, updated FROM readers WHERE email = ?1", [&email], |r| Ok((r.get(0)?, r.get(1)?))) {
@@ -94,12 +105,16 @@ fn apply(db: &rusqlite::Connection, c: &Value, now: i64) -> Result<(String, Opti
         // never undo it by being newer
         Some((_, upd)) if upd >= when && status != Some("removed") => return Ok((email, Some("changed on the server since"))),
         Some((id, upd)) => {
-            let (name, group) = if upd >= when { (None, None) } else { (name, group) }; // an older rename next to a block is dropped
+            let older = upd >= when; // an older rename, group or language next to a block is dropped
+            let (name, group) = if older { (None, None) } else { (name, group) };
             if let Some(n) = name.as_ref().filter(|n| !n.is_empty()) {
                 db.execute("UPDATE readers SET name = ?1 WHERE id = ?2", rusqlite::params![n, id]).map_err(e)?;
             }
             if let Some(g) = &group {
                 db.execute("UPDATE readers SET grp = ?1 WHERE id = ?2", rusqlite::params![g, id]).map_err(e)?;
+            }
+            if !older {
+                db.execute("UPDATE readers SET lang = COALESCE(?1, lang), mail = COALESCE(?2, mail) WHERE id = ?3", rusqlite::params![lang, mail, id]).map_err(e)?;
             }
             match status {
                 Some("active") => {
@@ -118,8 +133,8 @@ fn apply(db: &rusqlite::Connection, c: &Value, now: i64) -> Result<(String, Opti
             // a new person from the owner: invited (may sign in), or blocked straight away
             let (st, approved) = if status == Some("removed") { ("removed", 0) } else { ("active", 1) };
             db.execute(
-                "INSERT INTO readers(email, name, status, approved, invited_by, created, updated, grp) VALUES (?1, ?2, ?3, ?4, 'owner', ?5, ?6, ?7)",
-                rusqlite::params![email, name.unwrap_or_default(), st, approved, now, when, group.flatten()],
+                "INSERT INTO readers(email, name, status, approved, invited_by, created, updated, grp, lang, mail) VALUES (?1, ?2, ?3, ?4, 'owner', ?5, ?6, ?7, ?8, COALESCE(?9, 'weekly'))",
+                rusqlite::params![email, name.unwrap_or_default(), st, approved, now, when, group.flatten(), lang, mail],
             )
             .map_err(e)?;
         }
@@ -127,7 +142,7 @@ fn apply(db: &rusqlite::Connection, c: &Value, now: i64) -> Result<(String, Opti
     Ok((email, None))
 }
 
-/// PUT api/sync/contacts (sync token): {"changes": [{"email", "name"?, "group"?, "status"?: "active"|"removed", "updated"}]}
+/// PUT api/sync/contacts (sync token): {"changes": [{"email", "name"?, "group"?, "status"?: "active"|"removed", "lang"?, "mail"?: "weekly"|"off", "updated"}]}
 pub async fn put(State(app): S, headers: HeaderMap, Query(q): Q, Json(b): Json<Value>) -> Res {
     need(&app.sync_token, &headers, &q)?;
     let changes = b["changes"].as_array().ok_or_else(|| err(400, "changes: a list is required"))?;

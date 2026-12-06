@@ -1,5 +1,5 @@
 //! mini: fernscout-mini on the laptop. `mini help` lists the commands.
-use mini::{config, keychain, local, preview, remote::Client, remote::NetError, summary, sync};
+use mini::{config, keychain, local, mail, mail_preview, preview, remote::Client, remote::NetError, summary, sync};
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -23,6 +23,17 @@ const HELP: &str = "mini: fernscout-mini on the laptop
   mini invite stop <group/code | code | group>
                        stop a link (a bare group: all its links); who signed up through it stays in
 
+  mini mail draft      write this week's teaser draft: mail/<week>/{mail.json, <lang>.md, map.jpg}
+                       (the mini-mail skill then writes the two sentences per language)
+  mini mail preview [<week>]
+                       the draft as every reader gets it, who gets which language, test mail and Send
+  mini mail test [<week>] [--to you@example.ch]
+                       every language to you (config.json mail.testTo); the links sign nobody in
+  mini mail send [<week>] [--yes]
+                       the server sends it: one mail per second, each person once, in their language
+  mini mail status [<week>]
+                       what the server sent; writes mail/<week>/sent.jsonl
+
 Options
   --dir <folder>       the content folder (default: this folder)
   --url <url>          the server (default: the one from mini login)
@@ -36,6 +47,11 @@ Options
   --web <folder>       preview: the web pages (default: server/web of this repo)
   --open               preview: open it in the browser
   --code <code>        invite new: your own code instead of a random one (8-40 of a-z, 0-9, -; a letter and a digit)
+  --week <YYYY-Www>    mail draft: that ISO week (default: the days since the last teaser)
+  --trip <id>          mail draft: that trip (default: the one with the newest day)
+  --force              mail draft: write new texts over the ones there
+  --offline            mail draft: draw the map without map tiles
+  --only <a,b>         mail send: only these addresses
 
 The token is never written to a file; MINI_TOKEN in the environment is used instead of the Keychain when set.";
 
@@ -45,7 +61,7 @@ struct Args {
     flags: std::collections::HashMap<String, String>,
 }
 
-const VALUE_FLAGS: [&str; 6] = ["dir", "url", "lang", "port", "web", "code"];
+const VALUE_FLAGS: [&str; 10] = ["dir", "url", "lang", "port", "web", "code", "week", "trip", "to", "only"];
 
 fn parse() -> Result<Args, String> {
     let mut it = std::env::args().skip(1);
@@ -62,7 +78,7 @@ fn parse() -> Result<Args, String> {
                     None => it.next().ok_or(format!("--{k} needs a value"))?,
                 };
                 a.flags.insert(k, v);
-            } else if ["dry-run", "yes", "json", "open", "help", "version", "rehash", "contacts-up"].contains(&k.as_str()) {
+            } else if ["dry-run", "yes", "json", "open", "help", "version", "rehash", "contacts-up", "force", "offline"].contains(&k.as_str()) {
                 a.flags.insert(k, "1".into());
             } else {
                 return Err(format!("unknown option --{k} (mini help)"));
@@ -101,6 +117,7 @@ fn main() {
         "preview" => run_preview(&a),
         "sync" => run_sync(&a),
         "invite" | "invites" => run_invite(&a),
+        "mail" => run_mail(&a),
         c => fail(&format!("unknown command {c} (mini help)")),
     };
     std::process::exit(code);
@@ -337,4 +354,165 @@ fn run_preview(a: &Args) -> i32 {
         axum::serve(l, preview::router(p).into_make_service_with_connect_info::<std::net::SocketAddr>()).with_graceful_shutdown(shutdown).await.unwrap();
     });
     0
+}
+
+fn mail_week(a: &Args, dir: &std::path::Path, i: usize) -> String {
+    a.pos.get(i).cloned().or_else(|| mail::newest_week(dir)).unwrap_or_else(|| fail("no draft in mail/: mini mail draft (or the mini-mail skill) writes one"))
+}
+
+/// The server client for mail commands: like sync, but optional for the preview.
+fn mail_client(a: &Args) -> Option<Client> {
+    let url = server_url(a)?;
+    keychain::get(&url).map(|t| Client::new(&url, &t))
+}
+
+fn run_mail(a: &Args) -> i32 {
+    let dir = content_dir(a);
+    if !local::looks_like_content(&dir) {
+        fail(&format!("{} has no config.json and no trips/ folder; run mini in your content folder or pass --dir", dir.display()));
+    }
+    let sub = a.pos.first().map(|s| s.as_str()).unwrap_or("");
+    match sub {
+        "draft" => {
+            let o = mail::DraftOptions { week: a.flags.get("week").cloned(), trip: a.flags.get("trip").cloned(), force: a.flags.contains_key("force"), offline: a.flags.contains_key("offline"), ..Default::default() };
+            let r = mail::draft(&dir, &o).unwrap_or_else(|e| fail(&e));
+            println!("Draft mail/{} ({} days, languages {})", r.week, r.days, r.langs.join(", "));
+            println!("  photo: {}", r.photo.as_deref().unwrap_or("none (no photo in these days)"));
+            match &r.map {
+                Ok(()) => println!("  map:   mail/{}/map.jpg", r.week),
+                Err(e) => println!("  map:   not drawn: {e}"),
+            }
+            if !r.kept.is_empty() {
+                println!("  kept the texts already there: {} (--force writes new ones)", r.kept.join(", "));
+            }
+            println!("Next: write the two sentences in each mail/{}/<lang>.md (lines with TODO), then mini mail preview", r.week);
+            0
+        }
+        "preview" => {
+            let week = mail_week(a, &dir, 1);
+            mail::load(&dir, &week).unwrap_or_else(|e| fail(&e));
+            let p = Arc::new(mail_preview::MailPreview { content: dir.canonicalize().unwrap_or(dir.clone()), week: week.clone(), client: mail_client(a), test_to: mail::test_to(&dir, a.flags.get("to").map(|s| s.as_str())) });
+            let want: u16 = a.flags.get("port").map(|p| p.parse().unwrap_or_else(|_| fail("--port needs a number"))).unwrap_or(8790);
+            let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+            rt.block_on(async move {
+                let mut bound = None;
+                for port in want..want.saturating_add(if a.flags.contains_key("port") { 1 } else { 20 }) {
+                    if let Ok(l) = tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
+                        bound = Some((l, port));
+                        break;
+                    }
+                }
+                let Some((l, port)) = bound else { fail(&format!("port {want} is taken")) };
+                let url = format!("http://127.0.0.1:{port}/");
+                println!("Mail preview of mail/{week} on {url}");
+                match &p.client {
+                    Some(c) => println!("  Test mail and Send go through {}", c.base),
+                    None => println!("  not signed in to a server: preview only (mini login <url>)"),
+                }
+                println!("  Ctrl-C stops it.");
+                if a.flags.contains_key("open") {
+                    let _ = std::process::Command::new("open").arg(&url).status();
+                }
+                let shutdown = async {
+                    let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).unwrap();
+                    tokio::select! { _ = tokio::signal::ctrl_c() => {}, _ = term.recv() => {} }
+                };
+                axum::serve(l, mail_preview::router(p)).with_graceful_shutdown(shutdown).await.unwrap();
+            });
+            0
+        }
+        "test" | "send" | "status" => {
+            let week = mail_week(a, &dir, 1);
+            let d = mail::load(&dir, &week).unwrap_or_else(|e| fail(&e));
+            let client = client_for(a);
+            if sub == "status" {
+                let s = mail::follow(&client, &d, |_| {}).unwrap_or_else(|e| fail(&e));
+                print_mail_status(&s);
+                return 0;
+            }
+            let test = sub == "test";
+            let body = if test {
+                let to = mail::test_to(&dir, a.flags.get("to").map(|s| s.as_str()));
+                if to.is_empty() {
+                    fail("no address for the test mail: --to you@example.ch, or \"mail\": {\"testTo\": \"you@example.ch\"} in config.json");
+                }
+                mail::send_body(&d, true, &to, None, &Default::default())
+            } else {
+                let todo: Vec<&String> = d.texts.iter().filter(|(_, t)| t.contains("TODO")).map(|(l, _)| l).collect();
+                if !todo.is_empty() {
+                    fail(&format!("mail/{week}: the text for {} still says TODO", todo.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")));
+                }
+                let langs: Vec<String> = d.texts.keys().cloned().collect();
+                let ppl: Vec<mail::Person> = mail::people(&dir, &langs).into_iter().filter(|p| p.gets_it()).collect();
+                let only: Option<Vec<String>> = a.flags.get("only").map(|o| o.split(',').filter_map(|e| server::auth::norm_email(&serde_json::json!(e.trim()))).collect());
+                if !a.flags.contains_key("yes") {
+                    let n = only.as_ref().map(|o| o.len()).unwrap_or(ppl.len());
+                    let mut by: std::collections::BTreeMap<&str, usize> = Default::default();
+                    for p in ppl.iter().filter(|p| only.as_ref().map(|o| o.contains(&p.email)).unwrap_or(true)) {
+                        *by.entry(p.lang.as_str()).or_default() += 1;
+                    }
+                    eprintln!("Send mail/{week} to {n} people ({}) through {}? The server sends one per second, each person once.", by.iter().map(|(l, n)| format!("{n} {l}")).collect::<Vec<_>>().join(", "), client.base);
+                    if !std::io::stdin().is_terminal() {
+                        fail("not sent: pass --yes to send without asking");
+                    }
+                    eprint!("[y/N] ");
+                    let _ = std::io::stderr().flush();
+                    let mut l = String::new();
+                    let _ = std::io::stdin().lock().read_line(&mut l);
+                    if !matches!(l.trim(), "y" | "Y" | "yes" | "j" | "J" | "ja") {
+                        println!("Not sent.");
+                        return 1;
+                    }
+                }
+                mail::send_body(&d, false, &[], only.as_deref(), &Default::default())
+            }
+            .unwrap_or_else(|e| fail(&e));
+            let r = client.mail_send(&body).unwrap_or_else(|e| fail(&format!("not sent: {e}")));
+            println!(
+                "{} {} mails ({}){}",
+                if r["logMode"] == true { "Log mode: the server writes" } else { "The server sends" },
+                r["total"],
+                r["languages"].as_object().map(|o| o.iter().map(|(l, n)| format!("{n} {l}")).collect::<Vec<_>>().join(", ")).unwrap_or_default(),
+                if r["alreadySent"].as_u64().unwrap_or(0) > 0 { format!("; {} have it already", r["alreadySent"]) } else { String::new() }
+            );
+            let tty = std::io::stderr().is_terminal();
+            let s = mail::follow(&client, &d, |s| {
+                if tty {
+                    eprint!("\r\x1b[2K{} / {}", s["job"]["done"], s["job"]["total"]);
+                }
+            })
+            .unwrap_or_else(|e| fail(&e));
+            if tty {
+                eprint!("\r\x1b[2K");
+            }
+            print_mail_status(&s);
+            if s["job"]["failed"].as_u64().unwrap_or(0) > 0 { 2 } else { 0 }
+        }
+        "" => fail("mini mail draft | preview | test | send | status (mini help)"),
+        x => fail(&format!("unknown: mini mail {x} (mini help)")),
+    }
+}
+
+fn print_mail_status(s: &serde_json::Value) {
+    let j = &s["job"];
+    if j.is_object() {
+        println!(
+            "{}{}: {} of {} {}{}{}",
+            if j["test"] == true { "Test mail " } else { "" },
+            s["week"].as_str().unwrap_or(""),
+            j["done"],
+            j["total"],
+            if s["logMode"] == true { "written to the server's outbox folder (log mode, nothing sent)" } else { "sent" },
+            if j["failed"].as_u64().unwrap_or(0) > 0 { format!(", {} failed", j["failed"]) } else { String::new() },
+            if j["cancelled"] == true { ", stopped" } else { "" },
+        );
+    }
+    let log = s["log"].as_array().cloned().unwrap_or_default();
+    if !log.is_empty() {
+        let sent = log.iter().filter(|l| l["status"] == "sent").count();
+        println!("Log of {}: {sent} sent, {} not (mail/{}/sent.jsonl)", s["week"].as_str().unwrap_or(""), log.len() - sent, s["week"].as_str().unwrap_or(""));
+        for l in log.iter().filter(|l| l["status"] != "sent") {
+            println!("  {} {}: {}", l["email"].as_str().unwrap_or(""), l["status"].as_str().unwrap_or(""), l["error"].as_str().unwrap_or(""));
+        }
+    }
 }

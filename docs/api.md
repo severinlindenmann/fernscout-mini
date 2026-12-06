@@ -16,7 +16,7 @@ so clients join them to their base URL and never assume `/` is the root. Everyth
 | `404` | Missing. Also returned for things that exist but are guest-only, so a visitor cannot tell them apart. |
 | `503` | The endpoint is off because its token is not set on the server. |
 | Times | Unix seconds (UTC) unless the field is a date string from the content files. |
-| Caching | JSON from the content folder: `ETag` and `Cache-Control: no-cache` (public) or `private, no-cache` (signed-in reader). Send `If-None-Match` to get `304`. Everything else from `api/`: `no-store`. |
+| Caching | JSON from the content folder: `ETag` and `Cache-Control: no-cache` (public) or `private, no-cache` (signed-in reader), with `Vary: Cookie, Authorization`. Send `If-None-Match` to get `304`. Media: `public, ...` only for photos a stranger may see, `private, ...` for guest-only ones. Everything else from `api/`: `private, no-store`. Every error answer: `no-store`. |
 
 ### Who is calling
 
@@ -48,13 +48,15 @@ The sync token cannot post GPS points and the GPS token cannot sync.
 | `MINI_WEATHER_MIN_SECS` | minimum seconds between weather fetches | `600` |
 | `MINI_FORECAST_URL` | forecast URL template for `api/weather`, with `{lat}` `{lon}` (open-meteo format with `current`, `hourly`, `daily`, `timezone=auto`) | open-meteo, 6 days |
 | `MINI_FORECAST_MIN_SECS` | minimum seconds between forecast fetches | `1800` |
+| `MINI_MAIL_GAP_MS` | milliseconds between two weekly teaser mails; never less than 1000 | `1000` |
 | `MINI_SEED_DEMO=1`, `DEMO_DIR`, `WEB_DIR` | container demo seed and static folder | |
 
 ### config.json keys the server reads
 
 `title`, `tagline`, `languages` (or `locales`), `currency` (or `baseCurrency`), `visibility` (`public` | `guest`,
 default for trips without one, default `guest`), `live.enabled`, `live.delayHours` (6), `live.precision`
-(`town` | `exact`), `live.hideAround[] {lat, lon, radiusM}`, `guest.allow` (`invited` | `anyone`, default
+(`town` | `exact`), `live.hideAround[] {lat, lon, radiusM}`, `live.public` (`false` hides the place from visitors,
+default shown), `live.publicPrecision` (`city` = nearest big city, the default, | `exact`), `guest.allow` (`invited` | `anyone`, default
 `invited`), `guest.sessionDays` (365), `guest.comments` and `guest.reactions` (`false` turns them off).
 Changes take effect on the next request.
 
@@ -92,6 +94,9 @@ The trip list, newest first.
 `costTotalCHF` and `budget` only for readers. Guest-only trips are missing for visitors.
 
 - `plan`: `true` when `GET api/plan.json` has a plan for this caller. The page asks for the plan only then.
+- `center`: where the trip happened, for its pin on the map of all trips: the middle of the busiest cluster of
+  days (every day counts; days more than 500 km from the busiest one are left out, so one photo at the home
+  airport does not move it), 4 decimals. `null` when no day has a place.
 - `route`: a thin line through the trip for the trip list and the map of earlier trips, `[[lat, lon], …]`
   with 3 decimals and at most 40 points. Per date it follows that date's track pieces, else the places of its
   entries (by time); then it is simplified (about 1 km). It is built from the same view as the trip JSON, so a
@@ -105,6 +110,7 @@ One trip (`.json` is optional). `404` for a missing trip and, for visitors, for 
   "id": "…", "title": "…", "tagline": "…", "intro": "…", "accent": null, "from": "2026-11-01", "to": "2026-11-03",
   "vis": "public", "cover": "media/…", "people": ["Test"], "countries": ["CH"],
   "budget": {…}, "costTotalCHF": 120.5,
+  "booked": [{"label": "Flug Zürich–Bern", "amount": 80, "category": "flights", "currency": "CHF"}],
   "entries": [{
     "id": "2026-11-02-tag-2-am-see", "date": "2026-11-02", "time": "10:00", "tz": "Europe/Zurich",
     "title": "Am See", "title_en": "At the lake", "text": "…", "text_en": "…",
@@ -124,8 +130,11 @@ with the file; `null` when there is none. It is the file `trip.json` names in `"
 `figures/`), else `figures/<trip id>.svg`, else `figures/party-default.svg`, whichever exists first.
 Built from the folder (`trips/<id>/trip.json`, `entries/*.json` with `status: "published"`, `track.json`,
 `media/`) on each request and cached until a file changes, so a synced day shows at once.
-Visitors get no `budget`, `costTotalCHF` or entry `costs`, and only entries and media whose `vis` is `public`;
-`track`, `countries` and `cover` are built from those public days only. In the content files a `visibility`
+`booked`: costs paid before the trip (flights, hotels booked ahead), from `trip.json` `costs.items`; always a list
+(empty when there are none). `costTotalCHF` counts the CHF costs of the days and of `booked`.
+Visitors get no `budget`, `costTotalCHF`, `booked` or entry `costs`, and only entries and media whose `vis` is `public`;
+`track`, `countries` and `cover` are built from those public days only (the route of a date that also has a
+guest entry stays hidden; `hasTrack` is false when no public piece is left). In the content files a `visibility`
 other than missing, `public` (or `trip` on days and media) counts as guest, so a typo never makes anything public.
 Entry `id` is the entry file name without `.json`; comments and reactions use it as `day`.
 
@@ -203,8 +212,12 @@ A removed reader can never sign in (until approved again) and their sessions end
 {"name": "Anna", "email": "anna@example.com", "lang": "de", "invite": "k7m2qx9pab"}
 ```
 `lang`: `de` (default), `en` or `hu`, the language of the mail. `invite` (optional): the code of a group invite
-link; without it the `mini_invite` cookie set by opening the link counts.
-→ `200 {"sent": true, "expiresIn": 900}` for every valid request. `400` bad address or empty name, `429` limit.
+link; without it the `mini_invite` cookie set by opening the link counts. The site sends the language it shows; any
+two-letter code is also kept as the reader's language for the weekly teaser (`lang` in the contacts). `name`
+(optional, PER-19): only a sign-up through an invite link must send it; without it the server uses the name it knows
+(reader list, then guests.json) and an empty name never replaces a known one.
+→ `200 {"sent": true, "expiresIn": 900}` for every valid request. `400` bad address, or no name on an invite sign-up;
+`429` limit.
 
 The mail contains the code and the link `<MINI_PUBLIC_URL>?signin=<token>`.
 
@@ -273,8 +286,13 @@ invite link) | `self` (asked on their own, or signed in under `guest.allow: "any
 group (`null` for none), set by the invite link they signed up through or by the owner. `firstSignIn` stays; `lastSignIn` moves with every sign-in.
 Addresses only in `guests.json` come with `"from": "guests.json"` and `updated: 0`.
 
+`lang` is the reader's language (`null` = not known; set at sign-in from the site's language, by the reader with
+`POST api/me/prefs` or the teaser's settings page, or by the owner). `mail` is `weekly` (gets the weekly teaser)
+or `off`.
+
 `updated` is the time of the last change to the person: added, approved, blocked, renamed, an access request,
-or a sign-in that changed the name or the status. A sign-in under the same name is no change.
+a new language or teaser setting, or a sign-in that changed the name or the status. A sign-in under the same
+name is no change.
 
 ### `PUT api/sync/contacts`
 ```json
@@ -286,7 +304,8 @@ or a sign-in that changed the name or the status. A sign-in under the same name 
 ```
 At most 1000 changes (`413`). Each: `email`, optional `name`, optional `group` (1-30 of `a-z 0-9 -`, upper case
 is lowered; `""` or `null` takes the group away; anything else is an `error`), optional `status` (`active` lets the person in,
-also a pending request; `removed` blocks; `pending` is ignored, only the reader can ask), and `updated`, the
+also a pending request; `removed` blocks; `pending` is ignored, only the reader can ask), optional `lang`
+(two letters) and `mail` (`weekly` | `off`), and `updated`, the
 time the change was made on the laptop (a time in the future counts as now).
 - A new address is added as invited by the owner (`active`, so it may sign in now) or straight away `removed`.
 - **Newest wins**: a change older than or as old as the person's `updated` is not applied
@@ -368,6 +387,15 @@ The newest GPS point at least `live.delayHours` old, never the live one.
 - `{"enabled": true, "delayHours": 6, "position": null, "hidden": true}` inside a `hideAround` circle,
   `"position": null` without `hidden` when there is no point yet, `{"enabled": false}` when live is off.
 - `weather` is the logged weather at or before that time (within 24 h), else `null`.
+
+### `GET api/live` (anyone, PER-20)
+The place for visitors who are not signed in (the dot on the start page). Same delay and `hideAround` as `api/now`.
+- `{"enabled": true, "delayHours": 6, "t": 1795917600, "lat": 46.905, "lon": 18.058, "place": "Siófok", "cc": "HU", "precision": "city"}`
+- By default the point becomes the nearest big city within 300 km (`server/src/cities.rs`), else a 1-degree grid
+  with `"place": null, "precision": "region"`. `live.publicPrecision: "exact"` gives the `api/now` point and the name
+  of a city within 60 km (or `null`). `t` is cut to the hour; no weather.
+- `"position": null` inside a `hideAround` circle or without a point yet; `{"enabled": false}` when `live.enabled`
+  or `live.public` is `false`.
 
 ### `GET api/weather`
 The forecast for the place readers see, kept by the server in `weather/forecast.json`. The reader's browser
@@ -467,6 +495,88 @@ Comments and reactions for the laptop's read-only copy (`.mini/inbox`).
 ```
 `photo` is the file name for a heart on one photo, else `null`. Pass the last `now` as `since` next time to get
 only what is new.
+
+## Weekly teaser mail
+
+A short mail per week (skill `mini-mail`, `mini mail`): map with the week's route, one photo, two sentences, a
+button to the day. The laptop sends the draft, the server mails it: one mail per `MINI_MAIL_GAP_MS` (at least a
+second), each person once per draft (`week`), in their language, HTML (tables, inline styles, dark mode) plus a
+plain-text part. No tracking pixel, no counters: the log says only `sent` or `error`. Without `MINI_SMTP_URL`
+(log mode) every mail is written to `$DATA_DIR/outbox/<week>/<n>-<lang>-<address>.eml` instead.
+
+**Who gets it**: every `active` reader the owner let in (or in `guests.json`) whose `mail` is not `off`, minus
+the ones who got this week already. Their language: `lang` if the draft has it, else `en`, else `de`, else the
+draft's first language.
+
+### `POST api/mail/send` (sync token)
+```json
+{"week": "2025-W36",
+ "mail": {"trip": "thailand-2025", "day": "2025-09-06-phang-nga-bucht", "photo": "media/thailand-2025/2025-09-06-phang-nga-bucht/a.jpg",
+          "from": "2025-09-01", "to": "2025-09-07", "mapCredit": "© OpenStreetMap"},
+ "texts": {"de": "<de.md>", "en": "<en.md>"},
+ "map": "<PNG or JPEG, base64>",
+ "only": ["anna@example.ch"], "langs": {"anna@example.ch": "en"},
+ "test": false, "to": ["owner@example.ch"]}
+```
+- `texts`: one `<lang>.md` per language: `subject:`, `title:` (the heading; empty = the subject), `header:`, `button:`, `caption:`, `stats:`, `signature:`,
+  `translated:` lines, then `---` and the text. Subject and text are required.
+- `day` must be a published day of `trip`; `photo` must be an image in a published day (`400` otherwise): only
+  what a signed-in reader may see goes into a mail. The photo (cropped to 3:2, 1072×715; a portrait photo keeps
+  its upper part) and the map get public
+  addresses `api/mail/img/<40 hex>.jpg|png` that cannot be guessed (an HMAC of the secret, the week and the bytes).
+- `only` (optional): send only to these of the recipients. `langs` (optional): another language for some of them,
+  for this mail only.
+- `test: true` with `to` (1 to 5 addresses): every language to each of them, subject `[Test <lang>] …`, links
+  that open the day but sign nobody in, no unsubscribe link, nothing in the log.
+- `409` while another send runs.
+
+→ `{"week": "2025-W36", "test": false, "total": 11, "alreadySent": 1, "languages": {"de": 6, "en": 2, "hu": 3},
+"logMode": true, "secondsPerMail": 1.0}`. Sending runs in the background.
+
+### `GET api/mail/status?week=<week>` (sync token)
+```json
+{"week": "2025-W36", "logMode": true,
+ "job": {"week": "2025-W36", "test": false, "total": 11, "done": 4, "failed": 0, "running": true, "cancelled": false, "started": 1795940000, "finished": null},
+ "log": [{"email": "anna@example.ch", "name": "Anna", "lang": "de", "status": "sent", "error": null, "t": 1795940001}]}
+```
+`job` is the running or last send of that week (`null` after a server restart). `log` is every person of that
+week: `sent`, `sending` or `error`. `mini mail status` writes it to `mail/<week>/sent.jsonl`.
+
+### `POST api/mail/cancel` (sync token)
+Stops after the mail being sent now. → `{"cancelled": true}`. Sending again sends only to the ones left.
+
+### `GET api/mail/img/<name>`
+The photo or map of a sent draft. Public (mail programs cannot sign in), `Cache-Control: public, immutable`.
+
+### What is in each mail
+- The button and the photo: `<base>mail/open?k=<key>`; the "whole week" link: the same with `&to=week`.
+  The key is personal, random, kept only as a hash, valid 30 days and **once**.
+- The footer: `<base>mail/prefs?u=<token>` (stop teasers, change language; `&lang=xx` for the other
+  languages of the draft), and the headers `List-Unsubscribe: <<base>api/mail/unsubscribe?u=<token>>` and
+  `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058).
+
+### `GET mail/open?k=<key>[&to=week]`
+A small page (no-store, no referrer) that takes the key out of the address, then: already signed in → opens the
+day; else posts the key to `api/auth/mail-key` and opens the day, with `&signin=1` when the key no longer works.
+Mail scanners that only open links use nothing up. It opens `<base>?trip=<id>&day=<entry id>` (the week:
+`<base>?trip=<id>&from=<date>`); **the web front end opens that day** (and shows the sign-in on `signin=1`).
+
+### `POST api/auth/mail-key`
+`{"key": "<key>"}` → like `api/auth/verify` (session for `guest.sessionDays`, cookie, `{"token", "name", "email",
+"expires"}`). `401` for a key used before, expired, unknown, or for someone who may no longer sign in: a
+forwarded mail never signs in a second person; they sign in with a code instead.
+
+### `POST api/mail/unsubscribe?u=<token>`
+One click (body ignored) → `{"mail": "off"}`; `404` unknown token. The person can still read the site.
+
+### `GET mail/prefs?u=<token>[&lang=xx]` and `POST api/mail/prefs`
+The settings page from the footer: teasers on or off, language (`de`, `en`, `hu`). Opening it changes nothing;
+its buttons post `{"u": "<token>", "mail"?: "weekly"|"off", "lang"?: "de"}` → `{"mail": "off", "lang": "de"}`.
+A change never lets anyone in: for someone only in `guests.json` the new row is not approved, so taking them off
+the list still stops their sign-in.
+
+### `POST api/me/prefs` (reader)
+`{"lang"?: "en", "mail"?: "weekly"|"off"}`: the language the reader picked on the site, or teasers on or off.
 
 ## Pages
 

@@ -18,7 +18,21 @@
   "budget": {
    "total": 300,
    "currency": "CHF"
-  }
+  },
+  "items": [
+   {
+    "label": "Hotel am See (1.–3. Nov.), im Voraus gebucht",
+    "amount": 120,
+    "category": "accommodation",
+    "currency": "CHF"
+   }
+  ]
  },
- "cover": "/media/beispielreise-2026/tag-1-ankunft/cover.jpg"
+ "cover": "/media/beispielreise-2026/tag-1-ankunft/cover.jpg",
+ "figures": {
+  "mode": "custom",
+  "figures": [
+   "test-beispielreise"
+  ]
+ }
 }
