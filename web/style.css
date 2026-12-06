@@ -64,6 +64,11 @@ img.fi[hidden]{display:none!important}
 #lb .fi-gone{background:#1b1d22;color:#a9aeb9}
 .pin .fi-gone{width:var(--ps);height:var(--ps);min-height:0;padding:0}
 .pin .fi-gone em{display:none}
+/* PER-107: in a trip row the tile keeps the thumbnail's size and shows only the camera, so the title keeps its room */
+.trip .fi-gone{width:56px;height:56px;min-height:0;padding:0;flex:none;border-radius:8px;background:color-mix(in srgb,var(--sv-ink) 7%,transparent)}
+.trip .fi-gone em{display:none}
+@media (max-width:379px){html.lk .tsbody .trip .fi-gone{width:48px;height:48px}}
+@media (min-width:900px){html.lk .trip .fi-gone{width:64px;height:64px}}
 
 /* ---- owner bar (local preview) ---- */
 #owner{position:fixed;z-index:900;top:0;left:0;right:0;min-height:0;background:var(--sv-ink);color:var(--sv-on-ink);display:flex;flex-wrap:wrap;
