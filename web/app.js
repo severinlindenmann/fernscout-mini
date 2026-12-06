@@ -2235,6 +2235,18 @@
   }
   /* after a sign-in: load what a reader may see and open it */
   async function afterSignIn() { authStep = 'choice'; looking = false; stopReplay(); await loadData(); applyAccess(); }
+  /* PER-72 (owner, iPhone): with the keyboard open iOS pushed the e-mail field up under the browser bar. While a field of
+     the sign-in panel has the focus and the keyboard covers the screen, the panel fills exactly the part that is still
+     visible (the visual viewport), the big title steps aside and the field scrolls into the middle of that part. */
+  function kbFit() {
+    const vv = window.visualViewport, land = $('#landing'); if (!vv || !land) return;
+    const el = document.activeElement, kb = innerHeight - vv.height, open = !desktop() && !land.hidden && kb > 120 && !!el && land.contains(el) && el.matches('input, textarea');
+    document.documentElement.classList.toggle('kbopen', open);
+    land.style.top = open ? Math.round(vv.offsetTop) + 'px' : ''; land.style.bottom = open ? Math.round(Math.max(0, innerHeight - vv.offsetTop - vv.height)) + 'px' : '';
+    if (open) requestAnimationFrame(() => { const ln = $('.ln', land), r = el.getBoundingClientRect(), b = ln.getBoundingClientRect(); ln.scrollTop += (r.top + r.height / 2) - (b.top + b.height / 2); });
+  }
+  if (window.visualViewport) { visualViewport.addEventListener('resize', kbFit); visualViewport.addEventListener('scroll', kbFit); }
+  document.addEventListener('focusin', () => setTimeout(kbFit, 60)); document.addEventListener('focusout', () => setTimeout(kbFit, 60));
   function authRender(dir) {
     const box = $('#auth'); if (!box) return; const k = S.known;
     let h = '';

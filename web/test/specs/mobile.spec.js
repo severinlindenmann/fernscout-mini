@@ -57,3 +57,24 @@ test('PER-71: trip list rows line up and badges are not cut', async ({ page }) =
   expect(r.tiles, 'every picture tile starts at the same x').toHaveLength(1);
   expect(r.cut, 'no badge is cut').toEqual([]);
 });
+
+/* PER-72: on the iPhone the keyboard hid the e-mail field. Chromium has no on-screen keyboard, so the test stands in a
+   visual viewport the size of the screen above an iPhone keyboard (336 px) and checks the field is inside it. */
+test('PER-72: the e-mail field stays visible above the keyboard', async ({ page }) => {
+  test.skip(page.viewportSize().width >= 900, 'phones only');
+  await page.addInitScript(() => {
+    const vv = new EventTarget(); let h = innerHeight; Object.defineProperties(vv, { height: { get: () => h }, width: { get: () => innerWidth }, offsetTop: { value: 0 }, offsetLeft: { value: 0 }, scale: { value: 1 } });
+    vv.setKb = px => { h = innerHeight - px; vv.dispatchEvent(new Event('resize')); };
+    Object.defineProperty(window, 'visualViewport', { value: vv });
+  });
+  await blankTiles(page); await page.goto('/'); await page.waitForTimeout(2500);
+  await page.locator('#aIn').click(); await page.waitForTimeout(500);
+  await page.locator('#amail').focus(); await page.evaluate(() => visualViewport.setKb(336)); await page.waitForTimeout(400);
+  const r = await page.evaluate(() => { const b = document.querySelector('#amail').getBoundingClientRect(); return { top: b.top, bottom: b.bottom, vh: visualViewport.height, kb: document.documentElement.classList.contains('kbopen') }; });
+  expect(r.kb, 'the page knows the keyboard is open').toBe(true);
+  expect(r.top, 'field top inside the visible part').toBeGreaterThanOrEqual(0);
+  expect(r.bottom, 'field bottom above the keyboard').toBeLessThanOrEqual(r.vh);
+  await page.locator('#amail').fill('test@example.ch'); /* typing keeps working */
+  await page.evaluate(() => { document.activeElement.blur(); visualViewport.setKb(0); }); await page.waitForTimeout(300);
+  expect(await page.evaluate(() => document.documentElement.classList.contains('kbopen')), 'back to normal after the keyboard').toBe(false);
+});
