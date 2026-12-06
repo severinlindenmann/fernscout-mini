@@ -19,8 +19,8 @@ pub fn resize_jpeg(src: &[u8], w: u32) -> Result<Vec<u8>, String> {
     let orient = dec.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
     let mut img = DynamicImage::from_decoder(dec).map_err(|e| e.to_string())?;
     img.apply_orientation(orient);
-    let rgb = DynamicImage::ImageRgb8(img.to_rgb8());
-    drop(img);
+    // into_rgb8: a JPEG already is RGB8, so no second full-size copy (PER-107: the live app has 128 MB)
+    let rgb = DynamicImage::ImageRgb8(img.into_rgb8());
     let (sw, sh) = (rgb.width(), rgb.height());
     let tw = w.min(sw);
     let th = (((sh as f64) * (tw as f64) / (sw as f64)).round() as u32).max(1);
