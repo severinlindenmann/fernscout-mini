@@ -554,7 +554,7 @@
     applyVisited();
     const n = TRIP.entries.length, play = o.play && !reduced();
     const from = play ? Math.max(0, Math.min(n - 2, o.from || 0)) : 0; /* PER-21: replay only the days that are new */
-    thread = Mini.thread(map, TRIP, { start: o.keep ? curIdx : play ? from : n - 1 });
+    thread = Mini.thread(map, TRIP, { start: o.keep ? curIdx : play ? from : n - 1, onStop: stranger() ? null : openFromMap });
     if (openIdx >= 0 && thread) thread.focus(TRIP.entries[openIdx].date);
     if (!o.keep) { const fr = overviewFrame(); fitB(fr.b, { fly: o.fly, pads: fr.pads, maxZoom: fr.maxZoom, duration: o.duration }); }
     if (TRIP.id === LIVE && PLAN) { planLayer = drawPlan(false); planVis(); }
@@ -1022,6 +1022,13 @@
       pinSig = '';renderPins();
     }); updateDayUI(i, true); focusDay(i); renderDayLabel();
     if (scrollList) { ignoreUntil = performance.now() + 800; setTab('days'); const r = rowEls[i]; if (r) $('#pbody').scrollTo({ top: r.offsetTop, behavior: reduced() ? 'auto' : 'smooth' }); }
+  }
+  /* PER-69 (owner): a tap on a day number on the map opens that day in the sheet */
+  function openFromMap(i) {
+    if (!TRIP || !TRIP.entries[i] || mapMode !== 'trip') return;
+    stopReplay(); if (!desktop() && snap === 'peek') setSnap('mid', { refocus: false });
+    if (tab !== 'days') setTab('days');
+    if (openIdx !== i) toggleRow(i);
   }
   function dismissHint() { if (S.hint) { S.hint = false; save(); } $('#hint').hidden = true; $$('.hbub').forEach(x => x.remove()); }
   /* no text, the newest row's date pulses once (600 ms) after the replay; */
