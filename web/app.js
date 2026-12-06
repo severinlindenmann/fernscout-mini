@@ -444,7 +444,9 @@
       /* PER-74 (owner, iPhone with the browser bars): the panel is often taller than the 330 px this assumed and covered
          half the dot; the dot goes in the middle of what is really free above the panel (at least 60 px of it) */
       const lt = ln ? Math.round(mr.bottom - ln.getBoundingClientRect().top) : 330, free = Math.round(mr.height) - lt;
-      return free >= 120 ? { tl: [20, 40], br: [20, lt + 24] } : { tl: [20, 8], br: [20, Math.min(lt + 8, Math.round(mr.height) - 24)] }; /* a short screen: the middle of the strip that is left */
+      /* PER-74 (2nd round): the place line hangs about 47 px below the dot and the pulse about 20 px above it, so the pair is
+         centred, not the dot alone (28 px more room below than above) */
+      return free >= 150 ? { tl: [20, 40], br: [20, lt + 52] } : { tl: [20, 12], br: [20, Math.min(lt + 40, Math.round(mr.height) - 24)] }; /* a short screen: the middle of the strip that is left */
     }
     /* f25: the trip is fitted into the part of the map the reader sees (left of the panel), 64 px around, bottom above the timeline control */
     if (desktop()) return { tl: [64, 100], br: [Math.round(mr.right - pr.left) + 64, 104] };
