@@ -88,7 +88,9 @@
       wxAvg: 'Höchsttemperatur im Schnitt', wxRain: r => pl(r, 'Regentag', 'Regentage'),
       wxSum: (a, r, mm) => `Höchsttemperatur im Schnitt ${a}, ${r} ${pl(r, 'Regentag', 'Regentage')}, ${mm} mm`, wxCond: ['klar', 'heiter', 'bedeckt', 'Nebel', 'Niesel', 'Regen', 'Schnee', 'Schauer', 'Gewitter'],
       of: 'von', used: (p, a, b) => `${p} % verbraucht, pro Tag ${a}, Plan ${b}`, course: 'Verlauf', perDay: 'Pro Tag', cats: 'Kategorien', places: 'Länder und Orte', colDays: 'Tage',
-      cat: { flights: 'Flüge', accommodation: 'Unterkunft', food: 'Essen', activities: 'Aktivitäten', transport: 'Transport', other: 'Sonstiges' },
+      cat: { flights: 'Flüge', accommodation: 'Unterkunft', food: 'Essen', activities: 'Aktivitäten', transport: 'Transport', other: 'Sonstiges', cash: 'Bargeld', doctor: 'Arzt' },
+      catNote: k => `Balken = Anteil am Total. ${k} aus «Sonstiges» herausgelöst.`, catNote0: 'Balken = Anteil am Total.', and: 'und', cashNote: 'Bargeld = Abhebungen; was wir damit bezahlt haben, steht nicht einzeln drin.',
+      everyDay: 'Jeder Tag', overPlan: 'rot = über Plan', noEntry: n => `schraffiert = ${n} ${pl(n, 'Tag', 'Tage')} ohne Eintrag`, dayAria: (d, v) => `${d}: ${v}`, dayNone: d => `${d}: kein Eintrag`,
       welcome: 'Willkommen', first: 'Vorname', needName: 'Bitte Vornamen eingeben.', done: 'Fertig', guestIn: 'Als Gast angemeldet', out: 'Abmelden', close: 'Schliessen', lang: 'Sprache',
       lbPrev: 'Zurück', lbNext: 'Weiter', menu: 'Konto und Sprache', by: 'Ein Projekt von severin.io', theme: 'Darstellung', dark: 'Dunkel', light: 'Hell',
       mode: { flight: 'Flug', plane: 'Flug', car: 'Auto', taxi: 'Taxi', bus: 'Bus', train: 'Zug', boat: 'Boot', ferry: 'Fähre', walk: 'zu Fuss', on_foot: 'zu Fuss', bike: 'Velo', motorbike: 'Töff' },
@@ -108,7 +110,9 @@
       wxAvg: 'Average high', wxRain: r => pl(r, 'rainy day', 'rainy days'),
       wxSum: (a, r, mm) => `Average high ${a}, ${r} rainy ${pl(r, 'day', 'days')}, ${mm} mm`, wxCond: ['clear', 'mostly clear', 'overcast', 'fog', 'drizzle', 'rain', 'snow', 'showers', 'thunderstorm'],
       of: 'of', used: (p, a, b) => `${p} % used, per day ${a}, plan ${b}`, course: 'Over time', perDay: 'Per day', cats: 'Categories', places: 'Countries and places', colDays: 'Days',
-      cat: { flights: 'Flights', accommodation: 'Accommodation', food: 'Food', activities: 'Activities', transport: 'Transport', other: 'Other' },
+      cat: { flights: 'Flights', accommodation: 'Accommodation', food: 'Food', activities: 'Activities', transport: 'Transport', other: 'Other', cash: 'Cash', doctor: 'Doctor' },
+      catNote: k => `Bars = share of the total. ${k} taken out of “Other”.`, catNote0: 'Bars = share of the total.', and: 'and', cashNote: 'Cash = withdrawals; what we paid with it is not listed one by one.',
+      everyDay: 'Every day', overPlan: 'red = over plan', noEntry: n => `hatched = ${n} ${pl(n, 'day', 'days')} without an entry`, dayAria: (d, v) => `${d}: ${v}`, dayNone: d => `${d}: no entry`,
       welcome: 'Welcome', first: 'First name', needName: 'Please enter your first name.', done: 'Done', guestIn: 'Signed in as guest', out: 'Sign out', close: 'Close', lang: 'Language',
       lbPrev: 'Previous', lbNext: 'Next', menu: 'Account and language', by: 'A project by severin.io', theme: 'Appearance', dark: 'Dark', light: 'Light',
       mode: { flight: 'Flight', plane: 'Flight', car: 'Car', taxi: 'Taxi', bus: 'Bus', train: 'Train', boat: 'Boat', ferry: 'Ferry', walk: 'On foot', on_foot: 'On foot', bike: 'Bike', motorbike: 'Motorbike' },
@@ -128,7 +132,9 @@
       wxAvg: 'Átlagos legmagasabb hőmérséklet', wxRain: r => 'esős nap',
       wxSum: (a, r, mm) => `Átlagos legmagasabb hőmérséklet ${a}, ${r} esős nap, ${mm} mm`, wxCond: ['derült', 'enyhén felhős', 'borult', 'köd', 'szitálás', 'eső', 'hó', 'zápor', 'zivatar'],
       of: '/', used: (p, a, b) => `${p}% elköltve, naponta ${a}, terv ${b}`, course: 'Alakulás', perDay: 'Naponta', cats: 'Kategóriák', places: 'Országok és helyek', colDays: 'Nap',
-      cat: { flights: 'Repülőjegyek', accommodation: 'Szállás', food: 'Étel', activities: 'Programok', transport: 'Közlekedés', other: 'Egyéb' },
+      cat: { flights: 'Repülőjegyek', accommodation: 'Szállás', food: 'Étel', activities: 'Programok', transport: 'Közlekedés', other: 'Egyéb', cash: 'Készpénz', doctor: 'Orvos' },
+      catNote: k => `Sáv = az összeg aránya. ${k} külön az „Egyéb” tételből.`, catNote0: 'Sáv = az összeg aránya.', and: 'és', cashNote: 'Készpénz = felvétel; hogy mire költöttük, nincs külön felsorolva.',
+      everyDay: 'Minden nap', overPlan: 'piros = a terv felett', noEntry: n => `sraffozott = ${n} nap bejegyzés nélkül`, dayAria: (d, v) => `${d}: ${v}`, dayNone: d => `${d}: nincs bejegyzés`,
       welcome: 'Üdvözlünk', first: 'Keresztnév', needName: 'Kérlek, add meg a keresztneved.', done: 'Kész', guestIn: 'Vendégként bejelentkezve', out: 'Kijelentkezés', close: 'Bezárás', lang: 'Nyelv',
       lbPrev: 'Előző', lbNext: 'Következő', menu: 'Fiók és nyelv', by: 'A severin.io projektje', theme: 'Megjelenés', dark: 'Sötét', light: 'Világos',
       mode: { flight: 'Repülő', plane: 'Repülő', car: 'Autó', taxi: 'Taxi', bus: 'Busz', train: 'Vonat', boat: 'Hajó', ferry: 'Komp', walk: 'gyalog', on_foot: 'gyalog', bike: 'Kerékpár', motorbike: 'Motorkerékpár' },
@@ -1741,22 +1747,25 @@
   }
 
   /* ---------- budget (only trips that have one). : totals, category colour, order, places table ---------- */
-  let budChart = 'cum';/* 'cum' | 'day' */
   function renderBudget() {
     const pb = $('#pbody');
     /* PER-59: flights and hotels paid before the trip (trip.json costs.items) count in the total and the categories,
        and are listed apart; the course starts at what was booked ahead */
     const BK = (TRIP.booked || []).filter(c => c.amount > 0), bkSum = BK.reduce((s, c) => s + c.amount, 0);
     const E = TRIP.entries, tot = bkSum + E.reduce((s, e) => s + Mini.dayCost(e), 0), plan = TRIP.budget && TRIP.budget.total, days = nDays(TRIP.from, TRIP.to);
-    const per = E.map(Mini.dayCost), perPlan = plan ? plan / days : 0;/* f18: the same day count as the header */
-    const cum = [];per.reduce((s, v, i) => (cum[i] = s + v), bkSum);
-    const cats = {};E.flatMap(e => e.costs || []).concat(BK).forEach(c => cats[c.category || 'other'] = (cats[c.category || 'other'] || 0) + (c.amount || 0));
-    let catRows = Object.entries(cats).sort((a, b) => b[1] - a[1]);
-    catRows = catRows.filter(r => r[0] !== 'other').concat(catRows.filter(r => r[0] === 'other'));
+    const perPlan = plan ? plan / days : 0;/* f18: the same day count as the header */
+    const cum = [];E.map(Mini.dayCost).reduce((s, v, i) => (cum[i] = s + v), bkSum);
+    /* PER-62 (draft 3C): one bar per calendar day; a day with no cost entered is hatched, so it never reads as a cheap day */
+    const dts = E.map(e => e.date).concat(TRIP.from, TRIP.to).filter(Boolean).sort(), d0 = dts[0], nd = d0 ? nDays(d0, dts[dts.length - 1]) : 0;
+    const dayRows = Array.from({ length: nd }, (_, i) => { const d = new Date(Date.parse(d0 + 'T12:00:00Z') + i * 864e5).toISOString().slice(0, 10), es = E.filter(e => e.date === d); return { d, has: es.some(e => (e.costs || []).length), v: es.reduce((s, e) => s + Mini.dayCost(e), 0) }; });
+    /* PER-62 (draft 3A): cash withdrawals and doctor bills come out of 'other' when their label says so */
+    const kind = c => { const k = c.category || 'other', l = c.label || ''; if (k !== 'other') return k; return /\b(cash|bargeld|atm|geldautomat|bancomat|withdrawal|abhebung)\b/i.test(l) ? 'cash' : /medical|clinic|klinik|hospital|spital|arzt|doctor|dental|pharma|apothek|patika|farmac/i.test(l) ? 'doctor' : 'other'; };
+    const cats = {};E.flatMap(e => e.costs || []).concat(BK).forEach(c => cats[kind(c)] = (cats[kind(c)] || 0) + (c.amount || 0));
+    const tail = ['cash', 'doctor', 'other'];
+    const catRows = Object.entries(cats).filter(r => !tail.includes(r[0])).sort((a, b) => b[1] - a[1]).concat(tail.filter(k => cats[k]).map(k => [k, cats[k]]));
     const catSum = catRows.reduce((s, r) => s + r[1], 0) || 1;
     /* totals */
-    const over = plan && tot > plan, share = plan ? tot / plan : 0;
-    const frac = share < .3 ? 'Weniger als ein Drittel' : share < .45 ? 'Gut ein Drittel' : share < .5 ? 'Knapp die Hälfte' : share < .55 ? 'Die Hälfte' : share < .7 ? 'Gut die Hälfte' : share < .95 ? 'Der grösste Teil' : share <= 1 ? 'Fast alles' : 'Mehr als geplant';
+    const over = plan && tot > plan;
     let h = '<div class="bud">';
     h += `<div class="big">${chf(tot)}${plan ? `<small>${t('of')} ${chf(plan)}</small>` : ''}</div>`;
     if (plan) {
@@ -1764,15 +1773,21 @@
       h += `<div class="stats"><div><small>${esc(t('perDayL'))}</small><b>${chf(tot / days)}</b></div><div><small>${esc(t('planPerDay'))}</small><b>${chf(perPlan)}</b></div></div>`;
     }
     if (bkSum) h += `<p class="bkof">${esc(t('bookedOf', chf(bkSum)))}</p>`;
-    /* categories */
-    const catName = k => esc(t('cat')[k] || k);
-    let catH;
-    catH = catRows.map(([k, v]) => `<div class="cat" role="group" aria-label="${esc(catName(k))}: CHF ${num(v)}, ${Math.round(v / catSum * 100)} Prozent"><span aria-hidden="true">${catName(k)}</span><span class="b"><i style="width:${v / catSum * 100}%"></i></span><span class="v">${num(v)}<small>${Math.round(v / catSum * 100)} %</small></span></div>`).join('');
+    /* categories: every bar is its share of the total, one stacked bar of all of them on top */
+    const catName = k => esc(t('cat')[k] || k), pct = v => Math.round(v / catSum * 100);
+    const kc = k => `k-${/^[a-z]+$/.test(k) ? k : 'x'}`;
+    let catH = `<div class="stack" role="img" aria-label="${esc(catRows.map(([k, v]) => `${t('cat')[k] || k} ${pct(v)} %`).join(', '))}">${catRows.map(([k, v]) => `<i class="${kc(k)}" style="width:${v / catSum * 100}%"></i>`).join('')}</div>`;
+    catH += catRows.map(([k, v]) => `<div class="cat ${kc(k)}" role="group" aria-label="${esc(catName(k))}: CHF ${num(v)}, ${pct(v)} Prozent"><span aria-hidden="true"><i class="dot"></i>${catName(k)}</span><span class="b"><i style="width:${v / catSum * 100}%"></i></span><span class="v">${num(v)}<small>${pct(v)} %</small></span></div>`).join('');
+    const split = ['cash', 'doctor'].filter(k => cats[k]).map(k => t('cat')[k]);
+    catH += `<p class="bnote">${esc(split.length ? t('catNote', split.join(` ${t('and')} `)) : t('catNote0'))}${cats.cash ? ' ' + esc(t('cashNote')) : ''}</p>`;
     /* charts */
-    const cumC = H => lineChart(cum, plan, E, H), dayC = (H, lab) => barChart(per, perPlan, E, H, lab);
+    const noEntry = dayRows.filter(r => !r.has).length;
+    const dayKey = [plan ? t('overPlan') : '', noEntry ? t('noEntry', noEntry) : ''].filter(Boolean).join(' · ');
+    h += `<h3>${t('cats')}</h3>${catH}`;
+    h += `<h3>${esc(t('everyDay'))}${dayKey ? ` <small>· ${esc(dayKey)}</small>` : ''}</h3>${barChart(dayRows, perPlan, 150)}`;
+    h += `<details class="dis"><summary>${esc(t('spendCourse'))}${I('chevron-down', 16)}</summary>${lineChart(cum, plan, E)}</details>`;
     /* the bookings themselves, biggest first */
     if (BK.length) h += `<h3>${esc(t('bookedH'))}</h3><div class="tb bk"><span class="th"></span><span class="th n">CHF</span>${BK.slice().sort((a, b) => b.amount - a.amount).map(c => `<span class="c">${c.label ? clean(c.label) : catName(c.category)}</span><span class="c n">${num(c.amount)}${c.currency && c.currency !== 'CHF' ? ` <small>${esc(c.currency)}</small>` : ''}</span>`).join('')}</div>`;
-    h += `<h3>${t('cats')}</h3>${catH}<h3>${esc(t('spendCourse'))}</h3>${cumC()}<details class="dis"><summary>${esc(t('spendPerDay'))}${I('chevron-down', 16)}</summary>${dayC()}</details>`;
     /* countries and places */
     const home = TRIP.entries.length ? (INDEX && INDEX.home) || 'CH' : 'CH';
     const byC = {};
@@ -1798,7 +1813,6 @@
       h += '</div>';
     }
     pb.innerHTML = h + '</div>';
-    $$('.bseg button', pb).forEach(b => b.onclick = () => { budChart = b.dataset.c; $$('.bseg button', pb).forEach(x => x.classList.toggle('on', x === b)); $('#bchart', pb).innerHTML = budChart === 'cum' ? cumC(160) : dayC(160); });
     $$('.cxr', pb).forEach(b => b.onclick = () => { const o = b.parentNode.classList.toggle('open'); b.setAttribute('aria-expanded', o); });
   }
   function lineChart(cum, plan, E, H = 130) {
@@ -1811,14 +1825,20 @@
     s += `<text class="ax" x="${pl_}" y="${H - 3}">${esc(fd(E[0].date))}</text><text class="ax" x="${334}" y="${H - 3}" text-anchor="end">${esc(fd(E[n - 1].date))}</text></svg>`;
     return s;
   }
-  function barChart(per, planDay, E, H = 110, lab) {
-    const W = 340, pl_ = 34, pr = 6, pt = lab ? 22 : 8, pb = 18, max = Math.max(planDay * 1.1, ...per, 1), n = per.length, bw = (300) / n;
-    const Y = v => pt + (1 - v / max) * (H - pt - pb);
-    let s = `<svg class="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('perDay'))}">`;
-    s += `<line x1="${pl_}" x2="${334}" y1="${Y(0)}" y2="${Y(0)}" class="gl"/>`;
-    per.forEach((v, i) => { if (v > 0) s += `<rect x="${pl_ + i * bw + bw * 0.18}" width="${bw * 0.64}" y="${Y(v)}" height="${Y(0) - Y(v)}" class="f1" rx="1"/>`; });
-    if (planDay) s += `<line class="s2" x1="${pl_}" x2="${334}" y1="${Y(planDay)}" y2="${Y(planDay)}" stroke-dasharray="4 4"/><text class="ax" x="${28}" y="${Y(planDay) + 3.5}" text-anchor="end">${num(planDay)}</text>`;
-    if (lab) { const mi = per.indexOf(Math.max(...per)), cx = pl_ + mi * bw + bw / 2, anch = cx > 260 ? 'end' : cx < 94 ? 'start' : 'middle'; s += `<text class="lab" x="${anch === 'end' ? cx + bw / 2 : anch === 'start' ? cx - bw / 2 : cx}" y="${Y(per[mi]) - 6}" text-anchor="${anch}">${chf(per[mi])} · ${esc(fd(E[mi].date))}</text>`; }
+  /* PER-62 (draft 3C): days = [{d, has, v}]; red = over the daily plan, hatched = a day without an entry, the dearest day named */
+  function barChart(days, planDay, H = 150) {
+    const W = 340, pl_ = 34, pt = 22, pb = 18, per = days.map(r => r.v), max = Math.max(planDay * 1.1, ...per, 1), n = days.length || 1, bw = 300 / n;
+    const Y = v => pt + (1 - v / max) * (H - pt - pb), y0 = Y(0), step = Math.max(1, Math.ceil(n / 6));
+    let s = `<svg class="ch dch" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('spendPerDay'))}"><defs><pattern id="bhatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" class="s2"/></pattern></defs>`;
+    s += `<line x1="${pl_}" x2="${334}" y1="${y0}" y2="${y0}" class="gl"/>`;
+    days.forEach((r, i) => {
+      const x = pl_ + i * bw + bw * 0.18, w = bw * 0.64, tip = `<title>${esc(r.has ? t('dayAria', fd(r.d), chf(r.v)) : t('dayNone', fd(r.d)))}</title>`;
+      if (!r.has) s += `<rect x="${x}" width="${w}" y="${y0 - 5}" height="5" fill="url(#bhatch)">${tip}</rect>`;
+      else if (r.v > 0) s += `<rect x="${x}" width="${w}" y="${Y(r.v)}" height="${y0 - Y(r.v)}" class="${planDay && r.v > planDay ? 'fr' : 'fm'}" rx="1">${tip}</rect>`;
+      if (i % step === 0) s += `<text class="ax" x="${x + w / 2}" y="${H - 3}" text-anchor="middle">${i + 1}</text>`;
+    });
+    if (planDay) s += `<line class="pl" x1="${pl_}" x2="${334}" y1="${Y(planDay)}" y2="${Y(planDay)}" stroke-dasharray="4 3"/><text class="ax" x="${28}" y="${Y(planDay) + 3.5}" text-anchor="end">${num(planDay)}</text>`;
+    if (Math.max(...per) > 0) { const mi = per.indexOf(Math.max(...per)), cx = pl_ + mi * bw + bw / 2, anch = cx > 260 ? 'end' : cx < 94 ? 'start' : 'middle'; s += `<text class="lab" x="${anch === 'end' ? cx + bw / 2 : anch === 'start' ? cx - bw / 2 : cx}" y="${Y(per[mi]) - 6}" text-anchor="${anch}">${chf(per[mi])} · ${esc(fd(days[mi].d))}</text>`; }
     return s + '</svg>';
   }
   /* ---------- trips: a list by year with a small route sketch (no map) ---------- */

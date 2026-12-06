@@ -51,6 +51,16 @@ html:root .cat{grid-template-columns:110px 1fr 100px}html:root .cat .b{backgroun
 .stack{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:6px 0 12px;background:var(--sv-line)}.stack i{display:block;height:100%;background:var(--sv-ink);flex:none;border-right:2px solid var(--bg);box-sizing:border-box}
 .leg{list-style:none;padding:0;margin:0}.leg li{display:grid;grid-template-columns:12px 1fr auto;gap:10px;align-items:center;min-height:36px;font-size:0.9375rem}.leg li i{width:12px;height:12px;border-radius:3px;background:var(--sv-ink)}.leg b{font-weight:400}
 .bseg{margin:18px 0 4px -2px}#bchart svg{width:100%;height:auto;overflow:visible}
+/* PER-62: a colour per category (brand tokens only), one stacked bar, a share bar per row; the day chart of draft 3C */
+.k-accommodation{--kc:var(--sv-blue)}.k-activities{--kc:var(--sv-ok)}.k-food{--kc:var(--sv-accent)}.k-transport{--kc:var(--sv-warn)}
+.k-flights{--kc:color-mix(in srgb,var(--sv-blue) 50%,var(--sv-accent))}.k-cash{--kc:var(--sv-muted)}
+.k-doctor{--kc:color-mix(in srgb,var(--sv-accent) 55%,var(--sv-ink))}.k-other{--kc:color-mix(in srgb,var(--sv-muted) 40%,var(--sv-line))}.k-x{--kc:var(--sv-ink)}
+html:root .stack i{background:var(--kc)}html:root .stack{height:12px;border-radius:6px;margin:4px 0 10px}
+html:root .cat{grid-template-columns:124px 1fr 100px}html:root .cat .b i{background:var(--kc);opacity:1}
+.cat>span:first-child{display:flex;align-items:center;gap:8px;min-width:0}.cat .dot{flex:none;width:10px;height:10px;border-radius:3px;background:var(--kc)}
+.bnote{margin:8px 0 0;font-size:0.8125rem;line-height:1.45;color:var(--mute)}
+.bud h3 small{font-size:0.8125rem;font-weight:400}
+.dch .fm{fill:var(--mute)}.dch .fr{fill:var(--red)}.dch .pl{stroke:var(--red)}
 details.dis{margin-top:24px;border-top:1px solid var(--line)}
 .dis summary{list-style:none;cursor:pointer;min-height:48px;display:flex;align-items:center;justify-content:space-between;font-size:0.9375rem;font-weight:600;color:var(--mute)}
 .dis svg.ch{margin-top:4px}
