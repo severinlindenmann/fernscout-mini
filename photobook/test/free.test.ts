@@ -31,7 +31,7 @@ const LAYOUT: FreeLayout = {
     background: "#f6efe4",
     front: [{ type: "photo", file: "photos/IMG_0002.jpg", x: 0, y: 40, w: 203, h: 163 }, { type: "text", text: "Example", x: 15, y: 12, w: 170, size: 24, font: "bold" }],
     back: [{ type: "rect", x: -3, y: 150, w: 203, h: 56, color: "#9e6b1f" }],
-    spine: { text: "Example trip", background: "#1b2129", color: "#f6efe4" },
+    spine: { text: "Example trip", background: "#1b2129", color: "#f6efe4", elements: [{ type: "rect", x: 1, y: 10, w: 3, h: 3, stroke: "#f6efe4" }] },
   },
 };
 
@@ -157,6 +157,21 @@ describe("free layout", () => {
     // A big numeral has no descender: it does not collide with the heading under it.
     expect(text).not.toContain('text "13"');
     expect(issues[0].severity).toBe("high");
+  });
+
+  test("a photo can be cut round; the spine carries its own elements", async () => {
+    const folder = await copy();
+    const spec = specFor(designedOptions(folder));
+    const page: Page = { width: 600, height: 800, operations: [], images: [] };
+    const image = { width: 400, height: 300 } as never;
+    drawFreeElements(pageSurface(page, spec, new Map([["photos/IMG_0001.jpg", image]]), []), [
+      { type: "photo", file: "photos/IMG_0001.jpg", x: 10, y: 10, w: 60, h: 60, shape: "circle" },
+    ]);
+    expect(page.operations[0]).toMatch(/ c h W n$/);
+    expect(page.operations.at(-1)).toBe("Q");
+    expect(checkLayout({ pages: [{ elements: [] }], cover: { front: [], back: [], spine: { elements: [{ type: "rect", x: 0, y: 0, w: 2, h: 2 }] } } }, spec, new Set())).toEqual([
+      "cover spine, element 1: a rect needs a color (fill) or a stroke",
+    ]);
   });
 });
 

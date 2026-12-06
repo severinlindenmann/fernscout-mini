@@ -27,7 +27,7 @@ export type FreeBox = { x: number; y: number; w: number; h: number };
 export type FreeFont = "regular" | "bold" | "italic";
 
 export type FreeElement =
-  | ({ type: "photo"; file: string; focal?: { x: number; y: number }; zoom?: number } & FreeBox)
+  | ({ type: "photo"; file: string; focal?: { x: number; y: number }; zoom?: number; shape?: "rect" | "circle" } & FreeBox)
   | {
       type: "text";
       text: string;
@@ -77,7 +77,8 @@ export type FreeCover = {
   background?: FreeColor;
   front: FreeElement[];
   back: FreeElement[];
-  spine?: { text?: string; color?: FreeColor; background?: FreeColor; size?: number };
+  /** The spine: a ground, its words (set on their side), and any elements in spine mm (x across the spine, y down its length). */
+  spine?: { text?: string; color?: FreeColor; background?: FreeColor; size?: number; elements?: FreeElement[] };
 };
 export type FreeLayout = { pages: FreePage[]; cover: FreeCover };
 
@@ -128,6 +129,7 @@ function checkElement(e: unknown, where: string, photos: ReadonlySet<string>, li
         }
       }
       if (el.zoom !== undefined && (!num(el.zoom) || (el.zoom as number) < 1 || (el.zoom as number) > 4)) out.push(`${where}: zoom is between 1 and 4`);
+      if (el.shape !== undefined && el.shape !== "rect" && el.shape !== "circle") out.push(`${where}: shape is rect or circle`);
       break;
     case "text":
       for (const k of ["x", "y", "w"]) if (!num(el[k])) out.push(`${where}: ${k} must be a number of millimetres`);
@@ -207,6 +209,10 @@ export function checkLayout(layout: unknown, spec: BookSpec, photos: ReadonlySet
       else {
         for (const k of ["color", "background"]) if (s[k] !== undefined && (typeof s[k] !== "string" || !HEX.test(s[k] as string))) out.push(`cover.spine: ${k} is a colour`);
         if (s.text !== undefined && typeof s.text !== "string") out.push("cover.spine: text is words");
+        if (s.elements !== undefined) {
+          if (!Array.isArray(s.elements)) out.push("cover.spine: elements is a list");
+          else s.elements.forEach((e, j) => out.push(...checkElement(e, `cover spine, element ${j + 1}`, photos, { w: 40, h: page.h })));
+        }
       }
     }
   }
@@ -227,6 +233,7 @@ export function layoutPhotoSizes(pages: readonly FreePage[], cover: FreeCover | 
   if (cover) {
     note(cover.front);
     note(cover.back);
+    note(cover.spine?.elements ?? []);
   }
   return out;
 }
@@ -287,6 +294,22 @@ function drawPhotoEl(s: FreeSurface, e: Extract<FreeElement, { type: "photo" }>)
     return;
   }
   const draw = coverCrop(image.width, image.height, e, e.focal, e.zoom);
+  if (e.shape === "circle") {
+    // An ellipse in the box (a circle in a square box) as the clip, then the photo as usual inside it.
+    const r = pdfRect(s, e);
+    const [cx, cy, rx, ry] = [r.x + r.width / 2, r.y + r.height / 2, r.width / 2, r.height / 2];
+    const k = 0.5523;
+    const f = (n: number) => n.toFixed(3);
+    s.page.operations.push(
+      `q ${f(cx + rx)} ${f(cy)} m ${f(cx + rx)} ${f(cy + ry * k)} ${f(cx + rx * k)} ${f(cy + ry)} ${f(cx)} ${f(cy + ry)} c ` +
+        `${f(cx - rx * k)} ${f(cy + ry)} ${f(cx - rx)} ${f(cy + ry * k)} ${f(cx - rx)} ${f(cy)} c ` +
+        `${f(cx - rx)} ${f(cy - ry * k)} ${f(cx - rx * k)} ${f(cy - ry)} ${f(cx)} ${f(cy - ry)} c ` +
+        `${f(cx + rx * k)} ${f(cy - ry)} ${f(cx + rx)} ${f(cy - ry * k)} ${f(cx + rx)} ${f(cy)} c h W n`,
+    );
+    PdfBuilder.drawImageClipped(s.page, image, pdfRect(s, clip), pdfRect(s, draw));
+    s.page.operations.push("Q");
+    return;
+  }
   PdfBuilder.drawImageClipped(s.page, image, pdfRect(s, clip), pdfRect(s, draw));
 }
 
@@ -546,7 +569,7 @@ export function freeHtml(
         const f = e.focal ?? { x: 0.5, y: 0.5 };
         const zoom = e.zoom ?? 1;
         parts.push(
-          `<div style="position:absolute;overflow:hidden;${box(e)}"><img src="${esc(srcOf(e.file))}" alt="" ` +
+          `<div style="position:absolute;overflow:hidden;${box(e)}${e.shape === "circle" ? ";border-radius:50%" : ""}"><img src="${esc(srcOf(e.file))}" alt="" ` +
             `style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:${f.x * 100}% ${f.y * 100}%;` +
             `transform:scale(${zoom});transform-origin:${f.x * 100}% ${f.y * 100}%"></div>`,
         );

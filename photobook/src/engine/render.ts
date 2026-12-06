@@ -1353,7 +1353,7 @@ function loadAll(volume: BookVolume, options: RenderOptions) {
     // The helper's own pages (free.ts): every photo element.
     if (page.kind === "free") for (const e of page.elements) if (e.type === "photo") files.add(e.file);
   }
-  for (const e of [...(volume.cover.free?.front ?? []), ...(volume.cover.free?.back ?? [])]) if (e.type === "photo") files.add(e.file);
+  for (const e of [...(volume.cover.free?.front ?? []), ...(volume.cover.free?.back ?? []), ...(volume.cover.free?.spine?.elements ?? [])]) if (e.type === "photo") files.add(e.file);
   if (volume.cover.frontPhoto) files.add(volume.cover.frontPhoto.file);
   // The back cover's own photograph(s) — B2216. Same trap as every photo
   // above: forget one here and `images.get` returns nothing, and the panel
@@ -1836,6 +1836,8 @@ function drawFreeCover(
   if (spine?.background) {
     PdfBuilder.drawRect(page, mm(g.inset + g.spineX0 - g.jointW), 0, mm(g.spineW + g.jointW * 2), mm(sheetH), rgb(spine.background, PAPER));
   }
+  // The spine's own elements, in spine mm (x across, y down its length), clipped to the spine.
+  if (spine?.elements?.length) panel(g.spineX0, spine.elements, { x: 0, y: -g.inset, w: g.spineW, h: sheetH });
   if (spine?.text) {
     const size = Math.min(spine.size ?? captionPt, spineTextSize(g.spineW, spine.size ?? captionPt) ?? 0);
     if (size > 0) {
