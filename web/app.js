@@ -2205,25 +2205,30 @@
   function lightbox(media, k, origin) {
     const lb = $('#lb');let cur = k, z = 1, px = 0, py = 0;
     lb.style.background = '';
-    /* caption + meta + 'Auf der Karte'
-       neighbours peek */
+    /* caption + meta + 'Auf der Karte' */
     const capHTML = m => `<div class="cap"><div class="c1">${clean(m.caption)}</div>${m.meta ? `<div class="c2">${esc(m.meta)}</div>` : ''}${m.ll ? `<button type="button" class="onmap">${I('map-pin', 16, 2)}${esc(uiT('onMap'))}</button>` : ''}</div>`;
     const ovHTML = m => '';
     const dotsHTML = j => '';
+    /* PER-64 (draft 5D): a strip with every photo of the day under the photo; the open one is marked, a tap jumps to it */
+    const stripHTML = media.length > 1 ? `<div id="lbStrip" role="group" aria-label="${esc(t('nPhotos', media.length))}">${media.map((m, i) => `<button type="button" data-j="${i}" aria-label="${m.vid ? t('video') : t('photo')} ${i + 1}">${m.vid ? `<video class="fi ld" preload="metadata" muted playsinline src="${esc(Api.video(m.src))}#t=0.1"></video><i class="vp">${I('play', 12, 2.4)}</i>` : `<img${FI} width="64" height="64" loading="lazy" decoding="async" src="${Mini.img(m.src, 160)}" alt="" draggable="false">`}</button>`).join('')}</div>` : '';
     const navB = (id, side, ic, lab) => `<button class="lbn" id="${id}"${side ? ` style="${side}"` : ''} aria-label="${lab}">${I(ic, 24)}</button>`;
     lb.innerHTML = `<button id="lbClose" aria-label="${t('close')}">${I('x', 24, 1.8)}</button>${'<div id="lbCount"></div>'}
       ${navB('lbPrev', 'left:16px', 'chevron-left', t('lbPrev')) + navB('lbNext', 'right:16px', 'chevron-right', t('lbNext'))}
       <div id="lbTrack">${media.map((m, i) => `<div class="slide"><div class="ph">${m.vid ? `<video class="fi ld" controls playsinline preload="metadata" src="${esc(Api.video(m.src))}"></video>` : `<img${FI} ${i === k ? 'fetchpriority="high"' : Math.abs(i - k) < 2 ? '' : 'loading="lazy"'} decoding="async" src="${Mini.img(m.src, lbW())}" alt="" draggable="false">`}${ovHTML(m)}</div>${dotsHTML(i)}${capHTML(m)}</div>`).join('')}</div>
-      ${''}${''}`;
+      ${stripHTML}`;
+    lb.classList.toggle('hasStrip', !!stripHTML);
     showEl(lb);
     const tr = $('#lbTrack'), ph = () => $$('.slide .ph', tr)[cur], step = () => $('.slide', tr).offsetWidth + (parseFloat(getComputedStyle(tr).columnGap) || 0);
     if (origin && !reduced()) growFrom(origin, ph());
     const setT = (el, anim) => { if (!el) return; el.style.transition = anim ? 'transform .22s cubic-bezier(.2,.8,.2,1)' : 'none'; el.style.transform = z > 1 ? `translate(${px}px,${py}px) scale(${z})` : (py ? `translateY(${py}px) scale(${1 - Math.min(py, 400) / 2400})` : ''); };
     const resetZoom = () => { if (z === 1 && !py) return; z = 1; px = py = 0; setT(ph(), true); tr.classList.remove('zoomed'); };
-    const upd = () => { const c = clamp(Math.round(tr.scrollLeft / step()), 0, media.length - 1); if (c !== cur) { cur = c; z = 1; px = py = 0; $$('.slide .ph', tr).forEach(e => { e.style.transform = ''; }); tr.classList.remove('zoomed'); } $('#lbCount').textContent = `${cur + 1} / ${media.length}`;
+    const strip = $('#lbStrip'), mark = smooth => { if (!strip) return; const bs = $$('button', strip);
+      bs.forEach((b, j) => { b.classList.toggle('on', j === cur); if (j === cur) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+      const b = bs[cur]; if (b) strip.scrollTo({ left: b.offsetLeft - (strip.clientWidth - b.offsetWidth) / 2, behavior: smooth && !reduced() ? 'smooth' : 'auto' }); };
+    const upd = () => { const c = clamp(Math.round(tr.scrollLeft / step()), 0, media.length - 1); if (c !== cur) { cur = c; z = 1; px = py = 0; $$('.slide .ph', tr).forEach(e => { e.style.transform = ''; }); tr.classList.remove('zoomed'); mark(true); } $('#lbCount').textContent = `${cur + 1} / ${media.length}`;
       /* PER-59: no arrow where there is nothing to go to (none at all on 1 / 1) */
       $('#lbPrev').classList.toggle('off', cur <= 0); $('#lbNext').classList.toggle('off', cur >= media.length - 1); };
-    tr.style.scrollBehavior = 'auto';tr.scrollLeft = k * step();upd();tr.style.scrollBehavior = '';
+    tr.style.scrollBehavior = 'auto';tr.scrollLeft = k * step();upd();mark(false);tr.style.scrollBehavior = '';
     tr.addEventListener('click', e => { /* tap the band to hide it; 'Auf der Karte' closes the gallery and pans to the photo */
       const ov = e.target.closest('.ov'); if (ov) { ov.classList.toggle('off'); return; }
       const b = e.target.closest('.onmap'); if (!b) return; const m = media[$$('.slide', tr).indexOf(b.closest('.slide'))]; if (!m || !m.ll) return;
@@ -2232,6 +2237,7 @@
     tr.addEventListener('scroll', upd, { passive: true });
     const go = d => { resetZoom(); tr.scrollTo({ left: clamp(cur + d, 0, media.length - 1) * step(), behavior: reduced() ? 'auto' : 'smooth' }); };
     $('#lbPrev').onclick = () => go(-1);$('#lbNext').onclick = () => go(1);
+    if (strip) strip.onclick = e => { const b = e.target.closest('button[data-j]'); if (b) go(+b.dataset.j - cur); };
     const key = e => { if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); };
     document.addEventListener('keydown', key);
     let pt = null, lastTap = null;
