@@ -16,8 +16,22 @@ if [ -n "$stale" ]; then row "stamps" "RED: run web/stamp.sh ($stale )"; fail=1;
 bad=""; for f in api.js kit.js icons-more.js app.js sw.js; do node --check "../$f" 2>/dev/null || bad="$bad $f"; done
 if [ -n "$bad" ]; then row "syntax" "RED:$bad"; fail=1; else row "syntax" "ok"; fi
 # 3 languages (static)
-# first run: packages and the full Chromium (channel 'chromium' in the config; no headless-shell download)
-[ -d node_modules ] || { npm install --no-audit --no-fund >/dev/null 2>&1 && npx playwright install chromium --no-shell >/dev/null 2>&1; }
+# first run: packages
+[ -d node_modules ] || npm install --no-audit --no-fund >/dev/null 2>&1 || { row "packages" "RED: npm install failed"; fail=1; }
+# a browser: PW_CHROMIUM, else the full Chromium Playwright already has (channel 'chromium' in the config), else download
+# it with a time limit (PW_INSTALL_SECONDS, default 300); the download has hung forever before
+if [ -n "$PW_CHROMIUM" ]; then
+  if [ -x "$PW_CHROMIUM" ]; then row "browser" "ok (PW_CHROMIUM)"; else row "browser" "RED: PW_CHROMIUM is no program: $PW_CHROMIUM"; fail=1; fi
+elif node -e "process.exit(require('fs').existsSync(require('@playwright/test').chromium.executablePath())?0:1)" 2>/dev/null; then
+  row "browser" "ok (already there)"
+else
+  limit=${PW_INSTALL_SECONDS:-300}
+  node node_modules/@playwright/test/cli.js install chromium --no-shell >/dev/null 2>&1 & inst=$!
+  ( sleep "$limit"; kill $inst ) >/dev/null 2>&1 & dog=$!
+  if wait $inst 2>/dev/null; then row "browser" "ok (downloaded)"
+  else row "browser" "RED: Chromium download failed or took over ${limit}s; give one: PW_CHROMIUM=<path> ./verify.sh"; fail=1; fi
+  kill $dog 2>/dev/null
+fi
 if out=$(node i18n-static.js 2>&1); then row "languages (code)" "ok"; else row "languages (code)" "RED"; echo "$out" | sed 's/^/    /'; fail=1; fi
 [ $fail = 0 ] || { echo "stopped before the browser checks"; exit 1; }
 # 4 browser checks: screens, languages on screen, overlaps, replay, accessibility, pictures
