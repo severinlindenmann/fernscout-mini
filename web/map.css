@@ -325,6 +325,7 @@ html.lk .stopn,html.lk .tmw{transition:opacity .2s}
 .nlab span.sl{left:auto;right:15px}
 .nlab span.cur{font-weight:700;font-size:0.9375rem}
 .nlab span.later,.nlab span.dc{opacity:0;transition-duration:.15s}
+.plab span.dc{opacity:0}
 
 /* FERN-36 draft (Codex v5): calmer trips sheet. Title and count stacked, light year labels, quiet badges, route sketch without box,
    selected trip marked by a thin accent bar instead of a red title */
