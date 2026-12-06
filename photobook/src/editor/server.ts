@@ -14,6 +14,7 @@ import { planBook, type Photobook } from "../engine/plan.ts";
 import { renderPreview } from "../engine/preview.ts";
 import { quoteBookFor } from "../engine/quote.ts";
 import { BOOK_SIZES, productUidFor, type CoverType } from "../engine/spec.ts";
+import { designedOptions } from "../design.ts";
 import type { PhotoFolder } from "../folder/read.ts";
 import { applyOp, readEdits, writeEdits, type EditOp } from "./edits.ts";
 
@@ -65,12 +66,9 @@ export function loadGelatoKey(): void {
   }
 }
 
+/** The kind's defaults, the chosen design, then the owner's size and cover (see design.ts). */
 export function optionsFor(folder: PhotoFolder): BookOptions {
-  const edits = readEdits(folder.dir);
-  const size = edits.size && BOOK_SIZES[edits.size] ? edits.size : "square";
-  let cover: CoverType = edits.cover ?? "soft";
-  if (!productUidFor(size, cover)) cover = cover === "soft" ? "hard" : "soft";
-  return { ...kindOptions(folder), size, coverType: cover };
+  return designedOptions(folder);
 }
 
 export function planFor(folder: PhotoFolder): { book: Photobook; options: BookOptions } {

@@ -37,6 +37,7 @@ import { Budget, OverLimit } from "./ai/cost.ts";
 import { describeAll, descriptionsFor } from "./ai/describe.ts";
 import { writeStory, type StoryInput } from "./ai/story.ts";
 import { exportDescribeTasks, exportStoryTask, importDescriptions, importStory } from "./ai/helper.ts";
+import { DESIGN_VOCABULARY, activeDesign, designedOptions, listDesigns, readDesign, saveDesign, useDesign, type Design } from "./design.ts";
 import { createEditor, editorToken, loadGelatoKey, optionsFor } from "./editor/server.ts";
 import { checkReport } from "./order/check.ts";
 import { prepareOrder, readAddress, submitDraft } from "./order/order.ts";
@@ -61,10 +62,10 @@ export async function loadFolder(positionals: string[], trip: boolean): Promise<
   return readFolder(here(dir));
 }
 
-export function bookOptions(folder: PhotoFolder, size: string, cover: string): BookOptions {
+export function bookOptions(folder: PhotoFolder, size: string, cover: string, design?: Design): BookOptions {
   if (!BOOK_SIZES[size]) fail(`unknown --size "${size}". One of: ${Object.keys(BOOK_SIZES).join(", ")}`);
   if (cover !== "soft" && cover !== "hard") fail(`--cover is soft or hard`);
-  return { ...kindOptions(folder), size, coverType: cover as CoverType };
+  return { ...designedOptions(folder, design), size, coverType: cover as CoverType };
 }
 
 async function build(argv: string[]) {
@@ -76,13 +77,21 @@ async function build(argv: string[]) {
       size: { type: "string" },
       cover: { type: "string" },
       out: { type: "string" },
+      design: { type: "string" },
     },
   });
   const folder = await loadFolder(positionals, values.trip!);
-  // The flags win; without them the editor's choice of size and cover.
-  const chosen = optionsFor(folder);
-  const options = bookOptions(folder, values.size ?? chosen.size, values.cover ?? chosen.coverType);
-  const outDir = values.out ? here(values.out) : path.join(folder.dir, ".photobook", "book");
+  // --design builds a kept design without making it the one that prints, into its own folder.
+  const design = values.design ? readDesign(folder.dir, values.design) : undefined;
+  if (values.design && !design) fail(`no design "${values.design}"; see: photobook design list <folder>`);
+  // The flags win; without them the design's and the editor's choice of size and cover.
+  const chosen = design ? designedOptions(folder, design) : optionsFor(folder);
+  const options = bookOptions(folder, values.size ?? chosen.size, values.cover ?? chosen.coverType, design);
+  const outDir = values.out
+    ? here(values.out)
+    : design
+      ? path.join(folder.dir, ".photobook", "designs", design.name)
+      : path.join(folder.dir, ".photobook", "book");
   fs.mkdirSync(outDir, { recursive: true });
   // After a clean-up only its candidates, with the AI descriptions and story when they exist.
   const source = assembleSource(folder);
@@ -303,7 +312,47 @@ async function draftOrder(argv: string[]) {
   console.log(`The files' link works until ${record.draft!.expiresAt}.`);
 }
 
-const commands: Record<string, (argv: string[]) => Promise<void>> = { build, clean, keep, "ai-ok": aiOk, describe, story, edit, "prepare-order": prepare, "draft-order": draftOrder, "describe-import": describeImport, "story-import": storyImport };
+/** design options | list | add <file> | use <name>: the agent's own designs (see src/design.ts). */
+async function design(argv: string[]) {
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { trip: { type: "boolean", default: false } } });
+  const [action, ...rest] = positionals;
+  if (action === "options") {
+    console.log(JSON.stringify(DESIGN_VOCABULARY, null, 2));
+    return;
+  }
+  const head = values.trip ? rest.slice(0, 2) : rest.slice(0, 1);
+  const args = rest.slice(head.length);
+  const folder = await loadFolder(head, values.trip!);
+  if (action === "list") {
+    const active = activeDesign(folder.dir)?.name;
+    const kept = listDesigns(folder.dir);
+    if (!kept.length) console.log("no designs yet: write one and run design add <folder> <file>");
+    for (const d of kept) console.log(`${d.name === active ? "*" : " "} ${d.name}: ${d.idea ?? ""}`);
+    return;
+  }
+  if (action === "add") {
+    if (!args.length) fail("name the design file(s)");
+    for (const file of args) {
+      const problems = saveDesign(folder, JSON.parse(fs.readFileSync(here(file), "utf8")));
+      if (problems.length) fail(`${file}: ${problems.join("; ")}`);
+      console.log(`${file}: kept`);
+    }
+    return;
+  }
+  if (action === "use") {
+    if (!args[0]) fail("name the design");
+    try {
+      const d = useDesign(folder, args[0]);
+      console.log(`${d.name} is now the design that prints`);
+    } catch (error) {
+      fail((error as Error).message);
+    }
+    return;
+  }
+  fail("design options | list <folder> | add <folder> <file>... | use <folder> <name>");
+}
+
+const commands: Record<string, (argv: string[]) => Promise<void>> = { design, build, clean, keep, "ai-ok": aiOk, describe, story, edit, "prepare-order": prepare, "draft-order": draftOrder, "describe-import": describeImport, "story-import": storyImport };
 loadGelatoKey();
 const [command, ...rest] = process.argv.slice(2);
 if (!commands[command ?? ""]) fail(`unknown command "${command ?? ""}". Commands: ${Object.keys(commands).join(", ")}`);

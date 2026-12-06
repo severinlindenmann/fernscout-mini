@@ -5,7 +5,7 @@ description: Make a printed photobook from a standard photo folder (a trip or a 
 
 # photobook
 
-A book in five steps, each a command of the `photobook` tool (`photobook/`, TypeScript, Node 24+). Everything the
+A book in six steps, each a command of the `photobook` tool (`photobook/`, TypeScript, Node 24+). Everything the
 steps produce lives in `<folder>/.photobook/` on this Mac; photos and books never go into git.
 
     . /Volumes/2TB_M2/Personal/tools/env.sh                              # on BATTLEBOX: Node on the external disk
@@ -44,7 +44,22 @@ If the folder is unusable the tool says which field, in one sentence: fix `book.
      and run `describe` / `story` without `--helper`; they stop at a cost limit per book (`--limit`).
    - Without the OK, skip this step: the book works without it (captions from the source, chapters by place or
      moment).
-3. **Editor** (private link): `photobook edit <folder> --port 8796 --link-host battlebox.nb.severin.io --ticket <ticket>`
+3. **Design** (free, local; yours to make): Fernscout had to ship one fixed look, here you design each book.
+   `photobook design options` prints everything the engine can do: title page styles (journal, magazine, window,
+   tone, places, fullbleed, map, grid), chapter openers (stats, typeonly, fullbleed, map), back covers (route,
+   photo, mosaic, quiet), map styles (closeup, numbered, chapters, countries, strip) with terrain and place names,
+   photo density (highlights, balanced, comprehensive), which pages (costs, charts, transport ...), cover, title
+   and back photo, focal points and per-day plans (`photobook/src/engine/options.ts`).
+   - Write a design as `{"name", "idea", "options": {...}}` and keep it: `photobook design add <folder> <file>` (it
+     names any field the engine or Gelato would refuse). Build it without choosing it:
+     `photobook build <folder> --design <name>` (into `.photobook/designs/<name>/`, with `preview.html`).
+   - Usually make **three clearly different designs**, look at their previews yourself, and show them to the owner
+     as a picks board (the `picks` skill) with a preview picture each. Their pick: `photobook design use <folder> <name>`;
+     the editor, the check and the order then print it.
+   - The format is not free: only sizes and covers Gelato makes (`design options` lists them), and the owner's size
+     and cover from the editor win over the design. `prepare-order` still checks pages, spine, cover and bleed.
+   - A wedding starts from wedding defaults (no map or costs); a design may turn things back on.
+4. **Editor** (private link): `photobook edit <folder> --port 8796 --link-host battlebox.nb.severin.io --ticket <ticket>`
    - On BATTLEBOX use a free port 8796-8799 on 127.0.0.1; Management's forwarder puts it on the private network.
      Run it from the helper session (run in background), **not** as an orch service: macOS keeps background
      services off the external disk.
@@ -53,10 +68,10 @@ If the folder is unusable the tool says which field, in one sentence: fix `book.
      and sees the live Gelato price. Their edits are kept in `.photobook/edits.json` and survive every step.
    - "Ask for a change" arrives on the ticket as a message: do it (often a `clean`/`keep`, a `story --again`, or an
      edit) and tell them to reload.
-4. **Check and price**: `photobook prepare-order <folder>` builds the PDFs, runs the check (page count, interior pages +
+5. **Check and price**: `photobook prepare-order <folder>` builds the PDFs, runs the check (page count, interior pages +
    2 leaves, cover and spine size, missing photos; resolution and colours as warnings) and takes a fresh Gelato
    price. Nothing is sent. Show the owner the check, the price and `book.pdf` (the proof).
-5. **Free draft order**: `photobook draft-order <folder>` puts the PDFs on a 24-hour link on travel.severin.io and sends
+6. **Free draft order**: `photobook draft-order <folder>` puts the PDFs on a 24-hour link on travel.severin.io and sends
    Gelato a **draft**: it fetches and checks the files and prints nothing. Needs the Gelato key
    (`~/.config/photobook/gelato.key`), the address (`~/.config/photobook/address.json`) and `mini login`.
 
