@@ -7,7 +7,7 @@
  *   npm run photobook -- keep <folder> <photo>...   bring left-out photos back
  *   npm run photobook -- ai-ok <folder> --note "<who said yes, where>"   the owner's OK to send previews
  *   npm run photobook -- describe <folder> --helper [--batch 20]   description tasks for the helper (subscription)
- *   npm run photobook -- describe-import <folder> <answer.json>...  check and keep the helper's descriptions
+ *   npm run photobook -- describe-import <folder> <answer.json>...  check and keep the helper's descriptions (or --trip ...)
  *   npm run photobook -- story <folder> --helper                   the story task for the helper
  *   npm run photobook -- story-import <folder> <answer.json>       check and keep the helper's story
  *   npm run photobook -- describe|story <folder> [--limit 1] [--again]   the same through the API (needs a key)
@@ -167,10 +167,18 @@ function storyInputFor(folder: PhotoFolder): StoryInput {
   return { book: folder.book, chapters: chaptersFor(folder), described, notes: folder.notes, photoNotes };
 }
 
+/** The folder (one path, or --trip <content-dir> <trip-id>) and the answer files after it. */
+async function importArgs(argv: string[]) {
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { trip: { type: "boolean", default: false } } });
+  const head = values.trip ? positionals.slice(0, 2) : positionals.slice(0, 1);
+  const folder = await loadFolder(head, values.trip!);
+  return { folder, files: positionals.slice(head.length) };
+}
+
 async function describeImport(argv: string[]) {
-  const { folder } = await aiFolder(argv.slice(0, 1));
+  const { folder, files } = await importArgs(argv);
   needsOk(folder.dir);
-  for (const file of argv.slice(1)) {
+  for (const file of files) {
     const r = importDescriptions({ folder: folder.dir, answers: JSON.parse(fs.readFileSync(here(file), "utf8")), facts: readFacts(folder.dir), language: folder.book.language });
     console.log(`${file}: ${r.stored} descriptions kept`);
     for (const p of r.problems) console.log(`  ! ${p.file}: ${p.problem}`);
@@ -178,9 +186,9 @@ async function describeImport(argv: string[]) {
 }
 
 async function storyImport(argv: string[]) {
-  const { folder } = await aiFolder(argv.slice(0, 1));
+  const { folder, files } = await importArgs(argv);
   needsOk(folder.dir);
-  const [file] = argv.slice(1);
+  const [file] = files;
   if (!file) fail("name the answer file");
   const story = importStory(folder.dir, storyInputFor(folder), JSON.parse(fs.readFileSync(here(file), "utf8")));
   console.log(`story kept: ${Object.keys(story.chapters).length} chapters, ${Object.keys(story.captions).length} captions`);
