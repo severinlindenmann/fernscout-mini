@@ -345,6 +345,7 @@
     if (b && a && b.date >= TODAY && !segs.some(s => s.day === b.date)) segs.push({ day: b.date, mode: (b.transport && b.transport.mode) || 'car', pts: [a.ll, b.ll] });
     return segs;
   }
+  let nameLayer = null, nameReach = -2; /* PER-65 place names; up here so clearOverlays can remove them (PER-75) */
   let OPTS = [], pastLayer = null, TRIP = null, LIVET = null, thread = null, dots = null, planLayer = null, pinLayer = null, haloLayer = null;
   let PV = null, NOWPOS = null, NOWT = 0, LIVEPUB = null, phoneMark = null, buildTicks = () => {};
   let camAnim = 0, camZ = null, camZs = null, camK = -1; /* FERN-36 draft camera; camZs: the zoom of every replay day (PER-49) */
@@ -516,6 +517,7 @@
   const clearOverlays = () => {
     if (phoneMark && phoneMark._lk) phoneMark._lk.remove(); [planLayer, pinLayer, haloLayer, pastLayer, planMark, phoneMark].forEach(l => l && l.remove()); planMark = phoneMark = null; planLayer = pinLayer = haloLayer = pastLayer = null;
     if (thread) { thread.destroy(); thread = null; } if (dots) { dots.remove(); dots = null; }
+    if (nameLayer) { nameLayer.remove(); nameLayer = null; } /* PER-75: a trip's place names stayed on the plan and on Alle Reisen */
     clearExtras(); map.setWrap(false);
   };
   /* small overlays that depend on the open day / the trip: home-leg pill, place label, plan notes */
@@ -675,7 +677,6 @@
   /* PER-65 (owner): the names of the places we stayed, one per place (Budapest once, however many days there), beside its
      first stop. A name shows once the head has reached that place, so the replay names each place as it gets there;
      the place of the current day is stronger. Not for visitors (the same rule as the photo pins). */
-  let nameLayer = null, nameReach = -2;
   /* a spot inside a big city (a mall, a station) counts as the city; 25 km, not the 80 of town(), so Luzern stays Luzern */
   const stayName = e => { const c = CITIES.map(([n, la, lo]) => [n, Mini.dist(e.ll, [la, lo])]).sort((a, b) => a[1] - b[1])[0]; return c && c[1] < 25 ? c[0] : plain((e.place || '').split(',')[0]); };
   function renderNames() {
@@ -697,6 +698,7 @@
      one that would touch an already placed one is hidden. The live dot hides when it sits on the last stop (the header still says where we are). */
   function declutter() {
     if (!Mini.LOOK) return;
+    declutterPlan();
     const els = [...document.querySelectorAll('.stopn')]; if (!els.length) return;
     els.forEach(e => e.classList.remove('dc'));
     const cur = els.findIndex(e => e.classList.contains('cur')), order = [cur, els.length - 1, 0, ...els.keys()].filter((v, i, s) => v >= 0 && s.indexOf(v) === i);
@@ -704,13 +706,24 @@
     order.forEach(i => { const b = els[i].querySelector('b'); if (!b) return; const r = b.getBoundingClientRect(); if (placed.some(q => hit(r, q))) els[i].classList.add('dc'); else placed.push(r); });
     /* PER-65: place names after the numbers: the current place, then the places with the most days; right of the stop, else left, else hidden */
     { const dl = document.querySelector('.dlab'); if (dl) placed.push(dl.getBoundingClientRect()); }
-    [...document.querySelectorAll('.nlab span')].filter(el => !el.classList.contains('later'))
+    /* PER-75: an open day already names its place in the pill; the same name a second time beside it is noise */
+    const dlOn = !!document.querySelector('.dlab');
+    const twin = el => dlOn && el.classList.contains('cur'); document.querySelectorAll('.nlab span').forEach(el => { if (twin(el)) el.classList.add('dc'); });
+    [...document.querySelectorAll('.nlab span')].filter(el => !el.classList.contains('later') && !twin(el))
       .sort((a, b) => b.classList.contains('cur') - a.classList.contains('cur') || b.dataset.n - a.dataset.n)
       .forEach(el => { el.classList.remove('dc', 'sl'); let r = el.getBoundingClientRect();
         if (placed.some(q => hit(r, q))) { el.classList.add('sl'); r = el.getBoundingClientRect(); if (placed.some(q => hit(r, q))) { el.classList.remove('sl'); el.classList.add('dc'); return; } }
         placed.push(r); });
     const pm = phoneMark && phoneMark.getElement(); if (pm) { const d = pm.querySelector('.tm-dot'), last = els[els.length - 1].querySelector('b'); const on = d && last && hit(d.getBoundingClientRect(), last.getBoundingClientRect());
       pm.classList.toggle('dc', !!on); if (phoneMark._lk) phoneMark._lk.eachLayer(l => l.setStyle && l.setStyle({ opacity: on ? 0 : 0.8 })); }
+  }
+  /* PER-75: the plan's names (one per country, then the open places) hide when they would touch one already placed;
+     the r7 comment promised it, but declutter stopped early when there were no day numbers (Bangkok over Ho Chi Minh City) */
+  function declutterPlan() {
+    const spans = [...document.querySelectorAll('.plab span')]; if (!spans.length) return;
+    const placed = [], pad = 2, hit = (a, b) => a.left - pad < b.right && b.left - pad < a.right && a.top - pad < b.bottom && b.top - pad < a.bottom;
+    spans.sort((a, b) => a.closest('.plab').classList.contains('opt') - b.closest('.plab').classList.contains('opt'))
+      .forEach(el => { el.classList.remove('dc'); const r = el.getBoundingClientRect(); if (placed.some(q => hit(r, q))) el.classList.add('dc'); else placed.push(r); });
   }
   let dcRaf = 0; map.on('zoomend moveend', () => { cancelAnimationFrame(dcRaf); dcRaf = requestAnimationFrame(declutter); });
 
@@ -1076,9 +1089,10 @@
   /* the day's place name as one label next to the head */
   function renderDayLabel() {
     if (dayLabel) { dayLabel.remove(); dayLabel = null; }
-    if (openIdx < 0 || mapMode !== 'trip' || !TRIP.entries[openIdx]) return;
+    if (openIdx < 0 || mapMode !== 'trip' || !TRIP.entries[openIdx]) { requestAnimationFrame(declutter); return; }
     const e = TRIP.entries[openIdx]; if (!e.ll) return;
     dayLabel = L.marker(e.ll, { interactive: false, zIndexOffset: 900, icon: L.divIcon({ className: 'dlabw', html: `<span class="dlab">${placeShort(e)}</span>`, iconSize: [0, 0], iconAnchor: [-24, 14] }) }).addTo(map);
+    requestAnimationFrame(declutter);
   }
   /* a leg that runs off the trip frame ends in an edge pill 'aus Zuerich'; tap fits both ends */
   function homePillUpdate() {
@@ -1916,10 +1930,11 @@
     const iso = md => '2027-' + md, when = s2 => s2.from ? shortRange(iso(s2.from), iso(s2.to || s2.from)) : mon(s2);
     const stat = s2 => s2.opt || !s2.from ? '' : iso(s2.to || s2.from) < TODAY ? 'past' : iso(s2.from) <= TODAY ? 'now' : '';
     const ends = PLAN.filter(x => x.from), last = ends.reduce((m, x) => (x.to || x.from) > m ? (x.to || x.from) : m, ''), lf = (d, y) => new Date(iso(d) + 'T12:00:00').toLocaleDateString(loc(), y ? { day: 'numeric', month: 'long', year: 'numeric' } : { day: 'numeric', month: 'long' });
+    /* PER-75 draft: the header already says 'ab 1. März 2027, in 89 Tagen'; the list starts with the span, not a third countdown */
     const span = ends.length ? `<span>${esc(uiT('planSpan', lf(ends[0].from), lf(last, 1), PLAN.length))}</span>` : '';
     const rows = all.map(s2 => { const st = stat(s2), cls = [s2.opt ? 'opt' : '', st].filter(Boolean).join(' ');
       return `<li${cls ? ` class="${cls}"` : ''}><button type="button" class="pgo" data-k="${s2.k}"${st === 'now' ? ' aria-current="location"' : ''}><span class="pn">${esc(s2.n)}${s2.opt ? ' <em>offen</em>' : ''}${st === 'now' ? ` <i class="nowtag">${esc(uiT('nowHere'))}</i>` : ''}<small>${esc(s2.opt ? s2.why || cName(s2.c) : cName(s2.c))}${!s2.opt && s2.d ? ' · ' + esc(t('nDays', s2.d)) : ''}</small></span><span class="pm">${esc(when(s2))}${wxs(s2)}</span></button></li>`; }).join('');
-    pb.innerHTML = `<div class="planv"><div class="cd2"><b>${left > 0 ? t('planLeft', left) : esc(t('plan'))}</b>${span}</div><ul class="stops">${rows}</ul>${back}</div>`;
+    pb.innerHTML = `<div class="planv"><div class="cd2">${span ? '' : `<b>${left > 0 ? t('planLeft', left) : esc(t('plan'))}</b>`}${span}</div><ul class="stops">${rows}</ul>${back}</div>`;
     { const cur = $('.stops li.now', pb); if (cur) requestAnimationFrame(() => { pb.scrollTop = Math.max(0, cur.offsetTop - 96); }); }
     const bk = $('#planBack');if (bk) bk.onclick = () => openTrip(LIVE);
     $$('.pgo', pb).forEach(b => b.onclick = () => { const x = all.find(y => y.k === b.dataset.k); if (x) { planGo([x.lat, shL(x.lon)], x.n); $$('.pgo.on', pb).forEach(o => o.classList.remove('on')); b.classList.add('on'); } });

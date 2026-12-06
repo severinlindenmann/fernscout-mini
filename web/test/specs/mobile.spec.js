@@ -137,3 +137,19 @@ for (const [w, h] of [[390, 844], [393, 654], [375, 667], [360, 600], [375, 560]
   expect(r.left, 'line not cut on the left').toBeGreaterThanOrEqual(0);
   expect(r.right, 'line not cut on the right').toBeLessThanOrEqual(r.w);
 });
+
+/* PER-75 (walkthrough, owner approved): a trip's place names leave with the trip; an open day names its place once;
+   the plan's names do not overlap */
+test('PER-75: place names leave with the trip and are never doubled or overlapping', async ({ page }) => {
+  await blankTiles(page); await open(page);
+  await page.locator('.stopn.tap:not(.dc)').first().click(); await page.waitForTimeout(1500);
+  const twin = await page.evaluate(() => { const d = document.querySelector('.dlab'); return d ? [...document.querySelectorAll('.nlab span.cur')].filter(e => !e.classList.contains('dc') && getComputedStyle(e).opacity !== '0' && e.textContent === d.textContent).length : -1; });
+  expect(twin, 'the open day\'s place shows once').toBe(0);
+  await page.locator('#dBack').click(); await page.waitForTimeout(500);
+  await page.locator('#title').first().click(); await page.waitForTimeout(800);
+  await page.locator('#tsb .trip[data-plan]').click(); await page.waitForTimeout(2000);
+  expect(await page.locator('.nlab').count(), 'no trip place names on the plan').toBe(0);
+  const hits = await page.evaluate(() => { const r = [...document.querySelectorAll('.plab span:not(.dc)')].map(e => e.getBoundingClientRect()).filter(b => b.width);
+    let n = 0; for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) { const a = r[i], b = r[j]; if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) n++; } return n; });
+  expect(hits, 'no two plan names overlap').toBe(0);
+});
