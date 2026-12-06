@@ -11,3 +11,30 @@ test('PER-69: a tap on a day number on the map opens that day', async ({ page })
   const open1 = await page.evaluate(() => { const r = document.querySelector('.row.open'); return r ? Number(r.dataset.i) : -1; });
   expect(open1, 'the day of the number is open in the sheet').toBe(n);
 });
+
+/* PER-70: the owner saw the browser's broken-image icon in the gallery. A failed photo now asks for a smaller copy,
+   and when nothing comes a placeholder with words stands there instead. */
+test.describe('PER-70 photos', () => {
+test.use({ serviceWorkers: 'block' }); /* the page's service worker would fetch the photos past the test's routes */
+async function openGallery(page) {
+  await page.locator('.stopn.tap:not(.dc)').first().click(); await page.waitForTimeout(1200);
+  await page.locator('.row.open button[data-k="0"]').first().click(); await page.waitForTimeout(900);
+}
+test('PER-70: a photo that fails once loads a smaller copy', async ({ page }) => {
+  await blankTiles(page);
+  let failed = 0;
+  await page.route(/\/media\/.+\?.*w=(1280|2000)/, r => { failed++; return r.fulfill({ status: 503, body: 'busy' }); });
+  await open(page); await openGallery(page);
+  const im = page.locator('#lb .slide img').first();
+  await expect.poll(() => im.evaluate(e => e.complete && e.naturalWidth > 0)).toBe(true);
+  expect(failed, 'the big copy was asked for and failed').toBeGreaterThan(0);
+  expect(await im.getAttribute('src')).toMatch(/w=640/);
+});
+test('PER-70: a photo that never loads shows a placeholder, not a broken image', async ({ page }) => {
+  await blankTiles(page);
+  await page.route(/\/media\/.+\.jpg\?/, r => r.fulfill({ status: 503, body: 'busy' }));
+  await open(page); await openGallery(page);
+  await expect(page.locator('#lb .slide .fi-gone').first()).toBeVisible();
+  await expect(page.locator('#lb .slide .fi-gone').first()).toHaveAttribute('aria-label', 'Foto nicht verfügbar');
+});
+});
