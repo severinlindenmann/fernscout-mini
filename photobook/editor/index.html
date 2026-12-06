@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Photobook editor</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <span class="mark">SL</span>
+    <div class="what">
+      <h1 id="title">Photobook</h1>
+      <span id="facts" class="muted"></span>
+    </div>
+    <span id="saved" class="muted"></span>
+    <button id="proof" class="ghost" type="button">Proof PDF</button>
+    <span id="price" class="price" title="Gelato's price for print and postage"></span>
+  </header>
+
+  <main class="layout">
+    <section class="pages">
+      <p id="where" class="eyebrow">Pages</p>
+      <iframe id="book" title="The book, page by page" src="about:blank"></iframe>
+      <p class="hint muted">Click a photo to change it: caption, chapter, order, remove or swap.</p>
+      <ul id="warnings" class="warnings"></ul>
+    </section>
+
+    <aside class="side">
+      <section id="photo-card" class="card" hidden>
+        <p class="eyebrow">Photo</p>
+        <img id="photo-img" alt="">
+        <label>Caption <input id="photo-caption" type="text" maxlength="160"></label>
+        <label>Chapter <select id="photo-chapter"></select></label>
+        <div class="row">
+          <button type="button" id="photo-earlier" class="ghost" title="Earlier in its chapter">← Earlier</button>
+          <button type="button" id="photo-later" class="ghost" title="Later in its chapter">Later →</button>
+        </div>
+        <div class="row">
+          <button type="button" id="photo-swap" class="ghost">Swap…</button>
+          <button type="button" id="photo-remove" class="danger">Remove</button>
+        </div>
+        <p id="swap-hint" class="muted small" hidden>Now pick a left-out photo below to take its place.</p>
+      </section>
+
+      <section class="card">
+        <p class="eyebrow">Book</p>
+        <label>Title <input id="book-title" type="text" maxlength="120"></label>
+        <label>Subtitle <input id="book-subtitle" type="text" maxlength="160"></label>
+        <label>Size <select id="book-size"></select></label>
+        <label>Cover <select id="book-cover"><option value="soft">Soft</option><option value="hard">Hard</option></select></label>
+        <label>Price for <input id="book-country" type="text" maxlength="2" size="3" title="Country code, like CH or DE"></label>
+        <p id="pages" class="muted small"></p>
+      </section>
+
+      <section class="card">
+        <p class="eyebrow">Chapters</p>
+        <ol id="chapters" class="chapters"></ol>
+      </section>
+
+      <section class="card">
+        <p class="eyebrow">Left out <span id="left-count"></span></p>
+        <p class="muted small">Click one to bring it back.</p>
+        <div id="left" class="thumbs"></div>
+      </section>
+
+      <section class="card">
+        <p class="eyebrow">Ask for a change</p>
+        <textarea id="ask" rows="3" placeholder="More photos of the lake, fewer of the dinner"></textarea>
+        <button id="ask-send" type="button" class="ghost">Send to Claude</button>
+        <p id="ask-done" class="muted small" role="status"></p>
+      </section>
+    </aside>
+  </main>
+  <p id="error" class="error" role="alert" hidden></p>
+  <script src="/app.js"></script>
+</body>
+</html>

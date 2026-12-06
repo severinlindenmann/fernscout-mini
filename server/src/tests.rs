@@ -1575,6 +1575,55 @@ fn trusted_proxy_ranges() {
     assert!(in_net(&"fd00::5".parse().unwrap(), &parse_net("fd00::/8").unwrap()));
 }
 
+// ---------- print files (photobook, PER-89) ----------
+
+#[tokio::test(flavor = "multi_thread")]
+async fn print_files_upload_serve_expire() {
+    let t = setup().await;
+    let auth = format!("Bearer {SYNC}");
+    let h = [("authorization", auth.as_str())];
+    let id = "Abc123_-xyzXYZ0987654321";
+    let pdf = b"%PDF-1.7\nbook\n%%EOF\n".to_vec();
+
+    assert_eq!(t.call("PUT", &format!("/api/print/{id}/book-cover.pdf"), &[], pdf.clone()).await.status, 401, "upload needs the sync token");
+    assert_eq!(t.call("PUT", &format!("/api/print/{id}/book-cover.pdf"), &[("authorization", &format!("Bearer {GPS}"))], pdf.clone()).await.status, 401);
+    assert_eq!(t.call("PUT", "/api/print/short/book-cover.pdf", &h, pdf.clone()).await.status, 400, "the id is the secret: too short is refused");
+    assert_eq!(t.call("PUT", &format!("/api/print/{id}/..%2Fx.pdf"), &h, pdf.clone()).await.status, 400);
+    assert_eq!(t.call("PUT", &format!("/api/print/{id}/book.exe"), &h, pdf.clone()).await.status, 400);
+    assert_eq!(t.call("PUT", &format!("/api/print/{id}/book-cover.pdf"), &h, b"<html>".to_vec()).await.status, 415, "only PDFs");
+
+    let up = t.call("PUT", &format!("/api/print/{id}/book-cover.pdf"), &h, pdf.clone()).await;
+    assert_eq!(up.status, 200);
+    let expires = up.json()["expires"].as_i64().unwrap();
+    assert!((expires - crate::util::now_secs() - 24 * 3600).abs() < 5, "24 hours from the first file");
+    assert_eq!(up.json()["sha256"], crate::util::sha_hex(&pdf));
+    let wrong_sha = t.call("PUT", &format!("/api/print/{id}/book-interior.pdf"), &[h[0], ("x-sha256", "00")], pdf.clone()).await;
+    assert_eq!(wrong_sha.status, 422);
+
+    // Public: the printer downloads it without signing in.
+    let got = t.get(&format!("/print/{id}/book-cover.pdf"), &[]).await;
+    assert_eq!(got.status, 200);
+    assert_eq!(got.body, pdf);
+    assert_eq!(got.h(header::CONTENT_TYPE), "application/pdf");
+    assert_eq!(got.h(header::HeaderName::from_static("x-robots-tag")), "noindex, nofollow");
+    assert_eq!(t.get(&format!("/print/{id}/book-interior.pdf"), &[]).await.status, 404);
+    assert_eq!(t.get("/print/Abc123_-xyzXYZ0987654322/book-cover.pdf", &[]).await.status, 404, "another id finds nothing");
+    assert!(!t.app.content.join("print").exists(), "print files never land in content/");
+
+    // Time up: gone, and swept from disk.
+    let dir = t.app.data.join("print").join(id);
+    std::fs::write(dir.join(".expires"), (crate::util::now_secs() - 1).to_string()).unwrap();
+    assert_eq!(t.get(&format!("/print/{id}/book-cover.pdf"), &[]).await.status, 404);
+    assert!(!dir.exists());
+
+    // Deleted early by the owner.
+    let other = "Zzz123_-xyzXYZ0987654321";
+    assert_eq!(t.call("PUT", &format!("/api/print/{other}/book.pdf"), &h, pdf.clone()).await.status, 200);
+    assert_eq!(t.call("DELETE", &format!("/api/print/{other}"), &[], "").await.status, 401);
+    assert_eq!(t.call("DELETE", &format!("/api/print/{other}"), &h, "").await.json()["deleted"], true);
+    assert_eq!(t.get(&format!("/print/{other}/book.pdf"), &[]).await.status, 404);
+}
+
 // ---------- strangers never get guest-only content (FERN-19) ----------
 
 /// Markers planted in guest-only places; none may appear in anything a stranger receives.

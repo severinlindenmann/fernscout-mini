@@ -1,0 +1,49 @@
+{
+  "provider": "gelato",
+  "method": "POST",
+  "url": "https://order.gelatoapis.com/v4/orders",
+  "authHeaders": [
+    "X-API-KEY"
+  ],
+  "transfer": "fetches-from-url",
+  "body": {
+    "orderType": "draft",
+    "orderReferenceId": "test-trip-2026-12-24",
+    "customerReferenceId": "test-trip-2026-12-24",
+    "currency": "CHF",
+    "items": [
+      {
+        "itemReferenceId": "test-trip-2026-12-24-book",
+        "productUid": "photobooks-softcover_pf_200x200-mm-8x8-inch_pt_170-gsm-65lb-coated-silk_cl_4-4_ccl_4-4_bt_glued-left_ct_matt-lamination_prt_1-0_cpt_250-gsm-100-lb-cover-coated-silk_ver",
+        "pageCount": 36,
+        "quantity": 5,
+        "files": [
+          {
+            "type": "cover",
+            "url": "https://example.test/books/test-cover.pdf"
+          },
+          {
+            "type": "default",
+            "url": "https://example.test/books/test-interior.pdf"
+          }
+        ]
+      }
+    ],
+    "shipmentMethodUid": "swiss_post_economy",
+    "shippingAddress": {
+      "firstName": "Maria",
+      "lastName": "Muster",
+      "addressLine1": "Bahnhofstrasse 12",
+      "city": "Zurich",
+      "postCode": "8001",
+      "country": "CH",
+      "email": "maria@example.test"
+    }
+  },
+  "requires": [
+    "GELATO_API_KEY",
+    "The interior and cover PDFs reachable at a public HTTPS URL",
+    "orderType 'draft' first: Gelato validates the files without printing",
+    "This create-order shape confirmed against a live call — only the quote endpoint has been, so far"
+  ]
+}
