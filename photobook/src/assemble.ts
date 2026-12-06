@@ -7,33 +7,45 @@ import { readStory, withStory } from "./ai/story.ts";
 import type { BookPhoto, BookSource } from "./engine/plan.ts";
 import type { PhotoFolder } from "./folder/read.ts";
 import { chaptersByDate, toBookSource, type Chapter } from "./folder/source.ts";
+import { applyEdits, readEdits } from "./editor/edits.ts";
 
 /**
  * Everything the steps left in `.photobook/`, put together into the engine's
  * input: the clean-up's candidates, the AI descriptions (as layout signals and
  * caption suggestions) and the story (chapter titles, intros, captions).
- * Each part is optional; with none of them it is the plain folder.
+ * Each part is optional; with none of them it is the plain folder. The
+ * owner's edits from the editor (`.photobook/edits.json`) go on top.
  */
 
+/** The clean-up's candidates (all photos without a clean-up), plus photos the editor brought back. */
 export function selectedPhotos(folder: PhotoFolder) {
   const selected = readCandidates(folder.dir);
-  return selected ? folder.photos.filter((p) => selected.has(p.file)) : folder.photos;
+  const moved = new Set(Object.keys(readEdits(folder.dir).moved));
+  return selected ? folder.photos.filter((p) => selected.has(p.file) || moved.has(p.file)) : folder.photos;
 }
 
+/** The chapters as the steps made them, before the story and the owner's edits. */
 export function chaptersFor(folder: PhotoFolder): Chapter[] {
   return chaptersByDate(folder, selectedPhotos(folder));
 }
 
+/** The chapters as they will print: story wording, then the owner's edits. */
+export function bookChapters(folder: PhotoFolder): Chapter[] {
+  return applyEdits(withStory(chaptersFor(folder), readStory(folder.dir)), readEdits(folder.dir));
+}
+
 export function assembleSource(folder: PhotoFolder, options: { madeOn?: string } = {}): BookSource {
-  const photos = selectedPhotos(folder);
+  const edits = readEdits(folder.dir);
   const story = readStory(folder.dir);
-  const chapters = withStory(chaptersFor(folder), story);
+  const chapters = bookChapters(folder);
+  const photos = selectedPhotos(folder).filter((p) => !edits.removed.includes(p.file));
   const described = descriptionsFor(folder.dir, readFacts(folder.dir), folder.book.language);
   const extras = new Map<string, Partial<BookPhoto>>();
   for (const p of photos) {
     const d = described.get(p.file);
-    // The owner's caption first, then the story's, then the description's suggestion.
-    const caption = p.caption ?? story?.captions[p.file] ?? (d?.caption || undefined);
+    // The editor's caption, the source's own, the story's, then the description's suggestion.
+    const edited = edits.captions[p.file];
+    const caption = edited !== undefined ? edited || undefined : p.caption ?? story?.captions[p.file] ?? (d?.caption || undefined);
     extras.set(p.file, { ...(d ? signalsOf(d) : {}), ...(caption ? { caption } : {}) });
   }
   const source = toBookSource(folder, {
@@ -43,6 +55,8 @@ export function assembleSource(folder: PhotoFolder, options: { madeOn?: string }
     madeOn: options.madeOn,
   });
   if (!source.trip.tagline && story?.subtitle) source.trip.tagline = story.subtitle;
+  if (edits.title) source.trip.title = edits.title;
+  if (edits.subtitle !== undefined) source.trip.tagline = edits.subtitle || undefined;
   return source;
 }
 

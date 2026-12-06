@@ -19,6 +19,7 @@ npm run photobook -- keep example/trip photos/IMG_0016.jpg   # bring a left-out 
 npm run photobook -- ai-ok example/trip --note "<where the owner said yes>"   # once per book
 npm run photobook -- describe example/trip  # AI descriptions of the candidates (Haiku, previews only)
 npm run photobook -- story example/trip     # chapter titles, intros and captions (Sonnet)
+npm run photobook -- edit example/trip --port 8796 --link-host battlebox.nb.severin.io --ticket PER-n   # the editor
 npm run photobook -- build example/trip     # PDFs, preview.html and report.json in example/trip/.photobook/book/
 ```
 
@@ -38,6 +39,7 @@ fernscout-mini trip works too: `npm run photobook -- build --trip <content-dir> 
 | `src/cleanup/` | the clean-up: measures each photo once (hash, brightness, flatness, sharpness, camera) into `.photobook/facts.json` and a small preview, then Fernscout's rules plus bursts and blur; result in `.photobook/cleanup.json`, kept photos in `.photobook/keep.json` |
 | `src/ai/` | AI descriptions (Haiku, on previews, kept by image hash in `.photobook/described.json`) and the story (Sonnet, `.photobook/story.json`); every call checked against a cost limit per book (`.photobook/ai-cost.json`, default $1, `--limit`). `claude.ts` is the only file that talks to the API; key from `ANTHROPIC_API_KEY` or `~/.config/photobook/anthropic.key` |
 | `src/assemble.ts` | puts the folder, clean-up, descriptions and story together into the book input |
+| `src/editor/`, `editor/` | the book editor: a small server per book (`server.ts`, token in the link, then a cookie) and its page (`editor/`). The pages are the engine's own preview; edits (remove, bring back, move, order, swap, captions, chapter titles, size, cover) go to `.photobook/edits.json` on top of the steps; live Gelato price; "ask for a change" wakes the ticket. On BATTLEBOX use a port 8796-8799 on 127.0.0.1: Management's forwarder puts it on the private network as `battlebox.nb.severin.io:<port>`. Run it from a helper session, not as an orch service (macOS keeps background services off the external disk) |
 | `src/cli.ts` | the `photobook` command the skill runs |
 | `example/trip/` | a standard photo folder with generated pictures (`scripts/make-example.mjs`) |
 | `src/app/` | the few pieces of the Fernscout app the engine uses (figures, vehicles, map frame, basemap, places, country codes, EXIF, image hash) and small stand-ins (`config.ts`, `types.ts`, `validate/`) |

@@ -8,6 +8,7 @@
  *   npm run photobook -- ai-ok <folder> --note "<who said yes, where>"   the owner's OK to send previews
  *   npm run photobook -- describe <folder> [--limit 1]   AI descriptions of the candidates (Haiku)
  *   npm run photobook -- story <folder> [--limit 1] [--again]   chapter titles, intros, captions (Sonnet)
+ *   npm run photobook -- edit <folder> [--port 4330] [--host 127.0.0.1] [--link-host <name the owner opens>] [--ticket PER-n]
  *
  * Reads a standard photo folder (or a fernscout-mini trip), plans the book and
  * writes the print PDFs, an HTML preview and a short report to
@@ -30,6 +31,7 @@ import { ClaudeClient } from "./ai/claude.ts";
 import { Budget, OverLimit } from "./ai/cost.ts";
 import { describeAll, descriptionsFor } from "./ai/describe.ts";
 import { writeStory } from "./ai/story.ts";
+import { createEditor, editorToken, loadGelatoKey, optionsFor } from "./editor/server.ts";
 
 function fail(message: string): never {
   console.error(`photobook: ${message}`);
@@ -59,13 +61,15 @@ async function build(argv: string[]) {
     allowPositionals: true,
     options: {
       trip: { type: "boolean", default: false },
-      size: { type: "string", default: "square" },
-      cover: { type: "string", default: "soft" },
+      size: { type: "string" },
+      cover: { type: "string" },
       out: { type: "string" },
     },
   });
   const folder = await loadFolder(positionals, values.trip!);
-  const options = bookOptions(folder, values.size!, values.cover!);
+  // The flags win; without them the editor's choice of size and cover.
+  const chosen = optionsFor(folder);
+  const options = bookOptions(folder, values.size ?? chosen.size, values.cover ?? chosen.coverType);
   const outDir = values.out ?? path.join(folder.dir, ".photobook", "book");
   fs.mkdirSync(outDir, { recursive: true });
   // After a clean-up only its candidates, with the AI descriptions and story when they exist.
@@ -189,7 +193,37 @@ async function story(argv: string[]) {
   }
 }
 
-const commands: Record<string, (argv: string[]) => Promise<void>> = { build, clean, keep, "ai-ok": aiOk, describe, story };
+async function edit(argv: string[]) {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      trip: { type: "boolean", default: false },
+      port: { type: "string", default: "4330" },
+      host: { type: "string", default: "127.0.0.1" },
+      ticket: { type: "string" },
+      "link-host": { type: "string" },
+    },
+  });
+  const folder = await loadFolder(positionals, values.trip!);
+  const server = createEditor({ folder: async () => folder, ticket: values.ticket });
+  const port = Number(values.port);
+  const hosts = values.host!.split(",").map((h) => h.trim()).filter(Boolean);
+  // One server, listening on each address asked for (loopback and the private network), never on all.
+  for (const host of hosts) {
+    await new Promise<void>((resolve, reject) => {
+      const s = hosts.indexOf(host) === 0 ? server : createEditor({ folder: async () => folder, ticket: values.ticket });
+      s.once("error", reject).listen(port, host, () => resolve());
+    });
+  }
+  const token = editorToken(folder.dir);
+  for (const host of hosts) console.log(`editor: http://${host}:${port}/?t=${token}`);
+  // On BATTLEBOX a forwarder brings ports 8795-8799 of 127.0.0.1 to the private network (Management, MGMT-65).
+  if (values["link-host"]) console.log(`private link: http://${values["link-host"]}:${port}/?t=${token}`);
+}
+
+const commands: Record<string, (argv: string[]) => Promise<void>> = { build, clean, keep, "ai-ok": aiOk, describe, story, edit };
+loadGelatoKey();
 const [command, ...rest] = process.argv.slice(2);
 if (!commands[command ?? ""]) fail(`unknown command "${command ?? ""}". Commands: ${Object.keys(commands).join(", ")}`);
 await commands[command](rest);
