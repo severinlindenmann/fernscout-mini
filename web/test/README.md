@@ -23,6 +23,9 @@ animations, so the replay checks would see nothing move); the clock on screen is
 on port 8873; sign-in mails go to `test-results/server.log`.
 
 - `PW_CHROMIUM=<path to a Chromium> ./verify.sh` uses a Chromium already on the machine instead of downloading one.
+  Without it the checks use the Chromium Playwright already has and download one only when it is missing, for at most
+  5 minutes (`PW_INSTALL_SECONDS=600` for longer); a download that fails or takes longer stops the checks with a red
+  `browser` line.
 - `PORT=8874 ./verify.sh` when 8873 is taken (the checks start their own server and never reuse one).
 - Phone tap targets of 24–44 px are listed in `test-results/tap-targets.txt` (design notes, not failures).
 - `FULL=1 ./verify.sh` runs phone and desktop in light and dark (default: phone dark, desktop light).
