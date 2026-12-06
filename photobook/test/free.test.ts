@@ -6,7 +6,7 @@ import { describe, expect, test } from "vitest";
 import { assembleSource } from "../src/assemble";
 import { checkDesign, designedOptions, saveDesign, useDesign } from "../src/design";
 import { buildPhotobook, specFor } from "../src/engine/build";
-import { checkLayout, coverCrop, drawFreeElements, pageSurface, type FreeLayout } from "../src/engine/free";
+import { checkLayout, coverCrop, drawFreeElements, layoutText, lintLayout, pageSurface, type FreeLayout } from "../src/engine/free";
 import type { Page } from "../src/engine/pdf";
 import { planBook } from "../src/engine/plan";
 import { renderPreview } from "../src/engine/preview";
@@ -110,9 +110,53 @@ describe("free layout", () => {
       { type: "rect", x: 10, y: 30, w: 20, h: 20, stroke: "#9e3b1f", strokeWidth: 1 },
     ]);
     expect(page.operations[0]).toContain("1.500 Tc");
+    // Text state outlives ET: the spacing must end with its own text (the owner's leader-line screenshot, PER-112).
+    expect(page.operations[0]).toMatch(/^q BT .* ET Q$/);
     expect(page.operations[0]).toContain("(SEVI & VIKI) Tj");
     expect(page.operations[1]).toMatch(/ re S Q$/);
     expect(page.operations).toHaveLength(2); // no fill for an outline-only rect
+  });
+
+  test("a leader starts where the text really ends; lint finds what the eye would", async () => {
+    const folder = await copy();
+    const spec = specFor(designedOptions(folder));
+    const dish = { type: "text" as const, text: "Burger mit Süsskartoffelpommes", x: 14, y: 160, w: 120, size: 11, font: "italic" as const, leader: { to: 165 } };
+    const laid = layoutText(dish);
+    expect(laid.lines).toHaveLength(1);
+    expect(laid.leader!.x1).toBeCloseTo(14 + laid.lines[0].w + 1.5, 5);
+    expect(laid.leader!.x2).toBe(165);
+
+    const issues = lintLayout(
+      {
+        pages: [
+          {
+            elements: [
+              { type: "text", text: "Burger mit Süsskartoffelpommes", x: 14, y: 160, w: 120, size: 11 },
+              { type: "line", x1: 40, y1: 162, x2: 160, y2: 162 },
+              { type: "text", text: "13", x: 20, y: 20, w: 100, size: 200, font: "bold" },
+              { type: "text", text: "Erster Tag", x: 20, y: 100, w: 150, size: 24 },
+              { type: "text", text: "Am Rand", x: 2, y: 270, w: 50, size: 10 },
+              { type: "text", text: "unter dem Foto", x: 30, y: 200, w: 60, size: 10 },
+              { type: "photo", file: "photos/IMG_0001.jpg", x: 20, y: 190, w: 100, h: 40 },
+            ],
+          },
+          { elements: [{ type: "photo", file: "photos/IMG_0001.jpg", x: 0, y: 0, w: 50, h: 50 }] },
+        ],
+        cover: { front: [], back: [] },
+      },
+      spec,
+      new Map([["photos/IMG_0001.jpg", { width: 400, height: 300 }]]),
+    );
+    const text = issues.map((i) => `${i.severity} ${i.where}: ${i.problem}`).join("\n");
+    expect(text).toContain('high page 1, element 1 (text "Burger mit Süsskartoffel..."): a line (element 2 (line)) runs through the text');
+    expect(text).toContain("element 5 (text \"Am Rand\"): runs off the page");
+    expect(text).toContain("element 6 (text \"unter dem Foto\"): hidden: element 7");
+    expect(text).toMatch(/photo IMG_0001.jpg: prints at \d+ dpi/);
+    expect(text).toContain("the same photo IMG_0001.jpg is printed 2 times");
+    expect(text).toContain("26 blank page(s) will be added");
+    // A big numeral has no descender: it does not collide with the heading under it.
+    expect(text).not.toContain('text "13"');
+    expect(issues[0].severity).toBe("high");
   });
 });
 

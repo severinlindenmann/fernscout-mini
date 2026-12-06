@@ -65,9 +65,11 @@ export const DESIGN_VOCABULARY = {
   layout:
     "Free layout (src/engine/free.ts): design.layout = {pages: [{background, elements}], cover: {background, front, back, spine}}. " +
     "Elements in mm from the top-left of the trimmed page or cover panel (y down), may run into the 3 mm bleed: " +
-    "photo {file, x, y, w, h, focal?, zoom?}, text {text, x, y, w, size pt, font regular|bold|italic, color, align, leading, caps}, " +
-    "rect {x, y, w, h, color}, line {x1, y1, x2, y2, width pt, color}, map {x, y, w, h, color, land, countries [ISO], background, dots, labels}. " +
-    "Colours #rrggbb. Pages are padded with blanks to Gelato's minimum and an even count.",
+    "photo {file, x, y, w, h, focal?, zoom?}; " +
+    "text {text, x, y, w, size pt, font regular|bold|italic, color, align, leading, caps, tracking, leader {to, color, width, dash, gap}}; " +
+    "rect {x, y, w, h, color?, stroke?, strokeWidth?}; line {x1, y1, x2, y2, width pt, color, dash [on, off] mm}; " +
+    "map {x, y, w, h, color, land, countries [ISO], background, dots, labels, labelSize, labelColor, lineWidth, highlight [place], highlightColor, rename {place: name}}. " +
+    "Colours #rrggbb. Design an even number of pages, at least 28. Check every design with: photobook design lint <folder> <name>.",
 } as const;
 
 const designsDir = (dir: string) => path.join(workDir(dir), "designs");
