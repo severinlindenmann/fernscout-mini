@@ -67,9 +67,20 @@ textarea { resize: vertical; margin-bottom: 8px; }
 .error { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--accent); color: var(--accent-ink); padding: 10px 16px; border-radius: 8px; margin: 0; }
 
 @media (max-width: 800px) {
-  .layout { grid-template-columns: 1fr; }
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .warnings li, .side p { overflow-wrap: anywhere; }
   .side { position: static; max-height: none; border-left: 0; border-top: 1px solid var(--line); }
   .top { flex-wrap: wrap; padding: 12px 16px; }
+  .what { flex-basis: calc(100% - 42px); }
+  .side, .order .steps li { min-width: 0; }
+  .order label { grid-template-columns: 1fr; }
   .pages { padding: 16px; }
   #book { height: 70vh; }
 }
+/* Ordering: three steps; the real order is the one red button and stays locked until every check passed. */
+.order .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.order .steps li { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.order .steps li:first-child { border-top: 0; padding-top: 0; }
+.order .steps p { margin: 0; }
+.order button:disabled { opacity: 0.45; cursor: not-allowed; }
+a.button { text-decoration: none; display: inline-block; border-radius: 8px; padding: 8px 14px; border: 1px solid var(--line); background: var(--panel); color: inherit; }

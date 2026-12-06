@@ -28,6 +28,7 @@ async function edit(op) {
   $("saved").textContent = "Saving…";
   try {
     state = await call("/api/edit", op);
+    loadOrder().catch(() => {}); // an edit makes the last check stale
     $("saved").textContent = "Saved";
     render(true);
   } catch (error) {
@@ -214,3 +215,73 @@ call("/api/state")
     render(true);
   })
   .catch((error) => showError(error.message));
+
+// ---------------------------------------------------------------------------
+// Ordering: 1 check and price, 2 the free Gelato test, 3 the real order. Only
+// the owner's own press on step 3 orders; the server checks every lock again.
+// ---------------------------------------------------------------------------
+let order = null;
+
+/** Why step 3 is locked, in the owner's words rather than the server's. */
+function lockReason(blocked) {
+  if (/prepare the order first/.test(blocked)) return "Press Check and price first.";
+  if (/no draft order yet/.test(blocked)) return "Send the free test first; the order unlocks when Gelato has taken it.";
+  if (/changed since/.test(blocked)) return "The book changed since the check: press Check and price again, then send the free test again.";
+  if (/real orders are off/.test(blocked)) return "Real orders are switched off on this Mac. Say on the ticket if they should be switched on, with a price limit.";
+  if (/no price limit/.test(blocked)) return "No price limit is set yet. Say on the ticket which limit you want.";
+  if (/over the limit/.test(blocked)) return `The ${blocked.replace(/^the /, "")}. Raise the limit on the ticket, or make the book smaller.`;
+  if (/already ordered/.test(blocked)) return `This book is ${blocked}.`;
+  return blocked;
+}
+
+function renderOrder() {
+  if (!order) return;
+  const c = order.checked;
+  const price = c && c.price ? money(c.price.totalMinor, c.price.currency) : null;
+  $("o-check").textContent = !c
+    ? "not checked yet"
+    : c.stale
+      ? "the book changed since the check: check again"
+      : `${c.ok ? "passed" : "did not pass"} · ${c.pages} pages · ${c.size}, ${c.cover} cover${price ? ` · ${price}` : ""}`;
+  $("o-draft").textContent = order.draft ? `Gelato took the test (${order.draft.at.slice(0, 16).replace("T", " ")})` : "not sent yet";
+  $("order-draft").disabled = !c || !c.ok || c.stale || Boolean(order.real);
+  $("o-to").textContent = order.address ? `Delivered to ${order.address}` : "No delivery address on the Mac yet.";
+  $("o-real").textContent = order.real ? `ordered (Gelato ${order.real.ref.slice(0, 8)}…, ${order.real.at.slice(0, 10)})` : "";
+  const expected = c && c.price ? (c.price.totalMinor / 100).toFixed(2) : "";
+  $("order-confirm").placeholder = expected;
+  $("order-confirm").disabled = Boolean(order.blocked);
+  $("order-real").textContent = price ? `Order 1 book for ${price}` : "Order";
+  $("order-real").disabled = Boolean(order.blocked) || $("order-confirm").value.trim() !== expected;
+  $("order-draft").textContent = order.draft ? "Send the free test again" : "Send the free test";
+  $("o-blocked").textContent = order.blocked ? `Locked. ${lockReason(order.blocked)}` : `Type ${expected} above to unlock the button.`;
+}
+
+async function loadOrder() {
+  order = await call("/api/order");
+  renderOrder();
+}
+
+async function orderStep(button, url, busy, body) {
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = busy;
+  try {
+    order = await call(url, body ?? {});
+  } catch (error) {
+    showError(error.message);
+  } finally {
+    button.textContent = label;
+    renderOrder();
+  }
+}
+
+$("order-check").addEventListener("click", () => orderStep($("order-check"), "/api/order/check", "Checking… (about a minute)"));
+$("order-draft").addEventListener("click", () => orderStep($("order-draft"), "/api/order/draft", "Sending…"));
+$("order-confirm").addEventListener("input", renderOrder);
+$("order-real").addEventListener("click", () => {
+  const price = $("order-real").textContent.replace("Order 1 book for ", "");
+  if (!window.confirm(`Order 1 printed book for ${price}, delivered to ${order.address}? This is a real order and costs money.`)) return;
+  orderStep($("order-real"), "/api/order/real", "Ordering…", { confirm: $("order-confirm").value.trim() });
+});
+loadOrder().catch((error) => showError(error.message));
+

@@ -15,6 +15,7 @@
     </div>
     <span id="saved" class="muted"></span>
     <button id="proof" class="ghost" type="button">Proof PDF</button>
+    <a id="to-order" class="ghost button" href="#order-card">Order…</a>
     <span id="price" class="price" title="Gelato's price for print and postage"></span>
   </header>
 
@@ -27,6 +28,27 @@
     </section>
 
     <aside class="side">
+      <section id="order-card" class="card order">
+        <p class="eyebrow">Order this book</p>
+        <ol class="steps">
+          <li>
+            <p><b>1 · Check</b> <span id="o-check" class="muted small"></span></p>
+            <button id="order-check" type="button" class="ghost">Check and price</button>
+          </li>
+          <li>
+            <p><b>2 · Free test at Gelato</b> <span id="o-draft" class="muted small"></span></p>
+            <p class="muted small">Gelato fetches and checks the files and prints nothing. The files are on a link for 24 hours.</p>
+            <button id="order-draft" type="button" class="ghost">Send the free test</button>
+          </li>
+          <li>
+            <p><b>3 · Order for real</b> <span id="o-real" class="muted small"></span></p>
+            <p id="o-to" class="muted small"></p>
+            <label>Type the price to order <input id="order-confirm" type="text" inputmode="decimal" autocomplete="off" placeholder=""></label>
+            <button id="order-real" type="button" class="danger" disabled>Order</button>
+            <p id="o-blocked" class="muted small" role="status"></p>
+          </li>
+        </ol>
+      </section>
       <section id="photo-card" class="card" hidden>
         <p class="eyebrow">Photo</p>
         <img id="photo-img" alt="">

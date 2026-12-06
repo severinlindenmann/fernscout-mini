@@ -41,6 +41,8 @@ export type PreparedOrder = {
   quote: BookQuote | { error: string };
   check: CheckResult;
   preparedAt: string;
+  /** The book as planned when it was checked; a later edit changes it, and then nothing may be sent until it is checked again. */
+  bookHash?: string;
 };
 
 export type OrderRecord = PreparedOrder & {
@@ -81,7 +83,14 @@ export function readAddress(file = path.join(os.homedir(), ".config", "photobook
   }
 }
 
+/** A fingerprint of the book as it would print now: its options and every planned page. */
+export function bookHash(folder: PhotoFolder): string {
+  const { book, options } = planFor(folder);
+  return crypto.createHash("sha256").update(JSON.stringify({ options, title: book.title, volumes: book.volumes })).digest("hex");
+}
+
 export async function prepareOrder(folder: PhotoFolder, opts: { country?: string } = {}): Promise<PreparedOrder> {
+  const hash = bookHash(folder);
   const { book, options } = planFor(folder);
   const productUid = productUidFor(options.size, options.coverType);
   if (!productUid) throw new Error(`${options.size} has no ${options.coverType} cover at Gelato`);
@@ -111,6 +120,7 @@ export async function prepareOrder(folder: PhotoFolder, opts: { country?: string
     quote: "error" in quote ? { error: quote.kind === "no_key" ? "no Gelato key" : quote.kind ?? quote.error } : quote,
     check,
     preparedAt: new Date().toISOString(),
+    bookHash: hash,
   };
   writeOrder(folder.dir, prepared);
   return prepared;
@@ -143,6 +153,11 @@ function unchanged(prepared: PreparedOrder): boolean {
   return prepared.files.every((f) => fs.existsSync(f.path) && md5(f.path) === f.md5);
 }
 
+/** True when the book was edited after `record` was checked (the built files are then an older book). */
+export function changedSinceCheck(folder: PhotoFolder, record: PreparedOrder): boolean {
+  return Boolean(record.bookHash) && record.bookHash !== bookHash(folder);
+}
+
 /** The free draft order: Gelato fetches and checks the files, prints nothing. */
 export async function submitDraft(folder: string, host: FileHost, to: ShippingAddress): Promise<OrderRecord> {
   const record = readOrder(folder);
@@ -167,8 +182,11 @@ export function priceLimitMinor(): number | null {
  * Why a real order may not go out, or null when every lock is open. The
  * caller still needs the owner's OK in words (`ok`), recorded with the order.
  */
-export function realOrderBlocked(record: OrderRecord | null): string | null {
+export function realOrderBlocked(record: OrderRecord | null, folder?: PhotoFolder): string | null {
   if (!record) return "prepare the order first";
+  // One real order per checked book: ordering again means checking (and testing) again.
+  if (record.real) return `already ordered (Gelato ${record.real.providerRef}, ${record.real.at.slice(0, 10)}); check the book again to order another`;
+  if (folder && changedSinceCheck(folder, record)) return "the book changed since it was checked; check it again";
   if (!record.draft) return "no draft order yet: Gelato has not checked these files";
   if (!unchanged(record)) return "the files changed since the draft; prepare and draft again";
   if (!isLive()) return 'real orders are off: "photobook": {"live": true} in ~/.config/photobook/config.json turns them on';
