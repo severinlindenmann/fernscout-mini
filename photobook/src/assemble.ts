@@ -8,6 +8,8 @@ import type { BookPhoto, BookSource } from "./engine/plan.ts";
 import type { PhotoFolder } from "./folder/read.ts";
 import { chaptersByDate, toBookSource, type Chapter } from "./folder/source.ts";
 import { applyEdits, readEdits } from "./editor/edits.ts";
+import { DEFAULT_OPTIONS, type BookOptions } from "./engine/options.ts";
+import { chaptersByMoment } from "./folder/wedding.ts";
 
 /**
  * Everything the steps left in `.photobook/`, put together into the engine's
@@ -24,9 +26,33 @@ export function selectedPhotos(folder: PhotoFolder) {
   return selected ? folder.photos.filter((p) => selected.has(p.file) || moved.has(p.file)) : folder.photos;
 }
 
-/** The chapters as the steps made them, before the story and the owner's edits. */
+/** The chapters as the steps made them (by day for a trip, by moment for a wedding), before the story and the owner's edits. */
 export function chaptersFor(folder: PhotoFolder): Chapter[] {
-  return chaptersByDate(folder, selectedPhotos(folder));
+  const photos = selectedPhotos(folder);
+  return folder.book.kind === "wedding" ? chaptersByMoment(folder, photos) : chaptersByDate(folder, photos);
+}
+
+/**
+ * The engine's options for this kind of book. A wedding has no map, no costs
+ * or charts, no travel legs and no followers page, and its dedication gets a
+ * page of its own.
+ */
+export function kindOptions(folder: PhotoFolder): BookOptions {
+  const base = { ...DEFAULT_OPTIONS, locale: folder.book.language };
+  if (folder.book.kind !== "wedding") return base;
+  return {
+    ...base,
+    includeMap: false,
+    includeCosts: false,
+    includeCharts: false,
+    includeTransport: false,
+    includeFollowers: false,
+    includeVehicles: false,
+    includeFigureMarks: false,
+    mapPlaces: false,
+    mapTerrain: false,
+    introOnTitle: false,
+  };
 }
 
 /** The chapters as they will print: story wording, then the owner's edits. */
@@ -55,6 +81,13 @@ export function assembleSource(folder: PhotoFolder, options: { madeOn?: string }
     madeOn: options.madeOn,
   });
   if (!source.trip.tagline && story?.subtitle) source.trip.tagline = story.subtitle;
+  if (folder.book.kind === "wedding") {
+    // The dedication on a page of its own, without a heading; the couple's names on the cover.
+    source.trip.intro = folder.book.dedication ?? "";
+    source.trip.introHeading = "";
+    const names = folder.book.names.join(" & ");
+    if (names && !source.trip.title.includes(folder.book.names[0]) && !source.trip.tagline) source.trip.tagline = names;
+  }
   if (edits.title) source.trip.title = edits.title;
   if (edits.subtitle !== undefined) source.trip.tagline = edits.subtitle || undefined;
   return source;

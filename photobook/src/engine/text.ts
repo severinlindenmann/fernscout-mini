@@ -355,7 +355,8 @@ export function paragraphsOf(markdown: string): string[] {
  * before the day, and closes with a point of its own.
  */
 export function formatDate(iso: string, s: Pick<BookStrings, "locale" | "months">): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  // fernscout-mini: a wedding chapter's key carries its time ("2026-06-14T11:30"); the date is what prints.
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:T[\d:]+)?$/.exec(iso);
   if (!m) return iso;
   const [, year, monthStr, dayStr] = m;
   const day = Number(dayStr);
@@ -390,11 +391,11 @@ export function formatDateRange(
   endIso: string,
   s: Pick<BookStrings, "locale" | "months">,
 ): string {
-  const a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(startIso);
-  const b = /^(\d{4})-(\d{2})-(\d{2})$/.exec(endIso);
+  const a = /^(\d{4})-(\d{2})-(\d{2})(?:T[\d:]+)?$/.exec(startIso);
+  const b = /^(\d{4})-(\d{2})-(\d{2})(?:T[\d:]+)?$/.exec(endIso);
   const dash = "–";
   if (!a || !b) return `${startIso} ${dash} ${endIso}`;
-  if (startIso === endIso) return formatDate(startIso, s);
+  if (startIso.slice(0, 10) === endIso.slice(0, 10)) return formatDate(startIso.slice(0, 10), s);
   const sameYear = a[1] === b[1];
   const sameMonth = sameYear && a[2] === b[2];
   const [, year, aMonthStr, aDayStr] = a;

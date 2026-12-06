@@ -1,7 +1,8 @@
-// Writes example/trip/: a standard photo folder with generated pictures (shapes on
-// colour gradients, nothing real), for tests and for trying the skill. Besides
-// twelve distinct pictures it holds what the clean-up must catch: a burst pair
-// (IMG_0005), a screenshot (IMG_0016) and a blurred frame (IMG_0024).
+// Writes example/trip/ and example/wedding/: standard photo folders with generated
+// pictures (shapes on colour gradients, nothing real), for tests and for trying
+// the skill. The trip, besides twelve distinct pictures, holds what the clean-up
+// must catch: a burst pair (IMG_0005), a screenshot (IMG_0016) and a blurred
+// frame (IMG_0024). The wedding is one day, morning to night, with a dedication.
 // Run: node scripts/make-example.mjs
 import fs from "node:fs";
 import path from "node:path";
@@ -85,3 +86,33 @@ photos.push({ file: "IMG_0024.jpg", taken: at(days[2], 16, 40), lat: days[2].pla
 photos.sort((a, b) => (a.taken < b.taken ? -1 : 1));
 fs.writeFileSync(path.join(root, "photos.json"), JSON.stringify(photos, null, 2) + "\n");
 console.log(`wrote ${photos.length} pictures to ${root}`);
+
+// The wedding: moments by the clock, a venue without GPS, a dedication.
+const wedding = path.join(root, "..", "wedding");
+fs.rmSync(wedding, { recursive: true, force: true });
+fs.mkdirSync(path.join(wedding, "photos"), { recursive: true });
+fs.writeFileSync(
+  path.join(wedding, "book.json"),
+  JSON.stringify(
+    { version: 1, kind: "wedding", title: "Our wedding", names: ["Alex", "Sam"], language: "en", place: "Example Castle", dedication: "For our families, who made the day." },
+    null,
+    2,
+  ) + "\n",
+);
+const day = "2027-06-12";
+// [time, how many]: getting ready, ceremony, photos and drinks, dinner, party.
+const moments = [["09:30", 3], ["13:00", 4], ["15:40", 3], ["18:45", 3], ["22:30", 3]];
+const shots = [];
+let n = 1;
+for (const [m, [time, count]] of moments.entries()) {
+  for (let i = 0; i < count; i++) {
+    const file = `IMG_${String(100 + n).padStart(4, "0")}.jpg`;
+    await sharp(Buffer.from(svgFor(`Moment ${m + 1} · ${i + 1}`, 30 + m * 60 + i * 9, i === 1))).jpeg({ quality: 70 }).toFile(path.join(wedding, "photos", file));
+    const [h, min] = time.split(":").map(Number);
+    const at = new Date(Date.UTC(2027, 5, 12, h, min + i * 6));
+    shots.push({ file, taken: `${day}T${at.toISOString().slice(11, 19)}+02:00`, ...(i === 0 && m === 1 ? { favorite: true } : {}) });
+    n++;
+  }
+}
+fs.writeFileSync(path.join(wedding, "photos.json"), JSON.stringify(shots, null, 2) + "\n");
+console.log(`wrote ${shots.length} pictures to ${wedding}`);

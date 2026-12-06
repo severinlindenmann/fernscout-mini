@@ -19,7 +19,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { buildPhotobook, specFor } from "./engine/build.ts";
-import { DEFAULT_OPTIONS, type BookOptions } from "./engine/options.ts";
+import type { BookOptions } from "./engine/options.ts";
 import { planBook } from "./engine/plan.ts";
 import { renderPreview } from "./engine/preview.ts";
 import { BOOK_SIZES, type CoverType } from "./engine/spec.ts";
@@ -27,7 +27,7 @@ import { readFolder, type PhotoFolder } from "./folder/read.ts";
 import { readTrip } from "./folder/trip.ts";
 import { cleanFolder, cleanupLine, keepPhotos } from "./cleanup/clean.ts";
 import { readFacts } from "./cleanup/measure.ts";
-import { aiAllowed, allowAi, assembleSource, chaptersFor, selectedPhotos } from "./assemble.ts";
+import { aiAllowed, allowAi, assembleSource, chaptersFor, kindOptions, selectedPhotos } from "./assemble.ts";
 import { ClaudeClient } from "./ai/claude.ts";
 import { Budget, OverLimit } from "./ai/cost.ts";
 import { describeAll, descriptionsFor } from "./ai/describe.ts";
@@ -55,7 +55,7 @@ export async function loadFolder(positionals: string[], trip: boolean): Promise<
 export function bookOptions(folder: PhotoFolder, size: string, cover: string): BookOptions {
   if (!BOOK_SIZES[size]) fail(`unknown --size "${size}". One of: ${Object.keys(BOOK_SIZES).join(", ")}`);
   if (cover !== "soft" && cover !== "hard") fail(`--cover is soft or hard`);
-  return { ...DEFAULT_OPTIONS, size, coverType: cover as CoverType, locale: folder.book.language };
+  return { ...kindOptions(folder), size, coverType: cover as CoverType };
 }
 
 async function build(argv: string[]) {

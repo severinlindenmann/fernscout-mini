@@ -6,10 +6,10 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { assembleSource, bookChapters } from "../assemble.ts";
+import { assembleSource, bookChapters, kindOptions } from "../assemble.ts";
 import { readFacts, workDir, PREVIEW_EDGE } from "../cleanup/measure.ts";
 import { buildPhotobook, specFor } from "../engine/build.ts";
-import { DEFAULT_OPTIONS, type BookOptions } from "../engine/options.ts";
+import type { BookOptions } from "../engine/options.ts";
 import { planBook, type Photobook } from "../engine/plan.ts";
 import { renderPreview } from "../engine/preview.ts";
 import { quoteBookFor } from "../engine/quote.ts";
@@ -70,7 +70,7 @@ export function optionsFor(folder: PhotoFolder): BookOptions {
   const size = edits.size && BOOK_SIZES[edits.size] ? edits.size : "square";
   let cover: CoverType = edits.cover ?? "soft";
   if (!productUidFor(size, cover)) cover = cover === "soft" ? "hard" : "soft";
-  return { ...DEFAULT_OPTIONS, size, coverType: cover, locale: folder.book.language };
+  return { ...kindOptions(folder), size, coverType: cover };
 }
 
 export function planFor(folder: PhotoFolder): { book: Photobook; options: BookOptions } {

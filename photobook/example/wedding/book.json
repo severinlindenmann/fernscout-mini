@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "kind": "wedding",
+  "title": "Our wedding",
+  "names": [
+    "Alex",
+    "Sam"
+  ],
+  "language": "en",
+  "place": "Example Castle",
+  "dedication": "For our families, who made the day."
+}

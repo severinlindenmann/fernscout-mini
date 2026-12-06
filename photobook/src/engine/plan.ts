@@ -254,6 +254,8 @@ export type BookSource = {
     start: string;
     end: string;
     intro: string;
+    /** fernscout-mini: the intro page's heading instead of the book's word for "intro" ("" for none). */
+    introHeading?: string;
     /** The journal's own named cover photograph (`MediaTile.src`), when the
      * owner picked one — B1815's title-page photo selection prefers this over
      * guessing. Absent when nobody named one; never the site's own auto-picked
@@ -3876,7 +3878,8 @@ function materialise(
         // The heading belongs to the first page of the introduction; a
         // continuation page carries the same "continued" word a day's own
         // second page does, so neither reads as a second introduction.
-        heading: skip > 0 ? s.continuedLabel : s.intro,
+        // fernscout-mini: a wedding's dedication page sets its own heading (often none).
+        heading: skip > 0 ? s.continuedLabel : source.trip.introHeading ?? s.intro,
         lines: fit.lines.slice(skip, skip + fit.maxLines),
       };
     }
