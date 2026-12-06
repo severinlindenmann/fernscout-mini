@@ -1,6 +1,7 @@
 /* service worker: photos, map tiles and trip data come from a local cache after the first visit.
    - photos with a version (media/...?w=..&v=..), figures, map tiles: cache first, then network (they never change:
      the server sends them as immutable, v changes with the file)
+   - any other photo or video (no v): network only, as if there were no service worker (PER-107)
    - the trip list, trips and the app's own files: network first with a 2.5 s limit, cache as fallback
    - sign-in, comments, hearts, position, preview and weather: network only, never cached here
    The page clears every cache when the reader signs out (guest-only photos and days must not stay behind).
@@ -16,6 +17,10 @@ self.addEventListener('activate', e => {
 });
 
 const isImg = u => (/\/media\//.test(u.pathname) && u.searchParams.has('v') && u.searchParams.has('w')) || /\/figures\/.+\.svg$/.test(u.pathname);
+/* PER-107: any other photo or video (a trip cover in the list, a photo of a trip not opened yet: no v) goes straight
+   to the network. Never the 2.5 s limit below: 30 covers at once on a phone, or a first resize, take longer, and the
+   cut-off showed them as 'Foto nicht verfügbar' */
+const isMedia = u => /\/media\//.test(u.pathname);
 const isData = u => /\/api\/(index\.json|trips\/|plan\.json)/.test(u.pathname);
 const isApi = u => /\/api\//.test(u.pathname);
 const isTile = u => /tile\.openstreetmap\.org|arcgisonline\.com/.test(u.hostname);
@@ -52,7 +57,7 @@ self.addEventListener('fetch', e => {
   const u = new URL(req.url);
   if (isImg(u)) { e.respondWith(cacheFirst(req, IMG)); return; }
   if (isTile(u)) { e.respondWith(cacheFirst(req, TILE)); return; }
-  if (u.origin !== location.origin) return;
+  if (u.origin !== location.origin || isMedia(u)) return;
   if (isData(u) || !isApi(u)) e.respondWith(networkFirst(req));
 });
 

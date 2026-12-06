@@ -219,7 +219,9 @@ impl App {
             sha: Mutex::new(HashMap::new()),
             write_lock: tokio::sync::Mutex::new(()),
             inflight: Mutex::new(HashMap::new()),
-            resize_sem: tokio::sync::Semaphore::new(std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(2, 6)),
+            // one resize at a time: a 2000 px photo needs ~40 MB while it is decoded, and the live app was killed at its
+            // 128 MB limit making three at once (PER-107, 6 Dec 2026). Each copy is made once and then read from the cache.
+            resize_sem: tokio::sync::Semaphore::new(1),
         })
     }
 
