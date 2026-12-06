@@ -19,6 +19,8 @@ export type FolderPhoto = {
   favorite?: boolean;
   album?: string;
   by?: string;
+  /** The time is a stand-in (a trip entry's one time), good for order and day but not for bursts. */
+  timeApprox?: boolean;
   /** fernscout-mini trips only: the day's entry the photo belongs to. */
   entry?: string;
 };

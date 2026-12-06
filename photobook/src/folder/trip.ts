@@ -115,6 +115,7 @@ export async function readTrip(content: string, tripId: string, language?: strin
         height,
         // Entries carry one time; keep the entry's photo order inside it.
         taken: `${date}T${time}:${String(Math.min(i, 59)).padStart(2, "0")}`,
+        timeApprox: true,
         lat,
         lng,
         caption: str(m.caption),

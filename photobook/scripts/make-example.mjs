@@ -1,5 +1,7 @@
-// Writes example/trip/: a standard photo folder with generated pictures (colour
-// gradients with a label, nothing real), for tests and for trying the skill.
+// Writes example/trip/: a standard photo folder with generated pictures (shapes on
+// colour gradients, nothing real), for tests and for trying the skill. Besides
+// twelve distinct pictures it holds what the clean-up must catch: a burst pair
+// (IMG_0005), a screenshot (IMG_0016) and a blurred frame (IMG_0024).
 // Run: node scripts/make-example.mjs
 import fs from "node:fs";
 import path from "node:path";
@@ -13,18 +15,33 @@ const days = [
   { date: "2026-08-16", place: [46.686, 7.863], hue: 220, n: 3 }, // Interlaken
 ];
 
-async function picture(file, label, hue, portrait) {
+// A small seeded generator, so the pictures are the same on every run.
+let seed = 7;
+const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+
+function svgFor(label, hue, portrait, shift = 0) {
   const [w, h] = portrait ? [1500, 2000] : [2000, 1500];
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">
-    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+  const shapes = Array.from({ length: 9 }, () => {
+    const x = rand() * w, y = rand() * h, r = 60 + rand() * 260, c = Math.floor(rand() * 360);
+    return rand() < 0.5
+      ? `<circle cx="${x + shift}" cy="${y}" r="${r}" fill="hsl(${c},55%,${35 + rand() * 40}%)"/>`
+      : `<rect x="${x + shift}" y="${y}" width="${r * 1.6}" height="${r}" fill="hsl(${c},45%,${30 + rand() * 45}%)"/>`;
+  }).join("");
+  const angle = Math.floor(rand() * 4);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">
+    <defs><linearGradient id="g" x1="${angle & 1}" y1="0" x2="${1 - (angle & 1)}" y2="1">
       <stop offset="0" stop-color="hsl(${hue},55%,62%)"/><stop offset="1" stop-color="hsl(${(hue + 60) % 360},45%,28%)"/>
     </linearGradient></defs>
-    <rect width="100%" height="100%" fill="url(#g)"/>
-    <circle cx="${w * 0.7}" cy="${h * 0.35}" r="${Math.min(w, h) * 0.12}" fill="hsl(${(hue + 180) % 360},60%,75%)"/>
+    <rect width="100%" height="100%" fill="url(#g)"/>${shapes}
     <text x="80" y="${h - 100}" font-family="Helvetica" font-size="110" fill="white">${label}</text>
   </svg>`;
-  await sharp(Buffer.from(svg)).jpeg({ quality: 70 }).toFile(file);
 }
+
+const write = (file, svg, blur) => {
+  let img = sharp(Buffer.from(svg));
+  if (blur) img = img.blur(blur);
+  return img.jpeg({ quality: 70 }).toFile(path.join(root, "photos", file));
+};
 
 fs.rmSync(root, { recursive: true, force: true });
 fs.mkdirSync(path.join(root, "photos"), { recursive: true });
@@ -37,18 +54,34 @@ fs.writeFileSync(
   ) + "\n",
 );
 const photos = [];
+const at = (day, hour, minute, second = 0) =>
+  `${day.date}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:${String(second).padStart(2, "0")}+02:00`;
 for (const [d, day] of days.entries()) {
   for (let i = 0; i < day.n; i++) {
     const file = `IMG_${String(d * 10 + i + 1).padStart(4, "0")}.jpg`;
-    await picture(path.join(root, "photos", file), `Day ${d + 1} · ${i + 1}`, day.hue + i * 12, i === 2);
-    photos.push({
-      file,
-      taken: `${day.date}T${String(9 + i * 2).padStart(2, "0")}:15:00+02:00`,
-      lat: day.place[0] + i * 0.002,
-      lng: day.place[1] + i * 0.002,
-      ...(i === 0 ? { favorite: true } : {}),
-    });
+    const keepSeed = seed;
+    const svg = svgFor(`Day ${d + 1} · ${i + 1}`, day.hue + i * 12, i === 2);
+    await write(file, svg);
+    const meta = { file, taken: at(day, 9 + i * 2, 15), lat: day.place[0] + i * 0.002, lng: day.place[1] + i * 0.002 };
+    photos.push(i === 0 ? { ...meta, favorite: true } : meta);
+    if (d === 0 && i === 3) {
+      // The next frame of a burst: one second later, the same scene moved a little.
+      seed = keepSeed;
+      await write("IMG_0005.jpg", svgFor(`Day ${d + 1} · ${i + 1}`, day.hue + i * 12, false, 25));
+      photos.push({ ...meta, file: "IMG_0005.jpg", taken: at(day, 9 + i * 2, 15, 1) });
+    }
   }
 }
+// A phone screenshot: a screen's size, no camera, no place.
+await sharp({ create: { width: 1170, height: 2532, channels: 3, background: "#f2f2f7" } })
+  .composite([{ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1170" height="2532"><rect y="300" width="1170" height="160" fill="#fff"/><text x="60" y="400" font-size="60" font-family="Helvetica">Ticket 14:32 Thun - Interlaken</text></svg>`) }])
+  .jpeg({ quality: 70 })
+  .toFile(path.join(root, "photos", "IMG_0016.jpg"));
+photos.push({ file: "IMG_0016.jpg", taken: at(days[1], 18, 2) });
+// A frame taken while the camera moved: heavily blurred.
+await write("IMG_0024.jpg", svgFor("Day 3 · blurred", 240, false), 14);
+photos.push({ file: "IMG_0024.jpg", taken: at(days[2], 16, 40), lat: days[2].place[0], lng: days[2].place[1] });
+
+photos.sort((a, b) => (a.taken < b.taken ? -1 : 1));
 fs.writeFileSync(path.join(root, "photos.json"), JSON.stringify(photos, null, 2) + "\n");
 console.log(`wrote ${photos.length} pictures to ${root}`);

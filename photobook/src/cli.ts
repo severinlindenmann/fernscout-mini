@@ -3,6 +3,8 @@
  *
  *   npm run photobook -- build <folder> [--size square] [--cover soft|hard] [--out <dir>]
  *   npm run photobook -- build --trip <content-dir> <trip-id> [...]
+ *   npm run photobook -- clean <folder>             (or --trip ...)
+ *   npm run photobook -- keep <folder> <photo>...   bring left-out photos back
  *
  * Reads a standard photo folder (or a fernscout-mini trip), plans the book and
  * writes the print PDFs, an HTML preview and a short report to
@@ -19,6 +21,7 @@ import { BOOK_SIZES, type CoverType } from "./engine/spec.ts";
 import { readFolder, type PhotoFolder } from "./folder/read.ts";
 import { readTrip } from "./folder/trip.ts";
 import { toBookSource } from "./folder/source.ts";
+import { cleanFolder, cleanupLine, keepPhotos, readCandidates } from "./cleanup/clean.ts";
 
 function fail(message: string): never {
   console.error(`photobook: ${message}`);
@@ -57,7 +60,9 @@ async function build(argv: string[]) {
   const options = bookOptions(folder, values.size!, values.cover!);
   const outDir = values.out ?? path.join(folder.dir, ".photobook", "book");
   fs.mkdirSync(outDir, { recursive: true });
-  const source = toBookSource(folder);
+  // After a clean-up, only its candidates (and photos brought back since).
+  const selected = readCandidates(folder.dir) ?? undefined;
+  const source = toBookSource(folder, { selected });
   const resolveFile = (file: string) => path.join(folder.dir, file);
 
   const result = await buildPhotobook({ source, options, outDir, resolveFile });
@@ -84,6 +89,30 @@ async function build(argv: string[]) {
   for (const p of folder.problems) console.log(`  ! ${p.file}: ${p.problem}`);
 }
 
+async function clean(argv: string[]) {
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { trip: { type: "boolean", default: false } } });
+  const folder = await loadFolder(positionals, values.trip!);
+  const result = await cleanFolder(folder, (done, total) => {
+    if (process.stderr.isTTY) process.stderr.write(`\rmeasuring ${done}/${total}`);
+  });
+  if (process.stderr.isTTY) process.stderr.write("\n");
+  console.log(cleanupLine(result));
+  console.log(`  details: ${path.join(folder.dir, ".photobook", "cleanup.json")}`);
+}
+
+async function keep(argv: string[]) {
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { trip: { type: "boolean", default: false } } });
+  const head = values.trip ? positionals.slice(0, 2) : positionals.slice(0, 1);
+  const files = positionals.slice(head.length);
+  const folder = await loadFolder(head, values.trip!);
+  const known = new Set(folder.photos.map((p) => p.file));
+  const unknown = files.filter((f) => !known.has(f));
+  if (unknown.length) fail(`not photos of this folder: ${unknown.join(", ")}`);
+  const kept = keepPhotos(folder.dir, files);
+  console.log(`kept ${files.length}; ${kept.size} photos are now always in the book's candidates`);
+}
+
+const commands: Record<string, (argv: string[]) => Promise<void>> = { build, clean, keep };
 const [command, ...rest] = process.argv.slice(2);
-if (command === "build") await build(rest);
-else fail(`unknown command "${command ?? ""}". Commands: build`);
+if (!commands[command ?? ""]) fail(`unknown command "${command ?? ""}". Commands: ${Object.keys(commands).join(", ")}`);
+await commands[command](rest);

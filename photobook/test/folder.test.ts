@@ -59,10 +59,10 @@ describe("photos.json", () => {
 });
 
 describe("reading a folder", () => {
-  test("the example: 12 photos in time order, sizes measured, nothing refused", async () => {
+  test("the example: 15 photos in time order, sizes measured, nothing refused", async () => {
     const folder = await readFolder(EXAMPLE);
     expect(folder.book.title).toBe("Example trip");
-    expect(folder.photos).toHaveLength(12);
+    expect(folder.photos).toHaveLength(15);
     expect(folder.problems).toEqual([]);
     expect(folder.photos[0]).toMatchObject({ file: "photos/IMG_0001.jpg", width: 2000, height: 1500, favorite: true });
     expect(folder.photos.find((p) => p.file === "photos/IMG_0003.jpg")).toMatchObject({ width: 1500, height: 2000 });
@@ -117,9 +117,9 @@ describe("the book input", () => {
     expect(source.trip).toMatchObject({ title: "Example trip", start: "2026-08-14", end: "2026-08-16" });
     expect(source.travellers).toEqual(["Alex", "Sam"]);
     expect(source.days.map((d) => [d.date, d.location, d.countryCode, d.photos.length])).toEqual([
-      ["2026-08-14", "Bern", "CH", 4],
-      ["2026-08-15", "Thun", "CH", 5],
-      ["2026-08-16", "Interlaken", "CH", 3],
+      ["2026-08-14", "Bern", "CH", 5],
+      ["2026-08-15", "Thun", "CH", 6],
+      ["2026-08-16", "Interlaken", "CH", 4],
     ]);
     expect(source.route.map((r) => r.location)).toEqual(["Bern", "Thun", "Interlaken"]);
   });
