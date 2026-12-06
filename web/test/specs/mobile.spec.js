@@ -37,6 +37,19 @@ test('PER-70: a photo that never loads shows a placeholder, not a broken image',
   await expect(page.locator('#lb .slide .fi-gone').first()).toBeVisible();
   await expect(page.locator('#lb .slide .fi-gone').first()).toHaveAttribute('aria-label', 'Foto nicht verfügbar');
 });
+/* PER-77: on 6 Dec the app was offline for 90 s during a restart (502s). A photo that fails then comes back by itself. */
+test('PER-77: a photo that fails during a short outage loads once the app is back', async ({ page }) => {
+  await blankTiles(page);
+  let down = true, failed = 0;
+  await page.route(/\/media\/.+\.jpg\?/, r => down ? (failed++, r.fulfill({ status: 502, body: 'Bad Gateway' })) : r.continue());
+  await open(page); await openGallery(page);
+  await expect(page.locator('#lb .slide .fi-gone').first()).toBeVisible();
+  expect(failed, 'photos were asked for and failed').toBeGreaterThan(0);
+  down = false;
+  const im = page.locator('#lb .slide img').first();
+  await expect.poll(() => im.evaluate(e => e.complete && e.naturalWidth > 0 && !e.hidden), { timeout: 15000 }).toBe(true);
+  await expect(page.locator('#lb .slide').first().locator('.fi-gone')).toHaveCount(0);
+});
 });
 
 /* PER-71: Alle Reisen, the plan and the trips are one kind of row; a badge ('Zuletzt', 'Geplant') is never cut */

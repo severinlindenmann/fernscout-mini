@@ -20,16 +20,29 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const AC = () => Mini.accent();
   const cssv = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-  const FI = ' class="fi" onload="this.classList.add(\'ld\')" onerror="Mini.imgErr(this)"';
+  const FI = ' class="fi" onload="Mini.imgOk(this)" onerror="Mini.imgErr(this)"';
   /* PER-70: a photo that fails (a slow resize, a dropped connection) asks again for the next smaller copy, then the
-     same copy once more; after that a calm placeholder instead of the browser's broken-image icon */
+     same copy once more; after that a calm placeholder instead of the browser's broken-image icon.
+     PER-77: the app can be offline for a minute or two (a restart for an update gives 502s), so behind the placeholder
+     the photo is asked for again after 4, 10, 20, 40 and 60 s and when the phone is back online; it then replaces it */
+  const LATER = [4, 10, 20, 40, 60];
+  const again = (im, u, r) => { im.loading = 'eager'; im.src = u.replace(/&r=\d+/, '') + '&r=' + r; };
+  Mini.imgOk = im => {
+    im.classList.add('ld'); const g = im.previousElementSibling;
+    if (g && g.classList.contains('fi-gone')) { g.remove(); im.hidden = false; const ph = im.closest('.ph'); if (ph) ph.classList.remove('gone'); }
+  };
   Mini.imgErr = im => {
     const u = im.currentSrc || im.getAttribute('src') || '', n = +(im.dataset.retry || 0), m = u.match(/([?&])w=(\d+)/);
     if (m && n < 2) { im.dataset.retry = n + 1; const w = { 2000: 1280, 1280: 640 }[m[2]] || m[2]; im.removeAttribute('srcset');
-      im.src = u.replace(/([?&])w=\d+/, '$1w=' + w).replace(/&r=\d+/, '') + '&r=' + (n + 1); return; }
-    const g = document.createElement('span'); g.className = 'fi-gone'; g.setAttribute('role', 'img'); g.setAttribute('aria-label', uiT('photoGone'));
-    g.innerHTML = I('camera', 22, 1.8) + `<em>${esc(uiT('photoGone'))}</em>`;
-    const ph = im.closest('.ph'); if (ph) ph.classList.add('gone'); im.replaceWith(g);
+      again(im, u.replace(/([?&])w=\d+/, '$1w=' + w), n + 1); return; }
+    if (!im.hidden) {
+      const g = document.createElement('span'); g.className = 'fi-gone'; g.setAttribute('role', 'img'); g.setAttribute('aria-label', uiT('photoGone'));
+      g.innerHTML = I('camera', 22, 1.8) + `<em>${esc(uiT('photoGone'))}</em>`;
+      const ph = im.closest('.ph'); if (ph) ph.classList.add('gone'); im.hidden = true; im.before(g);
+    }
+    const k = +(im.dataset.later || 0); if (k >= LATER.length || !m) return; im.dataset.later = k + 1;
+    let t = 0; const go = () => { clearTimeout(t); removeEventListener('online', go); if (im.isConnected && im.hidden) again(im, u, 3 + k); };
+    t = setTimeout(go, LATER[k] * 1000); addEventListener('online', go);
   };
 
   /* Americas shifted by 360 degrees so the 2027 plan crosses the Pacific */
