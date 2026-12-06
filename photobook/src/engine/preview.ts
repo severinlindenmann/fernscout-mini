@@ -16,6 +16,7 @@
  */
 
 import path from "node:path";
+import { freeHtml } from "./free.ts";
 import { BOOK_SIZES, contentBoxMm, mm, type BookSpec, type PageSide, type RectMm } from "./spec.ts";
 import { measure } from "./text.ts";
 import {
@@ -871,6 +872,14 @@ function pageHtml(
     case "blank":
       parts.push(`<div class="blank">blank</div>`);
       break;
+
+    case "free": {
+      const b = spec.bleedMm;
+      const frame = { w: spec.size.trimWidthMm + 2 * b, h: spec.size.trimHeightMm + 2 * b, originX: b, originY: b };
+      const srcOf = (file: string) => imageSrc({ file, width: 0, height: 0 }, outDir, resolveFile, srcFor);
+      parts.push(freeHtml(page.elements, frame, page.stops, srcOf, page.background));
+      break;
+    }
   }
 
   const trim = {
@@ -944,6 +953,23 @@ function coverHtml(
   const panelW = cover.geometry.front.widthMm;
   const pctH = (v: number) => `${((v / panelH) * 100).toFixed(3)}%`;
   const pctW = (v: number) => `${((v / panelW) * 100).toFixed(3)}%`;
+
+  if (cover.free) {
+    // The helper's own cover (free.ts): each panel in its own millimetres.
+    const free = cover.free;
+    const frame = { w: panelW, h: panelH, originX: 0, originY: 0 };
+    const srcOf = (file: string) => imageSrc({ file, width: 0, height: 0 }, outDir, resolveFile, srcFor);
+    const ground = free.background ? `<div style="position:absolute;inset:0;background:${free.background}"></div>` : "";
+    const freePanel = (side: "left" | "right", kind: string, label: string, html: string) =>
+      `<figure class="page ${side}" data-kind="${escape(kind)}" data-label="${escape(label)}">` +
+      `<div class="sheet"><div class="zoom">${ground}${html}</div></div><figcaption>${escape(label)}</figcaption></figure>`;
+    return (
+      `<div class="spread cover">` +
+      freePanel("left", "cover-back", labels?.back ?? "Back cover", freeHtml(free.back, frame, free.stops, srcOf)) +
+      freePanel("right", "cover", labels?.front ?? "Front cover", freeHtml(free.front, frame, free.stops, srcOf)) +
+      `</div>`
+    );
+  }
 
   const front: string[] = [];
   if (cover.frontPhoto) {

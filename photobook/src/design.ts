@@ -14,6 +14,8 @@ import {
   type BookOptions,
 } from "./engine/options.ts";
 import { BOOK_SIZES, productUidFor, type CoverType } from "./engine/spec.ts";
+import { specFor } from "./engine/build.ts";
+import { checkLayout, type FreeLayout } from "./engine/free.ts";
 
 /**
  * A book's design, written by the helper (an agent), not fixed by the tool.
@@ -37,6 +39,13 @@ export type Design = {
   idea?: string;
   /** Any `BookOptions` fields; left out means the kind's default. */
   options: Partial<BookOptions>;
+  /**
+   * Optional: the helper's own pages and cover (engine/free.ts) — every photo,
+   * text, colour field, line and map placed by hand in millimetres. Replaces
+   * the planned pages; the format (size, cover, page count, spine) stays the
+   * engine's.
+   */
+  layout?: FreeLayout;
 };
 
 /** The vocabulary an agent can design with, printed by `photobook design options`. */
@@ -53,6 +62,12 @@ export const DESIGN_VOCABULARY = {
   ],
   photos: ["cover", "titlePhoto", "titlePhotos (4, grid)", "backPhoto", "excludePhotos", "focalPoints", "spineText"],
   perDay: "days: { <chapter key>: DayPlan } (see src/engine/options.ts)",
+  layout:
+    "Free layout (src/engine/free.ts): design.layout = {pages: [{background, elements}], cover: {background, front, back, spine}}. " +
+    "Elements in mm from the top-left of the trimmed page or cover panel (y down), may run into the 3 mm bleed: " +
+    "photo {file, x, y, w, h, focal?, zoom?}, text {text, x, y, w, size pt, font regular|bold|italic, color, align, leading, caps}, " +
+    "rect {x, y, w, h, color}, line {x1, y1, x2, y2, width pt, color}, map {x, y, w, h, color, land, countries [ISO], background, dots, labels}. " +
+    "Colours #rrggbb. Pages are padded with blanks to Gelato's minimum and an even count.",
 } as const;
 
 const designsDir = (dir: string) => path.join(workDir(dir), "designs");
@@ -81,6 +96,11 @@ export function checkDesign(folder: PhotoFolder, design: unknown): string[] {
     else if (!productUidFor(merged.size, merged.coverType)) {
       problems.push(`size ${merged.size} with a ${merged.coverType} cover is not a Gelato product`);
     }
+  }
+  if (d.layout !== undefined) {
+    // Checked against the size the book will really print at (the owner's choice wins).
+    const options = designedOptions(folder, { ...d, layout: undefined });
+    problems.push(...checkLayout(d.layout, specFor(options), new Set(folder.photos.map((p) => p.file))));
   }
   return problems;
 }
@@ -148,5 +168,5 @@ export function designedOptions(folder: PhotoFolder, design?: Design): BookOptio
   const size = edits.size && BOOK_SIZES[edits.size] ? edits.size : BOOK_SIZES[base.size] ? base.size : "square";
   let cover: CoverType = edits.cover ?? base.coverType ?? "soft";
   if (!productUidFor(size, cover)) cover = cover === "soft" ? "hard" : "soft";
-  return { ...base, size, coverType: cover };
+  return { ...base, size, coverType: cover, ...(chosen?.layout ? { free: chosen.layout } : {}) };
 }

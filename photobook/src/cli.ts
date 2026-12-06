@@ -30,7 +30,7 @@ import { BOOK_SIZES, type CoverType } from "./engine/spec.ts";
 import { readFolder, type PhotoFolder } from "./folder/read.ts";
 import { readTrip } from "./folder/trip.ts";
 import { cleanFolder, cleanupLine, keepPhotos } from "./cleanup/clean.ts";
-import { readFacts } from "./cleanup/measure.ts";
+import { previewName, readFacts } from "./cleanup/measure.ts";
 import { aiAllowed, allowAi, assembleSource, chaptersFor, kindOptions, selectedPhotos } from "./assemble.ts";
 import { ClaudeClient } from "./ai/claude.ts";
 import { Budget, OverLimit } from "./ai/cost.ts";
@@ -78,6 +78,7 @@ async function build(argv: string[]) {
       cover: { type: "string" },
       out: { type: "string" },
       design: { type: "string" },
+      preview: { type: "boolean", default: false },
     },
   });
   const folder = await loadFolder(positionals, values.trip!);
@@ -87,17 +88,24 @@ async function build(argv: string[]) {
   // The flags win; without them the design's and the editor's choice of size and cover.
   const chosen = design ? designedOptions(folder, design) : optionsFor(folder);
   const options = bookOptions(folder, values.size ?? chosen.size, values.cover ?? chosen.coverType, design);
-  const outDir = values.out
-    ? here(values.out)
-    : design
-      ? path.join(folder.dir, ".photobook", "designs", design.name)
-      : path.join(folder.dir, ".photobook", "book");
+  const bookDir = design ? path.join(folder.dir, ".photobook", "designs", design.name) : path.join(folder.dir, ".photobook", "book");
+  // --preview: the same pages from the small previews, one light PDF to look at (and attach), never to print.
+  const outDir = values.out ? here(values.out) : values.preview ? path.join(bookDir, "preview") : bookDir;
   fs.mkdirSync(outDir, { recursive: true });
   // After a clean-up only its candidates, with the AI descriptions and story when they exist.
   const source = assembleSource(folder);
-  const resolveFile = (file: string) => path.join(folder.dir, file);
+  const resolveFile = (file: string) => {
+    const small = path.join(folder.dir, previewName(file));
+    return values.preview && fs.existsSync(small) ? small : path.join(folder.dir, file);
+  };
 
   const result = await buildPhotobook({ source, options, outDir, resolveFile });
+  if (values.preview) {
+    const name = `${design?.name ?? "book"}-preview.pdf`;
+    fs.renameSync(path.join(outDir, "book.pdf"), path.join(outDir, name));
+    for (const f of ["book-interior.pdf", "book-cover.pdf"]) fs.rmSync(path.join(outDir, f), { force: true });
+    console.log(`preview: ${path.join(outDir, name)} (${(fs.statSync(path.join(outDir, name)).size / 1e6).toFixed(1)} MB, not for print)`);
+  }
   const book = planBook(source, specFor(options), options);
   fs.writeFileSync(path.join(outDir, "preview.html"), renderPreview(book, outDir, resolveFile));
   const report = {

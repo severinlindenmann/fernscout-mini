@@ -66,6 +66,7 @@ import { drawVehicle } from "./vehicles.ts";
 import { graticuleStep } from "./graticule.ts";
 import { PALETTE, rgbOf, type ChartShape, type Rgb } from "./charts.ts";
 import { landPaths, toPdfPath } from "./worldland.ts";
+import { drawFreeElements, pageSurface, rgb, type FreeCover, type FreeStop } from "./free.ts";
 import { basemapForRoute } from "../app/basemap.ts";
 import { backCoverShapes, chapterDividerShapes, routePageShapes } from "./routeMap.ts";
 
@@ -1314,6 +1315,12 @@ function drawPage(
 
     case "blank":
       break;
+
+    case "free": {
+      if (plan.background) PdfBuilder.drawRect(page, 0, 0, mm(media.width), mm(media.height), rgb(plan.background, PAPER));
+      drawFreeElements(pageSurface(page, spec, images, plan.stops), plan.elements);
+      break;
+    }
   }
 
   if (options.guides) guides(page, frame, spec, plan.side);
@@ -1343,7 +1350,10 @@ function loadAll(volume: BookVolume, options: RenderOptions) {
       for (const p of page.photos ?? []) files.add(p.photo.file);
     }
     if (page.kind === "chapter" && page.photo) files.add(page.photo.photo.file);
+    // The helper's own pages (free.ts): every photo element.
+    if (page.kind === "free") for (const e of page.elements) if (e.type === "photo") files.add(e.file);
   }
+  for (const e of [...(volume.cover.free?.front ?? []), ...(volume.cover.free?.back ?? [])]) if (e.type === "photo") files.add(e.file);
   if (volume.cover.frontPhoto) files.add(volume.cover.frontPhoto.file);
   // The back cover's own photograph(s) — B2216. Same trap as every photo
   // above: forget one here and `images.get` returns nothing, and the panel
@@ -1642,6 +1652,16 @@ function drawCoverPage(
 
   PdfBuilder.drawRect(page, 0, 0, mm(geometry.sheetWidthMm), mm(geometry.sheetHeightMm), PAPER);
 
+  if (cover.free) {
+    drawFreeCover(page, cover.free, { inset, panelW, panelH, jointW, spineX0, spineW, frontX }, spec, images, type.caption);
+    if (options.guides) {
+      for (const x of [...new Set([0, panelW, spineX0, spineX1, frontX, rightEdge])]) {
+        PdfBuilder.drawLine(page, frame.x(x), frame.y(-inset), frame.x(x), frame.y(panelH + inset), 0.3, GUIDE);
+      }
+    }
+    return;
+  }
+
   const photo = cover.frontPhoto ? images.get(cover.frontPhoto.file) : null;
   if (photo && cover.frontPhoto) {
     // Front panel, full bleed (and, for a hardcover, full wrap) on three
@@ -1779,4 +1799,56 @@ function drawCoverPage(
     PdfBuilder.drawLine(page, frame.x(-inset), frame.y(panelH), frame.x(rightEdge + inset), frame.y(panelH), 0.3, GUIDE);
   }
 
+}
+
+/**
+ * The helper's own cover (free.ts): one ground over the sheet, the back and
+ * front panels in their own designer millimetres (top-left of each panel's
+ * trim), each clipped to its panel plus the outer wrap and bleed so nothing
+ * runs onto the spine, and the spine's ground and words.
+ */
+function drawFreeCover(
+  page: Page,
+  free: FreeCover & { stops: FreeStop[] },
+  g: { inset: number; panelW: number; panelH: number; jointW: number; spineX0: number; spineW: number; frontX: number },
+  spec: BookSpec,
+  images: Map<string, JpegImage | null>,
+  captionPt: number,
+): void {
+  const sheetH = g.panelH + g.inset * 2;
+  if (free.background) PdfBuilder.drawRect(page, 0, 0, mm(g.frontX + g.panelW + g.inset * 2), mm(sheetH), rgb(free.background, PAPER));
+  const panel = (left: number, elements: FreeCover["front"], clip: { x: number; y: number; w: number; h: number }) =>
+    drawFreeElements(
+      {
+        page,
+        px: (x) => mm(g.inset + left + x),
+        py: (y) => mm(g.inset + g.panelH - y),
+        clip,
+        images,
+        stops: free.stops,
+      },
+      elements,
+    );
+  // Back: from the outer edge (wrap + bleed) to the joint; front: from its joint to the outer edge.
+  panel(0, free.back, { x: -g.inset, y: -g.inset, w: g.panelW + g.inset, h: sheetH });
+  panel(g.frontX, free.front, { x: 0, y: -g.inset, w: g.panelW + g.inset, h: sheetH });
+  const spine = free.spine;
+  if (spine?.background) {
+    PdfBuilder.drawRect(page, mm(g.inset + g.spineX0 - g.jointW), 0, mm(g.spineW + g.jointW * 2), mm(sheetH), rgb(spine.background, PAPER));
+  }
+  if (spine?.text) {
+    const size = Math.min(spine.size ?? captionPt, spineTextSize(g.spineW, spine.size ?? captionPt) ?? 0);
+    if (size > 0) {
+      PdfBuilder.drawTextRotated(
+        page,
+        toWinAnsi(spine.text),
+        mm(g.inset + g.spineX0 + g.spineW / 2 + (size / mm(1)) * SPINE_INK_CENTRE_EM),
+        mm(g.inset + g.panelH / 2 - measure(spine.text, size) / mm(1) / 2),
+        size,
+        90,
+        rgb(spine.color, INK),
+        "F2",
+      );
+    }
+  }
 }

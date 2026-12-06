@@ -76,7 +76,8 @@ function laplacianVariance(data: Buffer, w: number, h: number): number {
   return squares / n - mean * mean;
 }
 
-function previewName(file: string): string {
+/** Where a photo's small preview lives, relative to the folder. */
+export function previewName(file: string): string {
   return path.join(".photobook", "previews", file.replace(/[/\\]/g, "__").replace(/\.jpe?g$/i, "") + ".jpg");
 }
 

@@ -47,6 +47,7 @@ import {
   type RectMm,
 } from "./spec.ts";
 import { computeCoverGeometry, type CoverGeometry } from "./coverGeometry.ts";
+import { layoutPhotoSizes, type FreeCover, type FreeElement, type FreeLayout, type FreeStop } from "./free.ts";
 import { formatDate, formatDateRange, measure, wrap } from "./text.ts";
 import { isPlottable } from "../app/mapFrame.ts";
 import { distanceKm } from "../app/ingest/geo.ts";
@@ -578,6 +579,8 @@ export type BookPage = { number: number; side: PageSide; from?: BookPageOption }
     }
   | { kind: "blank" }
   | { kind: "blank" }
+  /** A page the helper laid out itself (free.ts): its elements, and the trip's stops for map elements. */
+  | { kind: "free"; background?: string; elements: FreeElement[]; stops: FreeStop[] }
 );
 
 export type CoverPlan = {
@@ -617,6 +620,8 @@ export type CoverPlan = {
   /** `backStyle: "mosaic"` only — up to {@link MOSAIC_PHOTO_COUNT}
    * photographs, one per day where the volume has one, in day order. */
   backPhotos?: BookPhoto[];
+  /** The helper's own cover (free.ts); when set it replaces every planned panel. */
+  free?: FreeCover & { stops: FreeStop[] };
 };
 
 export type BookVolume = {
@@ -5226,6 +5231,9 @@ export function planBook(
   spec: BookSpec,
   options: BookOptions = DEFAULT_OPTIONS,
 ): Photobook {
+  // A design with its own layout: planned as usual for the title, cover text and
+  // route, then every page and the cover replaced by the helper's own (free.ts).
+  if (options.free) return freeBook(planBook(source, spec, { ...options, free: undefined }), source, spec, options.free);
   // The book's own words — headings, labels, the names of the ways of
   // travelling — in the language the owner chose. Saved translations of the
   // trip and day prose were selected before the planner reached this module.
@@ -5616,4 +5624,55 @@ export function outline(volume: BookVolume): string[] {
               : p.kind;
     return `${String(p.number).padStart(3)} ${p.side === "left" ? "L" : "R"}  ${label}`;
   });
+}
+
+/**
+ * The helper's own layout as the book (free.ts): its pages in order, padded
+ * with blank pages to Gelato's page rule, one volume, and the cover sheet
+ * measured for that page count. A photo printed under the floor resolution
+ * is a warning, as on a planned page.
+ */
+function freeBook(base: Photobook, source: BookSource, spec: BookSpec, layout: FreeLayout): Photobook {
+  const stops: FreeStop[] = source.route.map((p) => ({ lat: p.lat, lng: p.lng, label: p.location }));
+  const count = normalisePageCount(layout.pages.length, spec.pageCount);
+  const pages: BookPage[] = [];
+  for (let i = 0; i < count; i++) {
+    const number = i + 1;
+    const own = layout.pages[i];
+    pages.push(
+      own
+        ? { number, side: sideOf(number), kind: "free", background: own.background, elements: own.elements, stops }
+        : { number, side: sideOf(number), kind: "blank" },
+    );
+  }
+  const geometry = computeCoverGeometry(spec, count);
+  const first = base.volumes[0];
+  const cover: CoverPlan = {
+    ...first.cover,
+    geometry,
+    widthMm: geometry.sheetWidthMm,
+    heightMm: geometry.sheetHeightMm,
+    spineWidthMm: geometry.spineWidthMm,
+    free: { ...layout.cover, stops },
+  };
+
+  const byFile = new Map<string, BookPhoto>();
+  for (const day of source.days) for (const p of day.photos) byFile.set(p.file, p);
+  for (const p of source.titleCandidates ?? []) byFile.set(p.file, p);
+  const warnings: BookWarning[] = base.warnings.filter((w) => w.code !== "low-resolution");
+  const sizes = layoutPhotoSizes(layout.pages, layout.cover);
+  for (const [file, longestMm] of sizes) {
+    const photo = byFile.get(file);
+    if (!photo) continue;
+    const dpi = Math.round(Math.max(photo.width, photo.height) / (longestMm / 25.4));
+    if (dpi < HERO_FLOOR_DPI) {
+      warnings.push({ code: "low-resolution", photos: photo.webSrc ? [photo.webSrc] : [], detail: `${photo.label ?? file} prints at ${dpi} dpi` } as BookWarning);
+    }
+  }
+  return {
+    ...base,
+    volumes: [{ ...first, index: 1, of: 1, title: base.title, pages, interiorPages: count, spineWidthMm: geometry.spineWidthMm, cover }],
+    warnings,
+    photoCount: sizes.size,
+  };
 }

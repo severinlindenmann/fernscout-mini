@@ -13,6 +13,7 @@
 
 import { isBookLocale } from "./strings";
 import { COVER_TYPES, type CoverType } from "./spec";
+import type { FreeLayout } from "./free";
 
 /**
  * See `BookOptions.mapStyle`.
@@ -381,6 +382,8 @@ export type BookOptions = {
    * own photograph, so the two panels of a closed book read differently.
    */
   backPhoto?: string;
+  /** The helper's own pages and cover (free.ts), from a design's `layout`; replaces the planned pages. */
+  free?: FreeLayout;
 };
 
 /** See `BookOptions.titleStyle`. */

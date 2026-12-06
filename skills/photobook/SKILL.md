@@ -44,18 +44,25 @@ If the folder is unusable the tool says which field, in one sentence: fix `book.
      and run `describe` / `story` without `--helper`; they stop at a cost limit per book (`--limit`).
    - Without the OK, skip this step: the book works without it (captions from the source, chapters by place or
      moment).
-3. **Design** (free, local; yours to make): Fernscout had to ship one fixed look, here you design each book.
-   `photobook design options` prints everything the engine can do: title page styles (journal, magazine, window,
-   tone, places, fullbleed, map, grid), chapter openers (stats, typeonly, fullbleed, map), back covers (route,
-   photo, mosaic, quiet), map styles (closeup, numbered, chapters, countries, strip) with terrain and place names,
-   photo density (highlights, balanced, comprehensive), which pages (costs, charts, transport ...), cover, title
-   and back photo, focal points and per-day plans (`photobook/src/engine/options.ts`).
-   - Write a design as `{"name", "idea", "options": {...}}` and keep it: `photobook design add <folder> <file>` (it
-     names any field the engine or Gelato would refuse). Build it without choosing it:
-     `photobook build <folder> --design <name>` (into `.photobook/designs/<name>/`, with `preview.html`).
-   - Usually make **three clearly different designs**, look at their previews yourself, and show them to the owner
-     as a picks board (the `picks` skill) with a preview picture each. Their pick: `photobook design use <folder> <name>`;
-     the editor, the check and the order then print it.
+3. **Design** (free, local; yours to make): Fernscout had to ship one fixed look; here an agent designs each book,
+   so be creative. Two ways, mixable across proposals:
+   - **Planned styles**: `photobook design options` prints what the engine can lay out by itself: title page styles
+     (journal, magazine, window, tone, places, fullbleed, map, grid), chapter openers, back covers (route, photo,
+     mosaic, quiet), map styles (closeup, numbered, chapters, countries, strip) with terrain, photo density, which
+     pages, cover/title/back photo, focal points and per-day plans. A design is `{"name", "idea", "options": {...}}`.
+   - **Free layout**: add `"layout"` to a design and place every element of every page and of the cover yourself,
+     in millimetres from the trim's top-left: photos (cover-cropped, focal point, zoom), text (size, bold/italic,
+     colour, alignment, caps), colour fields, lines and maps of the trip's real route with filled countries
+     (`photobook/src/engine/free.ts`). The engine keeps the format: pages padded to Gelato's count, the two end leaves,
+     the cover sheet with the real spine and wrap. Write the layout with a small generator script, not by hand.
+   - Keep a design: `photobook design add <folder> <file>` (names any bad field, page and element). Build it without
+     choosing it: `photobook build <folder> --design <name>` (print PDFs and `preview.html` in `.photobook/designs/<name>/`).
+   - **Every option gets a preview PDF on the ticket** (owner's rule, PER-112): `photobook build <folder> --design
+     <name> --preview` makes `<name>-preview.pdf` from the small previews (a few MB, not for print); attach it with
+     `orch ticket attach <ticket> --name <book>-<letter>-<name>-preview.pdf`. Look at the pages yourself first.
+   - Usually make **three or more clearly different designs**, letters A, B, C, ..., and show them as a drafts board
+     (the `picks` skill, `drafts` app) with a picture each, the PDFs on the ticket. Their pick:
+     `photobook design use <folder> <name>`; the editor, the check and the order then print it.
    - The format is not free: only sizes and covers Gelato makes (`design options` lists them), and the owner's size
      and cover from the editor win over the design. `prepare-order` still checks pages, spine, cover and bleed.
    - A wedding starts from wedding defaults (no map or costs); a design may turn things back on.
