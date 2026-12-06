@@ -213,13 +213,15 @@ export async function quoteBook(input: QuoteInput): Promise<QuoteResult | { erro
 
 export async function submitBookPrint(
   order: BookOrder,
+  /** fernscout-mini: `draft: true` forces a draft whatever the config says. It can only make an order safer. */
+  opts: { draft?: boolean } = {},
 ): Promise<{ providerRef: string } | { error: GelatoFailure; message?: string }> {
   const key = process.env.GELATO_API_KEY;
   if (!key) return { error: "no_key" };
 
   let request;
   try {
-    request = buildGelatoRequest({ ...order, test: !isLive() });
+    request = buildGelatoRequest({ ...order, test: opts.draft === true || !isLive() });
   } catch (error) {
     console.error("gelato: could not build request:", error);
     return { error: "refused" };

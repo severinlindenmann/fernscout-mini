@@ -30,7 +30,7 @@ export type ProviderName = "dry-run" | "gelato";
 /** How a provider gets the PDF. This is the difference that matters most. */
 type FileTransfer = "fetches-from-url" | "multipart-upload";
 
-type ShippingAddress = {
+export type ShippingAddress = {
   name: string;
   line1: string;
   line2?: string;
