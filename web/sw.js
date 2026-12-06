@@ -6,12 +6,13 @@
    The page clears every cache when the reader signs out (guest-only photos and days must not stay behind).
    Caches are versioned so an update replaces them cleanly. */
 const V = 'mini-2'; /* mini-2: drops the mini-1 caches full of opaque tiles */
-const IMG = V + '-img', TILE = V + '-tile', DATA = V + '-data';
+const IMG = V + '-img', TILE = V + '-tile2' /* tile2: drops tiles kept before PER-80, some were Esri's no-data picture */, DATA = V + '-data';
+const NODATA = 2521; /* Esri's grey 'Map data not yet available' tile (PER-80): never kept, so a later visit asks again */
 const MAX = { [IMG]: 900, [TILE]: 1500 };
 
 self.addEventListener('install', e => { self.skipWaiting(); });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => !k.startsWith(V)).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => !k.startsWith(V) || k === V + '-tile').map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 const isImg = u => (/\/media\//.test(u.pathname) && u.searchParams.has('v') && u.searchParams.has('w')) || /\/figures\/.+\.svg$/.test(u.pathname);
@@ -33,7 +34,8 @@ async function cacheFirst(req, name) {
   const c = await caches.open(name), hit = await c.match(req);
   if (hit) return hit;
   const res = await fetch(req);
-  if (res.ok) store(c, req, res.clone(), name); /* opaque answers are not kept: Chrome counts each as ~7 MB */
+  if (res.ok && name === TILE) res.clone().blob().then(b => { if (b.size !== NODATA) store(c, req, new Response(b, { headers: res.headers }), name); });
+  else if (res.ok) store(c, req, res.clone(), name); /* opaque answers are not kept: Chrome counts each as ~7 MB */
   return res;
 }
 async function networkFirst(req) {
