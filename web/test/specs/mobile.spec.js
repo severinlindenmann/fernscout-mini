@@ -52,7 +52,7 @@ test('PER-77: a photo that fails during a short outage loads once the app is bac
 });
 });
 
-/* PER-71: Alle Reisen, the plan and the trips are one kind of row; a badge ('Zuletzt', 'Geplant') is never cut */
+/* PER-71: Alle Reisen, the plan and the trips are the same card (background, corners, tile, text width); a badge ('Zuletzt', 'Geplant') is never cut */
 test('PER-71: trip list rows line up and badges are not cut', async ({ page }) => {
   await blankTiles(page); await open(page);
   await page.locator('#title').first().click(); await page.waitForTimeout(900);
@@ -62,12 +62,21 @@ test('PER-71: trip list rows line up and badges are not cut', async ({ page }) =
     return {
       lefts: [...new Set(rows.map(e => Math.round(box(e).left)))], widths: [...new Set(rows.map(e => Math.round(box(e).width)))],
       tiles: [...new Set(rows.map(e => { const t = e.querySelector('img, .ph'); return t ? Math.round(box(t).left) : -1; }))],
+      bgs: [...new Set(rows.map(e => getComputedStyle(e).backgroundColor))], radii: [...new Set(rows.map(e => getComputedStyle(e).borderRadius))],
+      tileW: [...new Set(rows.map(e => Math.round(box(e.querySelector('img, .ph')).width)))],
+      textW: [...new Set(rows.map(e => Math.round(box(e.querySelector('.m, .allbtn > span')).width)))],
+      titles: [...document.querySelectorAll('#tsb .trip b, #tsb .allbtn b')].filter(b => b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1).map(b => b.textContent),
       cut: [...document.querySelectorAll('#tsb .atag, #tsb .ptag')].filter(b => b.scrollWidth > b.clientWidth + 1 || box(b).right > box(b.closest('.trip')).right).map(b => b.textContent),
     };
   });
   expect(r.lefts, 'every row starts at the same x').toHaveLength(1);
   expect(r.widths, 'every row has the same width').toHaveLength(1);
   expect(r.tiles, 'every picture tile starts at the same x').toHaveLength(1);
+  expect(r.bgs, 'every row has the same card background').toHaveLength(1);
+  expect(r.radii, 'every row has the same corners').toHaveLength(1);
+  expect(r.tileW, 'every picture tile has the same size').toHaveLength(1);
+  expect(r.textW, 'every text column is equally wide').toHaveLength(1);
+  expect(r.titles, 'no title is cut').toEqual([]);
   expect(r.cut, 'no badge is cut').toEqual([]);
 });
 
