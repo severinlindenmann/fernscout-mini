@@ -7,6 +7,7 @@ pub mod invites;
 pub mod content;
 pub mod mail;
 pub mod media;
+pub mod print;
 pub mod util;
 #[cfg(test)]
 mod tests;
@@ -412,6 +413,9 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/now", get(api::now))
         .route("/api/weather", get(api::weather))
         .route("/api/sync/inbox", get(api::inbox))
+        .route("/api/print/{id}/{file}", axum::routing::put(print::put))
+        .route("/api/print/{id}", axum::routing::delete(print::delete))
+        .route("/print/{id}/{file}", get(print::get))
         .route("/api/sync/contacts", get(contacts::get).put(contacts::put))
         .route("/api/auth/start", post(auth::start))
         .route("/api/auth/verify", post(auth::verify))

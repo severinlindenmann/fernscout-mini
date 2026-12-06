@@ -113,3 +113,36 @@ describe("ordering", () => {
     expect(sentBodies.filter((b) => b.orderType === "order")).toHaveLength(0);
   });
 });
+
+describe("the file host on travel.severin.io", () => {
+  test("uploads each PDF with the sync token and its checksum, and gives back the public links", async () => {
+    vi.unstubAllGlobals();
+    const { TravelHost } = await import("../src/order/travel");
+    const http = await import("node:http");
+    const crypto = await import("node:crypto");
+    const got: { url: string; auth: string; sha: string; bytes: Buffer }[] = [];
+    const server = http.createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const c of req) chunks.push(c as Buffer);
+      got.push({ url: req.url!, auth: req.headers.authorization!, sha: String(req.headers["x-sha256"]), bytes: Buffer.concat(chunks) });
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ expires: 4102444800 }));
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const base = `http://127.0.0.1:${(server.address() as { port: number }).port}/a/travel`;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "photobook-host-"));
+    fs.writeFileSync(path.join(dir, "book-cover.pdf"), "%PDF-1.7 cover");
+    try {
+      const host = new TravelHost(base, async () => "secret-sync-token");
+      const r = await host.publish([{ name: "book-cover.pdf", path: path.join(dir, "book-cover.pdf") }]);
+      expect(got).toHaveLength(1);
+      expect(got[0].url).toMatch(/^\/a\/travel\/api\/print\/[A-Za-z0-9_-]{32}\/book-cover\.pdf$/);
+      expect(got[0].auth).toBe("Bearer secret-sync-token");
+      expect(got[0].bytes.toString()).toBe("%PDF-1.7 cover");
+      expect(got[0].sha).toBe(crypto.createHash("sha256").update("%PDF-1.7 cover").digest("hex"));
+      expect(r.urls["book-cover.pdf"]).toBe(`${base}/print/${got[0].url.split("/")[5]}/book-cover.pdf`);
+      expect(r.expiresAt).toBe("2100-01-01T00:00:00.000Z");
+    } finally {
+      server.close();
+    }
+  });
+});

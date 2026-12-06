@@ -9,6 +9,7 @@
  *   npm run photobook -- describe <folder> [--limit 1]   AI descriptions of the candidates (Haiku)
  *   npm run photobook -- story <folder> [--limit 1] [--again]   chapter titles, intros, captions (Sonnet)
  *   npm run photobook -- prepare-order <folder> [--country CH]   build, check and price the order; nothing is sent
+ *   npm run photobook -- draft-order <folder>   the free Gelato draft order (needs prepare-order first)
  *   npm run photobook -- edit <folder> [--port 4330] [--host 127.0.0.1] [--link-host <name the owner opens>] [--ticket PER-n]
  *
  * Reads a standard photo folder (or a fernscout-mini trip), plans the book and
@@ -34,7 +35,8 @@ import { describeAll, descriptionsFor } from "./ai/describe.ts";
 import { writeStory } from "./ai/story.ts";
 import { createEditor, editorToken, loadGelatoKey, optionsFor } from "./editor/server.ts";
 import { checkReport } from "./order/check.ts";
-import { prepareOrder } from "./order/order.ts";
+import { prepareOrder, readAddress, submitDraft } from "./order/order.ts";
+import { TravelHost } from "./order/travel.ts";
 
 function fail(message: string): never {
   console.error(`photobook: ${message}`);
@@ -236,7 +238,17 @@ async function prepare(argv: string[]) {
   console.log(`Files: ${prepared.dir} (proof: book.pdf). Nothing was sent.`);
 }
 
-const commands: Record<string, (argv: string[]) => Promise<void>> = { build, clean, keep, "ai-ok": aiOk, describe, story, edit, "prepare-order": prepare };
+async function draftOrder(argv: string[]) {
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { trip: { type: "boolean", default: false } } });
+  const folder = await loadFolder(positionals, values.trip!);
+  const to = readAddress();
+  if (!to) fail("no address yet: put name, line1, postcode, city, country (CH) and email in ~/.config/photobook/address.json");
+  const record = await submitDraft(folder.dir, new TravelHost(), to!);
+  console.log(`Gelato took the draft ${record.draft!.providerRef}: it fetches and checks the files and prints nothing.`);
+  console.log(`The files' link works until ${record.draft!.expiresAt}.`);
+}
+
+const commands: Record<string, (argv: string[]) => Promise<void>> = { build, clean, keep, "ai-ok": aiOk, describe, story, edit, "prepare-order": prepare, "draft-order": draftOrder };
 loadGelatoKey();
 const [command, ...rest] = process.argv.slice(2);
 if (!commands[command ?? ""]) fail(`unknown command "${command ?? ""}". Commands: ${Object.keys(commands).join(", ")}`);
