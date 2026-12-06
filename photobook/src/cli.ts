@@ -5,6 +5,9 @@
  *   npm run photobook -- build --trip <content-dir> <trip-id> [...]
  *   npm run photobook -- clean <folder>             (or --trip ...)
  *   npm run photobook -- keep <folder> <photo>...   bring left-out photos back
+ *   npm run photobook -- ai-ok <folder> --note "<who said yes, where>"   the owner's OK to send previews
+ *   npm run photobook -- describe <folder> [--limit 1]   AI descriptions of the candidates (Haiku)
+ *   npm run photobook -- story <folder> [--limit 1] [--again]   chapter titles, intros, captions (Sonnet)
  *
  * Reads a standard photo folder (or a fernscout-mini trip), plans the book and
  * writes the print PDFs, an HTML preview and a short report to
@@ -20,8 +23,13 @@ import { renderPreview } from "./engine/preview.ts";
 import { BOOK_SIZES, type CoverType } from "./engine/spec.ts";
 import { readFolder, type PhotoFolder } from "./folder/read.ts";
 import { readTrip } from "./folder/trip.ts";
-import { toBookSource } from "./folder/source.ts";
-import { cleanFolder, cleanupLine, keepPhotos, readCandidates } from "./cleanup/clean.ts";
+import { cleanFolder, cleanupLine, keepPhotos } from "./cleanup/clean.ts";
+import { readFacts } from "./cleanup/measure.ts";
+import { aiAllowed, allowAi, assembleSource, chaptersFor, selectedPhotos } from "./assemble.ts";
+import { ClaudeClient } from "./ai/claude.ts";
+import { Budget, OverLimit } from "./ai/cost.ts";
+import { describeAll, descriptionsFor } from "./ai/describe.ts";
+import { writeStory } from "./ai/story.ts";
 
 function fail(message: string): never {
   console.error(`photobook: ${message}`);
@@ -60,9 +68,8 @@ async function build(argv: string[]) {
   const options = bookOptions(folder, values.size!, values.cover!);
   const outDir = values.out ?? path.join(folder.dir, ".photobook", "book");
   fs.mkdirSync(outDir, { recursive: true });
-  // After a clean-up, only its candidates (and photos brought back since).
-  const selected = readCandidates(folder.dir) ?? undefined;
-  const source = toBookSource(folder, { selected });
+  // After a clean-up only its candidates, with the AI descriptions and story when they exist.
+  const source = assembleSource(folder);
   const resolveFile = (file: string) => path.join(folder.dir, file);
 
   const result = await buildPhotobook({ source, options, outDir, resolveFile });
@@ -112,7 +119,77 @@ async function keep(argv: string[]) {
   console.log(`kept ${files.length}; ${kept.size} photos are now always in the book's candidates`);
 }
 
-const commands: Record<string, (argv: string[]) => Promise<void>> = { build, clean, keep };
+const AI_OPTIONS = {
+  trip: { type: "boolean", default: false },
+  limit: { type: "string" },
+  again: { type: "boolean", default: false },
+  note: { type: "string" },
+} as const;
+
+async function aiFolder(argv: string[]) {
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: AI_OPTIONS });
+  const folder = await loadFolder(positionals, values.trip!);
+  const limit = values.limit === undefined ? undefined : Number(values.limit);
+  if (limit !== undefined && !(limit > 0)) fail("--limit is a number of US dollars, like 1 or 2.50");
+  return { folder, values, budget: new Budget(folder.dir, limit) };
+}
+
+function needsOk(dir: string) {
+  if (!aiAllowed(dir)) {
+    fail(
+      "this book has no OK to send its previews to Anthropic yet. Ask the owner (orch ask), " +
+        'then record it: npm run photobook -- ai-ok <folder> --note "<who, where>"',
+    );
+  }
+}
+
+async function aiOk(argv: string[]) {
+  const { folder, values } = await aiFolder(argv);
+  if (!values.note) fail('say where the owner gave the OK: --note "PER-87 q1, 6 Dec 2026"');
+  allowAi(folder.dir, values.note!);
+  console.log(`recorded: previews of ${folder.book.title} may go to Anthropic (${values.note})`);
+}
+
+async function describe(argv: string[]) {
+  const { folder, budget } = await aiFolder(argv);
+  needsOk(folder.dir);
+  const facts = readFacts(folder.dir);
+  const files = selectedPhotos(folder).map((p) => p.file).filter((f) => facts[f]);
+  if (files.length === 0) fail("nothing measured yet: run clean first");
+  try {
+    const r = await describeAll({
+      folder: folder.dir, files, facts, language: folder.book.language, kind: folder.book.kind,
+      client: new ClaudeClient(), budget,
+      onProgress: (done, total) => process.stderr.isTTY && process.stderr.write(`\rdescribing ${done}/${total}`),
+    });
+    if (process.stderr.isTTY) process.stderr.write("\n");
+    console.log(`${r.described} described, ${r.reused} already were; $${r.spentUsd.toFixed(4)} now, $${budget.ledger.spentUsd.toFixed(4)} of $${budget.ledger.limitUsd.toFixed(2)} for this book`);
+    for (const f of r.declined) console.log(`  declined: ${f}`);
+    for (const f of r.failed) console.log(`  ! ${f.file}: ${f.problem}`);
+  } catch (error) {
+    if (error instanceof OverLimit) fail(error.message);
+    throw error;
+  }
+}
+
+async function story(argv: string[]) {
+  const { folder, values, budget } = await aiFolder(argv);
+  needsOk(folder.dir);
+  const described = descriptionsFor(folder.dir, readFacts(folder.dir), folder.book.language);
+  try {
+    const r = await writeStory(folder.dir, { book: folder.book, chapters: chaptersFor(folder), described }, new ClaudeClient(), budget, { again: values.again });
+    console.log(
+      r.reused
+        ? "story unchanged (same chapters and photos); --again writes it anew"
+        : `story written: ${Object.keys(r.story.chapters).length} chapters, ${Object.keys(r.story.captions).length} captions; $${r.spentUsd.toFixed(4)}, $${budget.ledger.spentUsd.toFixed(4)} of $${budget.ledger.limitUsd.toFixed(2)} for this book`,
+    );
+  } catch (error) {
+    if (error instanceof OverLimit) fail(error.message);
+    throw error;
+  }
+}
+
+const commands: Record<string, (argv: string[]) => Promise<void>> = { build, clean, keep, "ai-ok": aiOk, describe, story };
 const [command, ...rest] = process.argv.slice(2);
 if (!commands[command ?? ""]) fail(`unknown command "${command ?? ""}". Commands: ${Object.keys(commands).join(", ")}`);
 await commands[command](rest);
