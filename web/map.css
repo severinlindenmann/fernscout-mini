@@ -206,6 +206,7 @@ body.replaying .head.figs .party svg{animation:figwalk .42s ease-in-out infinite
 .head.figs.lookC .disc{inset:10px;background:var(--red);box-shadow:0 0 0 3px var(--bg),0 1px 4px rgba(0,0,0,.3)}
 .head.figs.lookC .disc svg,.head.figs.lookD .disc{display:none}
 .stopn{display:grid;place-items:center}
+.stopn.tap{cursor:pointer}
 .stopn b{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--bg);color:var(--ink);font:700 11px/1 var(--f);box-shadow:0 0 0 1.5px var(--sv-ink),0 1px 3px rgba(0,0,0,.2)}
 .stopn.later b{color:var(--mute);box-shadow:0 0 0 1.5px var(--sv-line-strong)}
 .stopn.cur b{background:var(--red);color:#fff;box-shadow:0 0 0 3px var(--bg),0 1px 4px rgba(0,0,0,.3);width:24px;height:24px;font-size:12px}
