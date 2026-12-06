@@ -438,9 +438,12 @@ export class PdfBuilder {
     size: number,
     color: Rgb = { r: 0, g: 0, b: 0 },
     font: FontName = "F1",
+    /** Extra space after every character, in points (letter spacing). */
+    spacing = 0,
   ) {
     page.operations.push(
       `BT /${font} ${size.toFixed(2)} Tf ${color.r} ${color.g} ${color.b} rg ` +
+        (spacing ? `${F(spacing)} Tc ` : "") +
         `${F(x)} ${F(y)} Td (${pdfString(text)}) Tj ET`,
     );
   }

@@ -24,3 +24,18 @@ describe("describe-import and story-import with --trip", () => {
     expect(() => photobook("story-import", "--trip", content, "beispielreise-2026")).toThrow(/name the answer file/);
   }, 60_000);
 });
+
+describe("build --preview", () => {
+  test("one light PDF from the small previews, no print files", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "photobook-preview-"));
+    fs.cpSync(path.join(process.cwd(), "example", "trip"), dir, { recursive: true });
+    photobook("clean", dir);
+    const out = photobook("build", dir, "--preview");
+    expect(out).toMatch(/preview: .*book-preview\.pdf \(.* MB, not for print\)/);
+    const files = fs.readdirSync(path.join(dir, ".photobook", "book", "preview"));
+    expect(files).toContain("book-preview.pdf");
+    expect(files).not.toContain("book-interior.pdf");
+    expect(files).not.toContain("book-cover.pdf");
+  }, 120_000);
+});
+

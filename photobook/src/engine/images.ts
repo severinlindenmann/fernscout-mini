@@ -1,6 +1,7 @@
 import sharp from "sharp";
 import type { Photobook } from "./plan.ts";
 import { backCoverShapes } from "./routeMap.ts";
+import { layoutPhotoSizes } from "./free.ts";
 import { requiredPixels, type BookSpec } from "./spec.ts";
 import { IMAGE_MAX_PIXELS } from "../app/validate/media";
 
@@ -83,6 +84,13 @@ function drawnSizes(book: Photobook, spec: BookSpec): Map<string, number> {
     // geometry. Sized here against the trimmed page plus its bleed rather than
     // by reaching into it: an over-estimate costs a few hundred kilobytes on
     // one image, and an under-estimate is a soft cover.
+    // The helper's own pages and cover (free.ts) at the size each photo really prints.
+    const free = layoutPhotoSizes(
+      volume.pages.flatMap((p) => (p.kind === "free" ? [{ elements: p.elements }] : [])),
+      volume.cover.free,
+    );
+    // The box's longest side; a cover crop can draw the photo wider than its box, so leave room.
+    for (const [file, size] of free) note(file, size * 1.6);
     if (volume.cover.frontPhoto) {
       note(volume.cover.frontPhoto.file, spec.size.trimWidthMm + spec.bleedMm * 2);
     }
