@@ -166,14 +166,15 @@
     const tp = map.getPane('tilePane'), lp = map.getPane('labels');
     tp.style.opacity = 0; tp.style.transition = 'opacity .5s ease'; lp.style.opacity = 0; lp.style.transition = 'opacity .5s ease';
     /* no-labels base + separate latin label layer; no-labels base only */
-    let baseL = null, labL = null;
+    let baseL = null, labL = null, full = false;
     map.setBase = () => {
       [baseL, labL].forEach(l => l && l.remove());baseL = labL = null;
       const th = isDark() ? 'Dark_Gray' : 'Light_Gray';
       /* crossOrigin: Esri sends CORS, so sw.js caches real tiles; without it each opaque tile counts ~7 MB of storage in Chrome (QuotaExceededError) */
-      const common = { crossOrigin: '', minZoom: 4, maxZoom: 15, /* detail from zoom 4, also during the replay (owner, 29 Nov) */ maxNativeZoom: 16, detectRetina: false, noWrap: true, keepBuffer: 1, updateWhenIdle: true };
+      const common = { crossOrigin: '', minZoom: full ? 1 : 4, maxZoom: 15, /* detail from zoom 4, also during the replay (owner, 29 Nov) */ maxNativeZoom: 16, detectRetina: false, noWrap: true, keepBuffer: 1, updateWhenIdle: true };
       baseL = new BaseTiles(ESRI(th + '_Base'), { ...common, ...(M.LOOK ? { updateWhenIdle: false, updateInterval: 150, keepBuffer: 4 } : {}), opacity: 0.7, attribution: M.LOOK ? 'Esri, HERE, Garmin, © OpenStreetMap, GIS User Community' : 'Esri' }).addTo(map);
-      labL = L.tileLayer(ESRI(th + '_Reference'), { ...common, minZoom: 13, pane: 'labels' }).addTo(map);
+      /* PER-63: on the full base map (Alle Reisen) the country names show from the world view on */
+      labL = L.tileLayer(ESRI(th + '_Reference'), { ...common, minZoom: full ? 1 : 13, pane: 'labels' }).addTo(map);
     };
     map.setBase();
     /* FERN-43: the replay asks for map tiles ahead of the camera, else at 4x on a slow link the new ground shows grey.
@@ -201,18 +202,21 @@
       attr.setAttribute('aria-label', attr.textContent);
     }
     const fade = () => {
-      const o = Math.max(0, Math.min(1, (map.getZoom() - 4.25) / 1));
+      const o = full ? 1 : Math.max(0, Math.min(1, (map.getZoom() - 4.25) / 1));
       tp.style.opacity = o; lp.style.opacity = o; if (attr) attr.style.opacity = o;
     };
     map.on('zoom zoomend', fade); fade();
     const geo = await M.world();
     const landR = L.canvas({ pane: 'land', padding: 0.5 });
+    /* PER-63: the visited tint above the tiles of the full base map, under the labels */
+    map.createPane('tint').style.zIndex = 255; map.getPane('tint').style.pointerEvents = 'none';
+    const tintR = L.canvas({ pane: 'tint', padding: 0.5 });
     /* FERN-36 draft: the country layer (outlines, visited tint) is for the overview; it fades out between zoom 7 and 8.5,
        so close up there is no stale or reddish canvas during the replay's camera moves. The route canvas is redrawn on
        every frame of a zoom flight instead of being stretched until the flight ends. */
     if (M.LOOK) {
       const landP = map.getPane('land'); landP.style.transition = 'opacity .25s linear';
-      const fade = () => { const z = map.getZoom(); landP.style.opacity = String(Math.max(0, Math.min(1, (8.5 - z) / 1.5))); };
+      const fade = () => { const z = map.getZoom(); landP.style.opacity = map.getPane('tint').style.opacity = String(Math.max(0, Math.min(1, (8.5 - z) / 1.5))); };
       map.on('zoom zoomend', fade); fade();
       let rq = 0; map.on('zoom', () => { if (map._animatingZoom || rq) return; rq = requestAnimationFrame(() => { rq = 0; const r = map.options.renderer; if (r && r._map) r._reset(); }); });
     }
@@ -238,8 +242,20 @@
         wrapL = L.geoJSON(wf, { pane: 'land', renderer: landR, interactive: false, style }).addTo(map);
       } else if (!on && wrapL) { wrapL.remove(); wrapL = null; }
     };
-    map.setVisited = (cur, all, mode) => { state.cur = new Set(cur || []); state.all = new Set(all || cur || []); state.mode = mode || null; land.setStyle(style); if (wrapL) wrapL.setStyle(style); };
-    map.restyle = () => { map.setBase(); land.setStyle(style); if (wrapL) wrapL.setStyle(style); };
+    map.setVisited = (cur, all, mode) => { state.cur = new Set(cur || []); state.all = new Set(all || cur || []); state.mode = mode || null; land.setStyle(style); if (wrapL) wrapL.setStyle(style); if (tintL) tintL.setStyle(tint); };
+    map.restyle = () => { map.setBase(); land.setStyle(style); if (wrapL) wrapL.setStyle(style); if (tintL) tintL.setStyle(tint); };
+    /* PER-63 (draft 4A): a full base map with country names at every zoom, for Alle Reisen. The tiles cover the land
+       layer (it stays below as the map when tiles do not load), so the visited countries are tinted on a layer above them. */
+    let tintL = null;
+    const tint = f => {
+      const cc = N2A[+f.id], acc = M.accent(), on = state.cur.has(cc) ? 0.32 : state.all.has(cc) ? 0.15 : 0;
+      return { stroke: false, fillColor: acc, fillOpacity: on };
+    };
+    map.setFull = on => {
+      if (!!on === full) return; full = !!on; map.setBase(); fade();
+      if (full) tintL = L.geoJSON(geo, { pane: 'tint', renderer: tintR, interactive: false, style: tint }).addTo(map);
+      else if (tintL) { tintL.remove(); tintL = null; }
+    };
     map._mini = { p: M.palette(false) };
     return map;
   };

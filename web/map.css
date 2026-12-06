@@ -283,12 +283,19 @@ body.allv #panel,body.allv #ctl,body.allv #scrub,body.allv #ourtime,body.allv #r
 /* PER-23: every trip in a list by year, the lower half on the phone, a column on the right on the desktop; one tap opens */
 #allui .alllist{pointer-events:auto;position:absolute;left:0;right:0;bottom:0;height:50vh;overflow-y:auto;background:var(--sv-bg);border-radius:14px 14px 0 0;box-shadow:0 -2px 16px rgba(0,0,0,.25);padding:4px 12px calc(16px + env(safe-area-inset-bottom))}
 #allui .alllist h3{font-size:1rem;color:var(--sv-muted);margin:16px 4px 8px;font-weight:600}
-@media (min-width:900px){#allui .alllist{left:auto;top:0;width:420px;height:auto;border-radius:0;padding-top:80px}#allui .allbar{left:24px;right:444px}}
-.allcard{width:100%;margin-bottom:8px;display:flex;align-items:center;gap:10px;padding:10px;border:0;border-radius:14px;background:var(--sv-surface);color:var(--sv-ink);text-align:left;font:inherit;cursor:pointer;box-shadow:0 0 0 2px transparent}
-.allcard.sel{box-shadow:0 0 0 2px var(--red)}
-.allcard img,.allcard .ph{flex:none;width:64px;height:64px;border-radius:8px;object-fit:cover;background:var(--sv-surface-2);display:grid;place-items:center;color:var(--sv-muted)}
-.allcard .t{flex:1;min-width:0;display:flex;flex-direction:column}.allcard .t b{font-size:1.0625rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.allcard .t small{color:var(--sv-muted);font-size:.9375rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.allcard .chev{flex:none;color:var(--sv-muted);display:grid;place-items:center}
+@media (min-width:900px){#allui .alllist{left:auto;top:0;width:420px;height:auto;border-radius:0;padding-top:8px}#allui .allbar{left:24px;right:444px}}
+/* PER-63 (draft 4C): photo cards by year, two in a row; name and days on the photo */
+#allui .alllist h3 span{font-weight:500}
+.allgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.allcard{position:relative;aspect-ratio:4/3;min-width:0;padding:0;overflow:hidden;border:0;border-radius:12px;background:var(--sv-surface-2);color:#fff;text-align:left;font:inherit;cursor:pointer;box-shadow:0 0 0 2px transparent}
+.allcard.sel{box-shadow:0 0 0 3px var(--red)}
+.allcard img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .3s ease}
+@media (hover:hover){.allcard:hover img{transform:scale(1.04)}}
+.allcard .ph{position:absolute;inset:0;display:grid;place-items:center;padding-bottom:28px;color:var(--sv-muted)}
+.allcard .t{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;padding:24px 10px 8px;background:linear-gradient(transparent,rgba(0,0,0,.66))}
+.allcard .t b{font-size:.9375rem;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.allcard .t small{font-size:.8125rem;line-height:1.3;opacity:.92}
+.allcard.nc{color:var(--sv-ink)}.allcard.nc .t{background:none}
 .allpin{background:none;border:0}
 .allpin .ap{position:absolute;inset:0;border-radius:50%;overflow:hidden;background:var(--sv-surface);box-shadow:0 0 0 3px var(--sv-surface),0 2px 8px rgba(0,0,0,.3);display:grid;place-items:center;color:var(--sv-muted)}
 .allpin .ap img{width:100%;height:100%;object-fit:cover}
@@ -346,7 +353,6 @@ html.lk .atag,html.lk .ptag{text-transform:none;letter-spacing:0;font-size:.6875
 html.lk .atag{background:color-mix(in srgb,var(--sv-accent,var(--red)) 14%,transparent);color:color-mix(in srgb,var(--sv-accent,var(--red)) 62%,var(--sv-text))} /* mixed with the text colour: 4.5:1 in light and dark (axe) */
 @media (min-width:900px){html.lk .trip img,html.lk .trip .ph{width:64px;height:64px}html.lk .skt,html.lk .trip .skt .sk{width:72px;height:48px}html.lk .tsbody{padding:0 20px 24px}}
 /* Alle Reisen cards: dates may take a second line instead of being cut */
-.allcard .t small{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 /* map credit: wraps instead of being cut */
 html.lk .leaflet-control-attribution{white-space:normal;text-overflow:clip;max-width:min(300px,calc(100vw - 180px))}
 /* badges always on their own small line under the title, outside the clamped title so they are never cut (PER-71) */

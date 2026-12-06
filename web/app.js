@@ -1999,41 +1999,71 @@
     stopReplay(); clearOverlays(); if (tripsLayer) { tripsLayer.remove(); tripsLayer = null; }
     mapMode = 'all'; allBack = TRIP && TRIP.id; document.body.classList.add('allv');
     const trips = INDEX.trips.filter(allDone), cc = [...new Set(trips.flatMap(t => t.countries || []))];
-    map.setMinZoom(1); map.setWrap(true); map.setVisited([], cc, 'tint2'); /* FERN-43: tint the visited countries, as the legend says */
+    map.setMinZoom(1); map.setWrap(true); map.setFull(true); map.setVisited([], cc, 'tint2'); /* FERN-43: tint the visited countries, as the legend says */
     allLayer = L.layerGroup().addTo(map);
     const pins = {}, spots = [];
     trips.forEach(tr => {
       const R = ROUTES[tr.id]; if (!R || R.length < 1) return;
       spots.push({ tr, ll: tr.center ? L.latLng(tr.center) : tripArea(R).getCenter() });
     });
-    /* pins closer than 52 px become one pin with a count; tapping it zooms in until they part */
+    /* PER-63 (draft 4A): trips whose bubbles would touch become one photo bubble with a count (the newest trip's
+       cover); tapping it zooms in until they part. Groups merge until no two bubbles touch, so Europe reads as a few
+       bubbles instead of a pile of pins and cut names. */
     const pinLayer2 = L.layerGroup().addTo(allLayer);
+    const labW = tr => 20 + 8 * plain(tr.title).length;
+    const pinBox = g => [g.pt.x - 26, g.pt.y - 26, g.pt.x + 26, g.pt.y + 26];
+    const labBox = g => { const w = labW(g.items[0].tr); return [g.pt.x - w / 2 + g.shift, g.pt.y + 24, g.pt.x + w / 2 + g.shift, g.pt.y + 52]; };
+    const hit = (p, q) => p[0] < q[2] + 4 && q[0] < p[2] + 4 && p[1] < q[3] + 4 && q[1] < p[3] + 4;
     const drawPins = () => {
       pinLayer2.clearLayers(); Object.keys(pins).forEach(k => delete pins[k]);
-      const groups = [];
-      spots.forEach(s => { const pt = map.latLngToLayerPoint(s.ll); const g = s.tr.id !== allSel && groups.find(g => !g.sel && g.pt.distanceTo(pt) < 52); if (g) g.items.push(s); else groups.push({ pt, items: [s], sel: s.tr.id === allSel }); });
+      const groups = spots.map(s => ({ pts: [map.latLngToContainerPoint(s.ll)], items: [s], sel: s.tr.id === allSel }));
+      groups.forEach(g => { g.pt = g.pts[0]; });
+      for (let merged = true; merged;) {
+        merged = false;
+        for (let i = 0; i < groups.length && !merged; i++) for (let j = i + 1; j < groups.length && !merged; j++) {
+          const a = groups[i], b = groups[j]; if (a.sel || b.sel || !hit(pinBox(a), pinBox(b))) continue;
+          a.items.push(...b.items); a.pts.push(...b.pts); a.pt = a.pts.reduce((p, q) => p.add(q), L.point(0, 0)).divideBy(a.pts.length);
+          groups.splice(j, 1); merged = true;
+        }
+      }
+      /* a single trip shows its name below the bubble unless the name would touch another bubble or name; near the
+         edge of the free map part the name moves inwards instead of being cut */
+      const right = map.getSize().x - (desktop() ? 436 : 8), shown = [];
       groups.forEach(g => {
+        g.shift = 0; g.lab = false; if (g.items.length > 1) return;
+        const w = labW(g.items[0].tr), x = g.pt.x;
+        if (x - w / 2 < 8) g.shift = 8 - (x - w / 2); else if (x + w / 2 > right) g.shift = right - (x + w / 2);
+        const lb = labBox(g);
+        g.lab = groups.every(o => o === g || !hit(lb, pinBox(o))) && shown.every(o => !hit(lb, labBox(o)));
+        if (g.lab) shown.push(g);
+      });
+      groups.forEach(g => {
+        g.items.sort((a, b) => (b.tr.from || '').localeCompare(a.tr.from || ''));
         const first = g.items[0].tr, many = g.items.length > 1, cov = first.cover ? Mini.img(first.cover, 160) : '';
-        const ll = many ? L.latLngBounds(g.items.map(s => s.ll)).getCenter() : g.items[0].ll;
-        const m = L.marker(ll, { zIndexOffset: g.sel ? 1600 : 800, keyboard: true, title: many ? g.items.map(s => clean(s.tr.title)).join(', ') : clean(first.title), icon: L.divIcon({ className: 'allpin' + (many ? ' many' : '') + (!many && allSel === first.id ? ' sel' : ''), iconSize: [40, 40], iconAnchor: [20, 20],
-          html: `<span class="ap">${cov ? `<img alt="" src="${esc(cov)}">` : I('map-pin', 18)}</span>${many ? `<span class="an">${g.items.length}</span>` : `<span class="al">${clean(first.title)}</span>`}` }) });
+        const ll = many ? map.containerPointToLatLng(g.pt) : g.items[0].ll, shift = g.shift;
+        const m = L.marker(ll, { zIndexOffset: g.sel ? 1600 : 800, keyboard: true, title: many ? g.items.map(s => plain(s.tr.title)).join(', ') : plain(first.title), icon: L.divIcon({ className: 'allpin' + (many ? ' many' : '') + (!many && allSel === first.id ? ' sel' : ''), iconSize: [40, 40], iconAnchor: [20, 20],
+          html: `<span class="ap">${cov ? `<img alt="" src="${esc(cov)}">` : I('map-pin', 18)}</span>${many ? `<span class="an">${g.items.length}</span>` : g.lab || g.sel ? `<span class="al"${shift ? ` style="margin-left:${Math.round(shift)}px"` : ''}>${clean(first.title)}</span>` : ''}` }) });
         m.on('click', () => {
           if (!many) { allPick(first.id, true); return; }
-          const b = L.latLngBounds(g.items.flatMap(s => ROUTES[s.tr.id]));
-          const z = Math.min(map.getBoundsZoom(b, false, L.point(80, 240)), 12);
-          if (z > map.getZoom() + 0.5) fitB(b, { fly: true, duration: .8, maxZoom: 12, pads: allPads() });
+          const b = L.latLngBounds(g.items.map(s => s.ll));
+          const z = Math.min(map.getBoundsZoom(b, false, L.point(120, 240)), 10);
+          if (z > map.getZoom() + 0.5) fitB(b, { fly: true, duration: .8, maxZoom: 10, pads: allPads() });
           else allPick(first.id, true);
         });
         g.items.forEach(s => { pins[s.tr.id] = m; });
         m.addTo(pinLayer2);
       });
     };
-    map.on('zoomend', drawPins); allLayer._off = () => map.off('zoomend', drawPins); allLayer._redraw = drawPins; drawPins();
+    map.on('zoomend moveend', drawPins); allLayer._off = () => map.off('zoomend moveend', drawPins); allLayer._redraw = drawPins; drawPins();
     const n = trips.length, k = cc.length;
     let ui = $('#allui'); if (ui) ui.remove(); ui = document.createElement('div'); ui.id = 'allui';
-    const card = tr => `<button class="allcard" data-id="${esc(tr.id)}" data-y="${esc((tr.from || '').slice(0, 4))}">${tr.cover ? `<img alt="" src="${esc(Mini.img(tr.cover, 160))}">` : `<span class="ph">${I('map-pin', 18)}</span>`}<span class="t"><b>${clean(tr.title)}</b><small>${esc(rangeTxt(tr.from, tripTo(tr)))}${(tr.countries || []).length ? ' <span class="nw">· ' + (tr.countries || []).map(cName).join(', ') + '</span>' : ''}</small></span><span class="chev">${I('chevron-right', 20, 2)}</span></button>`;
+    /* PER-63 (draft 4C): the list as photo cards by year, two in a row; the name without the year of its heading */
+    const card = (tr, y) => {
+      const to = tripTo(tr), name = plain(tr.title).replace(new RegExp('\\s+' + y + '$'), '') || plain(tr.title);
+      return `<button class="allcard${tr.cover ? '' : ' nc'}" data-id="${esc(tr.id)}" data-y="${esc(y)}" aria-label="${esc(plain(tr.title) + ', ' + rangeTxt(tr.from, to))}">${tr.cover ? `<img alt="" loading="lazy" src="${esc(Mini.img(tr.cover, 640))}">` : `<span class="ph">${I('map-pin', 22)}</span>`}<span class="t"><b>${esc(name)}</b><small>${esc(t('nDays', nDays(tr.from, to)))}</small></span></button>`;
+    };
     const years = [...new Set(trips.map(tr => (tr.from || '').slice(0, 4)).filter(Boolean))].sort().reverse();
-    const list = `<div class="alllist" id="allstrip">${years.map(y => `<h3>${y}</h3>` + trips.filter(tr => (tr.from || '').startsWith(y)).map(card).join('')).join('')}</div>`;
+    const list = `<div class="alllist" id="allstrip">${years.map(y => { const ys = trips.filter(tr => (tr.from || '').startsWith(y)); return `<h3>${y} <span>· ${ys.length}</span></h3><div class="allgrid">${ys.map(tr => card(tr, y)).join('')}</div>`; }).join('')}</div>`;
     ui.innerHTML = `<div class="allbar"><button class="btn light" id="allX">${I('arrow-left', 18, 2)}<span>${esc(t('back'))}</span></button>
         <div class="allh"><b>${esc(t('allT'))}</b><small>${esc(t('nTrips', n))} · ${esc(t('nLands', k))}</small></div>
         <div class="alleg"><span><i class="lv"></i>${esc(t('visited'))}</span><span><i class="ls"></i>${esc(t('selected'))}</span></div></div>
@@ -2045,7 +2075,8 @@
     if (spots.length) fitB(L.latLngBounds(spots.map(sp => sp.ll)), { fly: true, duration: 1, maxZoom: 5, pads: allPads() });
   }
   /* the map part left free by the bar on top and the list (below on the phone, to the right on the desktop) */
-  const allPads = () => desktop() ? { tl: [40, 90], br: [440, 40] } : { tl: [30, 90], br: [30, Math.round(innerHeight * 0.5) + 20] };
+  /* PER-63: room for a bubble (and its name) at the edges, so none sits half under the list */
+  const allPads = () => desktop() ? { tl: [70, 100], br: [490, 70] } : { tl: [44, 100], br: [44, Math.round(innerHeight * 0.5) + 44] };
   function allPick(id, fromMap) {
     if (!allLayer) return; allSel = id; const tr = INDEX.trips.find(x => x.id === id); if (!tr) return;
     allLayer._redraw();
@@ -2056,7 +2087,7 @@
   }
   function closeAll(openId) {
     if (allLayer) { allLayer._off(); allLayer.remove(); allLayer = null; } allSel = null; const ui = $('#allui'); if (ui) ui.remove();
-    document.body.classList.remove('allv'); map.setWrap(false);
+    document.body.classList.remove('allv'); map.setWrap(false); map.setFull(false);
     openTrip(openId || allBack || LIVE);
   }
   /* ==================== HEADER, MAP PER TAB, DESKTOP ==================== */
