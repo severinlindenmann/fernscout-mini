@@ -21,6 +21,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--sea);color:var(-
 html.tw *{transition:background-color .28s,color .28s,border-color .28s,fill .28s,stroke .28s!important}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0;text-align:left}
 button:focus-visible,input:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+:is(h1,h2)[tabindex="-1"]:focus-visible{outline:0} /* PER-59: a dialog heading gets focus only to be read out; Tab never lands there */
 svg{flex:none;display:block}
 h1,h2,h3,p{margin:0}
 .muted{color:var(--mute)}

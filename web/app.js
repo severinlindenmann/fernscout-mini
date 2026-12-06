@@ -151,15 +151,15 @@
     },
   };
   /* FERN-36: words the map draft added, and words that were written into the code in German */
-  Object.assign(T.de, { replayL: 'Rückblick', nowBtn: 'Jetzt', toHere: 'Zum aktuellen Ort', allDaysL: 'Zurück zu allen Tagen', allDays: 'Alle Tage', shareDay: 'Diesen Tag teilen', beforeAfter: 'Vor und nach der Reise', yearH: 'Jahr', codeSent: m => `Wir haben einen Code an <b>${m}</b> geschickt. Du kannst auch einfach auf den Link in der Mail tippen.`, codeLbl: 'Code aus der Mail', signInB: 'Anmelden', resendB: 'Code nochmals schicken', otherMail: 'Andere Adresse', welcomeBack: (n, m) => `Willkommen zurück, <b>${n}</b>. Deine Anmeldung ist abgelaufen. Wir schicken dir einen neuen Link an ${m}.`, newLinkB: 'Neuen Link schicken', notMe: n => `Nicht ${n}?`, emailL: 'E-Mail', mailPh: 'name@beispiel.ch', sendCodeB: 'Code schicken', codeFine: 'Du bekommst einen Code per Mail und bleibst danach ein Jahr angemeldet.', codeOnWay: 'Neuer Code ist unterwegs.', resendIn: n => `Nochmals schicken (${n} s)`, lastInC: c => `Zuletzt in ${c}`, ourTitle: (wd, d) => `Bei uns: ${wd}, ${d}`, ourAria: (p, tm, d) => `Bei uns in ${p} ist es ${tm}, ${d}`, grabL: 'Fenster aufziehen', spendCourse: 'Ausgaben im Verlauf', spendPerDay: 'Ausgaben pro Tag', dayW: 'Tag', timeline: 'Zeitleiste', wWind: 'Wind', wRain: 'Regen', wRise: 'Aufgang', wSet: 'Untergang', wxAhead: 'Was uns erwartet', planWx: (d, n) => `Übliches Wetter an den Orten der Weltreise 2027, ab ${d} · noch ${n} ${pl(n, 'Tag', 'Tage')}. Regen = Chance auf einen Regentag.`, morePlaces: n => `und ${n} weitere Orte`, perDayL: 'Pro Tag', planPerDay: 'Geplant pro Tag', planned: 'Geplant', planStart: n => `Start 1. März 2027 · noch ${n} ${pl(n, 'Tag', 'Tage')}`, tripsH: 'Unsere Reisen', tripsSince: (n, y) => `${n} ${pl(n, 'Reise', 'Reisen')} seit ${y}`, tagOn: 'Unterwegs', tagLast: 'Zuletzt', liveAgo: n => `vor ${n} Std. hier`, dayIn: (i, n) => `Tag ${i} von ${n}`, speedL: n => `Tempo ${n}-fach, tippen zum Ändern`, accL: n => `Konto: ${n}`,
+  Object.assign(T.de, { replayL: 'Rückblick', nowBtn: 'Jetzt', toHere: 'Zum aktuellen Ort', allDaysL: 'Zurück zu allen Tagen', allDays: 'Alle Tage', shareDay: 'Diesen Tag teilen', beforeAfter: 'Vor und nach der Reise', yearH: 'Jahr', codeSent: m => `Wir haben einen Code an <b>${m}</b> geschickt. Du kannst auch einfach auf den Link in der Mail tippen.`, codeLbl: 'Code aus der Mail', signInB: 'Anmelden', resendB: 'Code nochmals schicken', otherMail: 'Andere Adresse', welcomeBack: (n, m) => `Willkommen zurück, <b>${n}</b>. Deine Anmeldung ist abgelaufen. Wir schicken dir einen neuen Link an ${m}.`, newLinkB: 'Neuen Link schicken', notMe: n => `Nicht ${n}?`, emailL: 'E-Mail', mailPh: 'name@beispiel.ch', sendCodeB: 'Code schicken', codeFine: 'Du bekommst einen Code per Mail und bleibst danach ein Jahr angemeldet.', codeOnWay: 'Neuer Code ist unterwegs.', resendIn: n => `Nochmals schicken (${n} s)`, lastInC: c => `Zuletzt in ${c}`, ourTitle: (wd, d) => `Bei uns: ${wd}, ${d}`, ourAria: (p, tm, d) => `Bei uns in ${p} ist es ${tm}, ${d}`, grabL: 'Fenster aufziehen', spendCourse: 'Ausgaben im Verlauf', spendPerDay: 'Ausgaben pro Tag', dayW: 'Tag', timeline: 'Zeitleiste', wWind: 'Wind', wRain: 'Regen', wRise: 'Aufgang', wSet: 'Untergang', wxAhead: 'Was uns erwartet', planWx: (d, n) => `Übliches Wetter an den Orten der Weltreise 2027, ab ${d} · noch ${n} ${pl(n, 'Tag', 'Tage')}. Regen = Chance auf einen Regentag.`, morePlaces: n => `und ${n} weitere Orte`, perDayL: 'Pro Tag', bookedH: 'Im Voraus gebucht', bookedOf: x => `davon ${x} im Voraus gebucht`, planPerDay: 'Geplant pro Tag', planned: 'Geplant', planStart: n => `Start 1. März 2027 · noch ${n} ${pl(n, 'Tag', 'Tage')}`, tripsH: 'Unsere Reisen', tripsSince: (n, y) => `${n} ${pl(n, 'Reise', 'Reisen')} seit ${y}`, tagOn: 'Unterwegs', tagLast: 'Zuletzt', liveAgo: n => `vor ${n} Std. hier`, dayIn: (i, n) => `Tag ${i} von ${n}`, speedL: n => `Tempo ${n}-fach, tippen zum Ändern`, accL: n => `Konto: ${n}`,
     allMap: 'Alle Reisen auf der Karte', allMapSub: 'Alle Länder, in denen wir waren', allT: 'Alle Reisen', back: 'Zurück', nTrips: n => `${n} ${pl(n, 'Reise', 'Reisen')}`, nLands: n => `${n} ${pl(n, 'Land', 'Länder')}`,
     visited: 'Besucht', selected: 'Ausgewählt', openT: 'Öffnen', openTrip: 'Reise öffnen', sameTime: 'gleiche Zeit wie bei dir', tzDiff: (h, ahead) => `${h} Std. ${ahead ? 'weiter' : 'zurück'} als bei dir`, mapOf: s => s ? `Karte: ${s}` : 'Karte', mapRole: 'Karte',
     daysNew: n => `${n} ${pl(n, 'neuer Tag', 'neue Tage')}`, daysChg: n => `${n} ${pl(n, 'Tag geändert', 'Tage geändert')}` });
-  Object.assign(T.en, { replayL: 'Replay', nowBtn: 'Now', toHere: 'To the current place', allDaysL: 'Back to all days', allDays: 'All days', shareDay: 'Share this day', beforeAfter: 'Before and after the trip', yearH: 'Year', codeSent: m => `We sent a code to <b>${m}</b>. You can also just tap the link in the mail.`, codeLbl: 'Code from the mail', signInB: 'Sign in', resendB: 'Send the code again', otherMail: 'Other address', welcomeBack: (n, m) => `Welcome back, <b>${n}</b>. Your sign-in has expired. We will send a new link to ${m}.`, newLinkB: 'Send a new link', notMe: n => `Not ${n}?`, emailL: 'Email', mailPh: 'name@example.com', sendCodeB: 'Send code', codeFine: 'You get a code by mail and then stay signed in for a year.', codeOnWay: 'A new code is on its way.', resendIn: n => `Send again (${n} s)`, lastInC: c => `Last in ${c}`, ourTitle: (wd, d) => `With us: ${wd}, ${d}`, ourAria: (p, tm, d) => `In ${p} it is ${tm} for us, ${d}`, grabL: 'Open the panel', spendCourse: 'Spending over time', spendPerDay: 'Spending per day', dayW: 'Day', timeline: 'Timeline', wWind: 'Wind', wRain: 'Rain', wRise: 'Sunrise', wSet: 'Sunset', wxAhead: 'What awaits us', planWx: (d, n) => `Typical weather at the places of the 2027 world trip, from ${d} · ${n} ${pl(n, 'day', 'days')} to go. Rain = chance of a rainy day.`, morePlaces: n => `and ${n} more places`, perDayL: 'Per day', planPerDay: 'Planned per day', planned: 'Planned', planStart: n => `Starts 1 March 2027 · ${n} ${pl(n, 'day', 'days')} to go`, tripsH: 'Our trips', tripsSince: (n, y) => `${n} ${pl(n, 'trip', 'trips')} since ${y}`, tagOn: 'On the road', tagLast: 'Last', liveAgo: n => `here ${n} h ago`, dayIn: (i, n) => `Day ${i} of ${n}`, speedL: n => `Speed ${n}×, tap to change`, accL: n => `Account: ${n}`,
+  Object.assign(T.en, { replayL: 'Replay', nowBtn: 'Now', toHere: 'To the current place', allDaysL: 'Back to all days', allDays: 'All days', shareDay: 'Share this day', beforeAfter: 'Before and after the trip', yearH: 'Year', codeSent: m => `We sent a code to <b>${m}</b>. You can also just tap the link in the mail.`, codeLbl: 'Code from the mail', signInB: 'Sign in', resendB: 'Send the code again', otherMail: 'Other address', welcomeBack: (n, m) => `Welcome back, <b>${n}</b>. Your sign-in has expired. We will send a new link to ${m}.`, newLinkB: 'Send a new link', notMe: n => `Not ${n}?`, emailL: 'Email', mailPh: 'name@example.com', sendCodeB: 'Send code', codeFine: 'You get a code by mail and then stay signed in for a year.', codeOnWay: 'A new code is on its way.', resendIn: n => `Send again (${n} s)`, lastInC: c => `Last in ${c}`, ourTitle: (wd, d) => `With us: ${wd}, ${d}`, ourAria: (p, tm, d) => `In ${p} it is ${tm} for us, ${d}`, grabL: 'Open the panel', spendCourse: 'Spending over time', spendPerDay: 'Spending per day', dayW: 'Day', timeline: 'Timeline', wWind: 'Wind', wRain: 'Rain', wRise: 'Sunrise', wSet: 'Sunset', wxAhead: 'What awaits us', planWx: (d, n) => `Typical weather at the places of the 2027 world trip, from ${d} · ${n} ${pl(n, 'day', 'days')} to go. Rain = chance of a rainy day.`, morePlaces: n => `and ${n} more places`, perDayL: 'Per day', bookedH: 'Booked ahead', bookedOf: x => `${x} of it booked ahead`, planPerDay: 'Planned per day', planned: 'Planned', planStart: n => `Starts 1 March 2027 · ${n} ${pl(n, 'day', 'days')} to go`, tripsH: 'Our trips', tripsSince: (n, y) => `${n} ${pl(n, 'trip', 'trips')} since ${y}`, tagOn: 'On the road', tagLast: 'Last', liveAgo: n => `here ${n} h ago`, dayIn: (i, n) => `Day ${i} of ${n}`, speedL: n => `Speed ${n}×, tap to change`, accL: n => `Account: ${n}`,
     allMap: 'All trips on the map', allMapSub: 'Every country we have been to', allT: 'All trips', back: 'Back', nTrips: n => `${n} ${pl(n, 'trip', 'trips')}`, nLands: n => `${n} ${pl(n, 'country', 'countries')}`,
     visited: 'Visited', selected: 'Selected', openT: 'Open', openTrip: 'Open trip', sameTime: 'same time as you', tzDiff: (h, ahead) => `${h} h ${ahead ? 'ahead of' : 'behind'} you`, mapOf: s => s ? `Map: ${s}` : 'Map', mapRole: 'Map',
     daysNew: n => `${n} new ${pl(n, 'day', 'days')}`, daysChg: n => `${n} ${pl(n, 'day', 'days')} changed` });
-  Object.assign(T.hu, { replayL: 'Visszatekintés', nowBtn: 'Most', toHere: 'Az aktuális helyre', allDaysL: 'Vissza az összes naphoz', allDays: 'Összes nap', shareDay: 'Nap megosztása', beforeAfter: 'Az utazás előtt és után', yearH: 'Év', codeSent: m => `Kódot küldtünk ide: <b>${m}</b>. A levélben lévő linkre is koppinthatsz.`, codeLbl: 'Kód a levélből', signInB: 'Bejelentkezés', resendB: 'Kód újraküldése', otherMail: 'Másik cím', welcomeBack: (n, m) => `Üdv újra, <b>${n}</b>! A bejelentkezésed lejárt. Új linket küldünk ide: ${m}.`, newLinkB: 'Új link küldése', notMe: n => `Nem ${n} vagy?`, emailL: 'E-mail', mailPh: 'nev@pelda.hu', sendCodeB: 'Kód küldése', codeFine: 'E-mailben kapsz egy kódot, utána egy évig bejelentkezve maradsz.', codeOnWay: 'Úton van az új kód.', resendIn: n => `Újraküldés (${n} mp)`, lastInC: c => `Utoljára: ${c}`, ourTitle: (wd, d) => `Nálunk: ${wd}, ${d}`, ourAria: (p, tm, d) => `${p}: nálunk most ${tm} van, ${d}`, grabL: 'Panel kinyitása', spendCourse: 'Kiadások alakulása', spendPerDay: 'Napi kiadások', dayW: 'Nap', timeline: 'Idővonal', wWind: 'Szél', wRain: 'Eső', wRise: 'Napkelte', wSet: 'Napnyugta', wxAhead: 'Ami vár ránk', planWx: (d, n) => `Szokásos időjárás a 2027-es világkörüli út helyszínein, kezdés: ${d} · még ${n} nap. Eső = az esős nap esélye.`, morePlaces: n => `és még ${n} hely`, perDayL: 'Naponta', planPerDay: 'Tervezett napi összeg', planned: 'Tervezett', planStart: n => `Indulás: 2027. március 1. · még ${n} nap`, tripsH: 'Utazásaink', tripsSince: (n, y) => `${n} utazás ${y} óta`, tagOn: 'Úton', tagLast: 'Utoljára', liveAgo: n => `${n} órája itt`, dayIn: (i, n) => `${i}. nap / ${n}`, speedL: n => `Sebesség ${n}×, koppints a váltáshoz`, accL: n => `Fiók: ${n}`,
+  Object.assign(T.hu, { replayL: 'Visszatekintés', nowBtn: 'Most', toHere: 'Az aktuális helyre', allDaysL: 'Vissza az összes naphoz', allDays: 'Összes nap', shareDay: 'Nap megosztása', beforeAfter: 'Az utazás előtt és után', yearH: 'Év', codeSent: m => `Kódot küldtünk ide: <b>${m}</b>. A levélben lévő linkre is koppinthatsz.`, codeLbl: 'Kód a levélből', signInB: 'Bejelentkezés', resendB: 'Kód újraküldése', otherMail: 'Másik cím', welcomeBack: (n, m) => `Üdv újra, <b>${n}</b>! A bejelentkezésed lejárt. Új linket küldünk ide: ${m}.`, newLinkB: 'Új link küldése', notMe: n => `Nem ${n} vagy?`, emailL: 'E-mail', mailPh: 'nev@pelda.hu', sendCodeB: 'Kód küldése', codeFine: 'E-mailben kapsz egy kódot, utána egy évig bejelentkezve maradsz.', codeOnWay: 'Úton van az új kód.', resendIn: n => `Újraküldés (${n} mp)`, lastInC: c => `Utoljára: ${c}`, ourTitle: (wd, d) => `Nálunk: ${wd}, ${d}`, ourAria: (p, tm, d) => `${p}: nálunk most ${tm} van, ${d}`, grabL: 'Panel kinyitása', spendCourse: 'Kiadások alakulása', spendPerDay: 'Napi kiadások', dayW: 'Nap', timeline: 'Idővonal', wWind: 'Szél', wRain: 'Eső', wRise: 'Napkelte', wSet: 'Napnyugta', wxAhead: 'Ami vár ránk', planWx: (d, n) => `Szokásos időjárás a 2027-es világkörüli út helyszínein, kezdés: ${d} · még ${n} nap. Eső = az esős nap esélye.`, morePlaces: n => `és még ${n} hely`, perDayL: 'Naponta', bookedH: 'Előre lefoglalva', bookedOf: x => `ebből ${x} előre lefoglalva`, planPerDay: 'Tervezett napi összeg', planned: 'Tervezett', planStart: n => `Indulás: 2027. március 1. · még ${n} nap`, tripsH: 'Utazásaink', tripsSince: (n, y) => `${n} utazás ${y} óta`, tagOn: 'Úton', tagLast: 'Utoljára', liveAgo: n => `${n} órája itt`, dayIn: (i, n) => `${i}. nap / ${n}`, speedL: n => `Sebesség ${n}×, koppints a váltáshoz`, accL: n => `Fiók: ${n}`,
     allMap: 'Minden utazás a térképen', allMapSub: 'Minden ország, ahol jártunk', allT: 'Minden utazás', back: 'Vissza', nTrips: n => `${n} utazás`, nLands: n => `${n} ország`,
     visited: 'Bejárt', selected: 'Kiválasztva', openT: 'Megnyitás', openTrip: 'Utazás megnyitása', sameTime: 'ugyanannyi az idő, mint nálad', tzDiff: (h, ahead) => `Nálunk ${h} órával ${ahead ? 'több' : 'kevesebb'} az idő, mint nálad`, mapOf: s => s ? `Térkép: ${s}` : 'Térkép', mapRole: 'Térkép',
     daysNew: n => `${n} új nap`, daysChg: n => `${n} nap módosult` });
@@ -169,9 +169,9 @@
   Object.assign(T.hu, { fsL: 'Betűméret', fsN: 'Normál', fsLg: 'Nagy', fsXl: 'Nagyon nagy', until: d => `bejelentkezve eddig: ${d}` });
   /* PER-19: the start page offers two ways in; signing in asks only the e-mail (the name only on an invite link) */
   /* PER-24: easier for older readers (owner kept every idea) */
-  Object.assign(T2.de, { otherTrips: 'Andere Reisen ansehen', moreB: 'Mehr anzeigen', howH: 'So geht\'s', how1: 'Tippe auf einen Tag: Die Karte zeigt, wo wir waren.', how2: 'Zieh die Liste nach oben, um mehr Tage zu sehen.', how3: 'Drück auf «Rückblick»: Die Karte fährt die ganze Reise ab.', howOk: 'Verstanden' });
-  Object.assign(T2.en, { otherTrips: 'See our other trips', moreB: 'Show more', howH: 'How it works', how1: 'Tap a day: the map shows where we were.', how2: 'Pull the list up to see more days.', how3: 'Press "Replay": the map follows the whole trip.', howOk: 'Got it' });
-  Object.assign(T2.hu, { otherTrips: 'További utazásaink', moreB: 'Több', howH: 'Így működik', how1: 'Koppints egy napra: a térkép megmutatja, hol voltunk.', how2: 'Húzd fel a listát, hogy több napot láss.', how3: 'Nyomd meg a «Visszatekintés» gombot: a térkép végigköveti az utat.', howOk: 'Értem' });
+  Object.assign(T2.de, { otherTrips: 'Andere Reisen ansehen', moreB: 'Mehr anzeigen', howH: 'So geht\'s', how1: 'Tippe auf einen Tag: Die Karte zeigt, wo wir waren.', how2: 'Zieh die Liste nach oben, um mehr Tage zu sehen.', how1D: 'Klicke auf einen Tag: Die Karte zeigt, wo wir waren.', how2D: 'Scrolle in der Liste rechts, um mehr Tage zu sehen.', how3: 'Drück auf «Rückblick»: Die Karte fährt die ganze Reise ab.', howOk: 'Verstanden' });
+  Object.assign(T2.en, { otherTrips: 'See our other trips', moreB: 'Show more', howH: 'How it works', how1: 'Tap a day: the map shows where we were.', how2: 'Pull the list up to see more days.', how1D: 'Click a day: the map shows where we were.', how2D: 'Scroll the list on the right to see more days.', how3: 'Press "Replay": the map follows the whole trip.', howOk: 'Got it' });
+  Object.assign(T2.hu, { otherTrips: 'További utazásaink', moreB: 'Több', howH: 'Így működik', how1: 'Koppints egy napra: a térkép megmutatja, hol voltunk.', how2: 'Húzd fel a listát, hogy több napot láss.', how1D: 'Kattints egy napra: a térkép megmutatja, hol voltunk.', how2D: 'Görgesd a jobb oldali listát, hogy több napot láss.', how3: 'Nyomd meg a «Visszatekintés» gombot: a térkép végigköveti az utat.', howOk: 'Értem' });
   Object.assign(T2.de, { allYears: 'Alle' }); Object.assign(T2.en, { allYears: 'All' }); Object.assign(T2.hu, { allYears: 'Mind' });
   Object.assign(T2.de, { liveNear: c => `Gerade bei ${c}`, liveLast: c => `Zuletzt bei ${c}`, liveHere: 'Hier sind wir gerade' });
   Object.assign(T2.en, { liveNear: c => `Right now near ${c}`, liveLast: c => `Last near ${c}`, liveHere: 'This is where we are' });
@@ -303,6 +303,9 @@
   const map = await Mini.map(mapEl, {});
   map.createPane('pins').style.zIndex = 590;/* the head marker (marker pane 600) stays on top of the pins */
   /* the live trip as the family sees it: trailing days at home are dropped */
+  /* the end date a list shows: the running trip ends where asLive says (its last diary day once the planned end is past),
+     so the trip list, Alle Reisen and the trip header agree (PER-59) */
+  const tripTo = tr => tr.id === LIVE && LIVET ? LIVET.to : tr.to;
   function asLive(tr) {
     if (tr.id !== LIVE) return tr;
     const e = tr.entries.slice();
@@ -671,7 +674,7 @@
   }
   function rUpdate(x) {
     if (!rUI.session || !TRIP) return;const q = "c", n = TRIP.entries.length, r = rdNo(x), e = TRIP.entries[r.i - 1];
-    { const f = n > 1 ? x / (n - 1) : 1; $('#rdFill').style.width = f * 100 + '%'; $('#rdHandle').style.left = f * 100 + '%'; $('#rdNo').textContent = t('dayIn', r.i, n); { const tr = $('#rdTrack'); tr.setAttribute('aria-valuemin', 1); tr.setAttribute('aria-valuemax', n); tr.setAttribute('aria-valuenow', r.i); tr.setAttribute('aria-valuetext', `${t('dayIn', r.i, n)}, ${fd(e.date)}, ${town(e)}`); } }
+    { const f = n > 1 ? x / (n - 1) : 1; $('#rdFill').style.width = f * 100 + '%'; $('#rdHandle').style.left = f * 100 + '%'; $('#rdNo').textContent = dayInTxt(e); { const tr = $('#rdTrack'); tr.setAttribute('aria-valuemin', 1); tr.setAttribute('aria-valuemax', n); tr.setAttribute('aria-valuenow', r.i); tr.setAttribute('aria-valuetext', `${dayInTxt(e)}, ${fd(e.date)}, ${town(e)}`); } }
     const pb = $('#rdPause');if (pb) pb.innerHTML = I(replaying ? 'pause' : 'play', 20, 2);
     const sp = $('#rsPause');if (sp) sp.innerHTML = I(replaying ? 'pause' : 'play', 20, 2);
   }
@@ -830,7 +833,7 @@
     if (Mini.LOOK) rCardDock(el);
     const n = TRIP.entries.length, i = clamp(Math.round(x), 0, n - 1); if (i === rcLast) return;
     const dir = i > rcLast ? 1 : -1; rcLast = i; const e = TRIP.entries[i], m = (e.media || []).find(x => !isVid(x));
-    const html = `<div class="rc">${m ? `<img alt="" decoding="async" src="${Mini.LOOK ? rcSrc(Mini.img(m.src, 160)) : Mini.img(m.src, 160)}">` : `<span class="rc-ph">${I('map-pin', 20)}</span>`}<div class="rc-t"><small>${esc(t('dayIn', i + 1, n))} · ${esc(fd(e.date))}</small><b>${title(e)}</b><span>${esc(placeShort(e) || town(e) || '')}</span></div></div>`;
+    const html = `<div class="rc">${m ? `<img alt="" decoding="async" src="${Mini.LOOK ? rcSrc(Mini.img(m.src, 160)) : Mini.img(m.src, 160)}">` : `<span class="rc-ph">${I('map-pin', 20)}</span>`}<div class="rc-t"><small>${esc(dayInTxt(e))} · ${esc(fd(e.date))}</small><b>${title(e)}</b><span>${esc(placeShort(e) || town(e) || '')}</span></div></div>`;
     const old = el.firstElementChild, nw = document.createElement('div'); nw.innerHTML = html; const card = nw.firstElementChild; el.appendChild(card);
     if (old && !reduced() && Mini.LOOK) { /* FERN-36 draft: a calm cross-fade with a small rise, no sideways jump */
       old.style.zIndex = 0; card.style.zIndex = 1;
@@ -962,6 +965,8 @@
   const dayCount = () => Math.max(1, nDays(TRIP.from, TRIP.to));
   const dayNo = e => clamp(nDays(TRIP.from, e.date), 1, dayCount());
   const dayNoTxt = e => t('dayOf', dayNo(e), dayCount());
+  /* PER-59: the replay bar and card count calendar days like the header ("10 Tage" and "Tag 10 von 10"), not diary entries */
+  const dayInTxt = e => t('dayIn', dayNo(e), dayCount());
   function updateDayUI(x, immediate) {
     const n = TRIP.entries.length, i = clamp(Math.round(x), 0, n - 1);
     rUI.x = x;
@@ -973,7 +978,7 @@
     }
     const f = n > 1 ? x / (n - 1) : 1;
     $('#scrubFill').style.width = f * 100 + '%'; $('#scrubHandle').style.left = f * 100 + '%';
-    { const h = $('#scrubHandle'); h.setAttribute('aria-valuemin', 1); h.setAttribute('aria-valuemax', n); h.setAttribute('aria-valuenow', i + 1); h.setAttribute('aria-valuetext', t('dayIn', i + 1, n)); } /* a slider needs its value (axe) */
+    { const h = $('#scrubHandle'); h.setAttribute('aria-valuemin', 1); h.setAttribute('aria-valuemax', n); h.setAttribute('aria-valuenow', i + 1); h.setAttribute('aria-valuetext', `${dayInTxt(TRIP.entries[i])}, ${fd(TRIP.entries[i].date)}`); } /* a slider needs its value (axe) */
     if (rUI.session) {
       rUpdate(x);
     }
@@ -1314,7 +1319,10 @@
     let stop = false; const halt = () => { stop = true; }; pb.addEventListener('pointerdown', halt, { once: true }); pb.addEventListener('wheel', halt, { once: true, passive: true });
     const step = now => {
       if (stop) { ignoreUntil = 0; return; }
-      const goal = r.offsetTop, d = goal - pb.scrollTop;
+      /* PER-59: a goal below the end of the list could never be reached, and the loop then pulled every later scroll
+         back to the top of the day (its last buttons stayed cut off on a phone); never past the end, never longer than 1.5 s */
+      if (now - t0 > ms + 1500) return;
+      const goal = Math.min(r.offsetTop, pb.scrollHeight - pb.clientHeight), d = goal - pb.scrollTop;
       pb.scrollTop += Math.abs(d) < 1 ? d : d * 0.22;
       if (now - t0 < ms || Math.abs(d) > 1) alignRaf = requestAnimationFrame(step);
     };
@@ -1632,10 +1640,13 @@
   let budChart = 'cum';/* 'cum' | 'day' */
   function renderBudget() {
     const pb = $('#pbody');
-    const E = TRIP.entries, tot = E.reduce((s, e) => s + Mini.dayCost(e), 0), plan = TRIP.budget && TRIP.budget.total, days = nDays(TRIP.from, TRIP.to);
+    /* PER-59: flights and hotels paid before the trip (trip.json costs.items) count in the total and the categories,
+       and are listed apart; the course starts at what was booked ahead */
+    const BK = (TRIP.booked || []).filter(c => c.amount > 0), bkSum = BK.reduce((s, c) => s + c.amount, 0);
+    const E = TRIP.entries, tot = bkSum + E.reduce((s, e) => s + Mini.dayCost(e), 0), plan = TRIP.budget && TRIP.budget.total, days = nDays(TRIP.from, TRIP.to);
     const per = E.map(Mini.dayCost), perPlan = plan ? plan / days : 0;/* f18: the same day count as the header */
-    const cum = [];per.reduce((s, v, i) => (cum[i] = s + v), 0);
-    const cats = {};E.forEach(e => (e.costs || []).forEach(c => cats[c.category] = (cats[c.category] || 0) + c.amount));
+    const cum = [];per.reduce((s, v, i) => (cum[i] = s + v), bkSum);
+    const cats = {};E.flatMap(e => e.costs || []).concat(BK).forEach(c => cats[c.category || 'other'] = (cats[c.category || 'other'] || 0) + (c.amount || 0));
     let catRows = Object.entries(cats).sort((a, b) => b[1] - a[1]);
     catRows = catRows.filter(r => r[0] !== 'other').concat(catRows.filter(r => r[0] === 'other'));
     const catSum = catRows.reduce((s, r) => s + r[1], 0) || 1;
@@ -1648,12 +1659,15 @@
       h += `<div class="bar${over ? ' over' : ''}"><i style="width:${Math.min(100, tot / plan * 100)}%"></i></div>`;
       h += `<div class="stats"><div><small>${esc(t('perDayL'))}</small><b>${chf(tot / days)}</b></div><div><small>${esc(t('planPerDay'))}</small><b>${chf(perPlan)}</b></div></div>`;
     }
+    if (bkSum) h += `<p class="bkof">${esc(t('bookedOf', chf(bkSum)))}</p>`;
     /* categories */
     const catName = k => esc(t('cat')[k] || k);
     let catH;
-    catH = catRows.map(([k, v]) => `<div class="cat" role="group" aria-label="${esc(catName(k))}: CHF ${num(v)}, ${Math.round(v / catSum * 100)} Prozent"><span aria-hidden="true">${catName(k)}</span><span class="b"><i style="width:${v / catRows[0][1] * 100}%"></i></span><span class="v">${num(v)}<small>${Math.round(v / catSum * 100)} %</small></span></div>`).join('');
+    catH = catRows.map(([k, v]) => `<div class="cat" role="group" aria-label="${esc(catName(k))}: CHF ${num(v)}, ${Math.round(v / catSum * 100)} Prozent"><span aria-hidden="true">${catName(k)}</span><span class="b"><i style="width:${v / catSum * 100}%"></i></span><span class="v">${num(v)}<small>${Math.round(v / catSum * 100)} %</small></span></div>`).join('');
     /* charts */
     const cumC = H => lineChart(cum, plan, E, H), dayC = (H, lab) => barChart(per, perPlan, E, H, lab);
+    /* the bookings themselves, biggest first */
+    if (BK.length) h += `<h3>${esc(t('bookedH'))}</h3><div class="tb bk"><span class="th"></span><span class="th n">CHF</span>${BK.slice().sort((a, b) => b.amount - a.amount).map(c => `<span class="c">${c.label ? clean(c.label) : catName(c.category)}</span><span class="c n">${num(c.amount)}${c.currency && c.currency !== 'CHF' ? ` <small>${esc(c.currency)}</small>` : ''}</span>`).join('')}</div>`;
     h += `<h3>${t('cats')}</h3>${catH}<h3>${esc(t('spendCourse'))}</h3>${cumC()}<details class="dis"><summary>${esc(t('spendPerDay'))}${I('chevron-down', 16)}</summary>${dayC()}</details>`;
     /* countries and places */
     const home = TRIP.entries.length ? (INDEX && INDEX.home) || 'CH' : 'CH';
@@ -1743,7 +1757,7 @@
   const tripsMeta = () => ({ n: INDEX.trips.length, y: Math.min(...INDEX.trips.map(x => +x.from.slice(0, 4))) });
   const lastPlaced = T => (T.entries.filter(x => x.ll).slice(-1)[0]) || null;
   function tripRow(tr, cur) {
-    const to = tr.id === LIVE && LIVET ? LIVET.to : tr.to, nd = nDays(tr.from, to), live = tr.id === LIVE;
+    const to = tripTo(tr), nd = nDays(tr.from, to), live = tr.id === LIVE;
     const on = tr.id === cur && mapMode === 'trip', cls = `trip ${on ? 'on' : ''}${live ? ' live' : ''}`;
     const img = () => tr.cover ? `<img${FI} width="56" height="56" loading="${'lazy'}" decoding="async" alt="" src="${Mini.img(tr.cover, 160)}">` : `<span class="ph">${I('map-pin', 20)}</span>`;
     const ctry = (tr.countries || []).filter(c => c !== 'CH'), cn = (ctry.length ? ctry : (tr.countries || [])).map(cName).join(', ');
@@ -1824,7 +1838,9 @@
     /* the list crossfades while the map flies from the old trip to the new one (decides how) */
     swap(() => { renderHead(); renderDays(); buildTicks(); }, 1, 'trip', src);
     await showTrip({ fly: started }); renderHead(); rememberPos(TRIP.entries.length - 1);
-    if (!desktop()) collapse();
+    /* PER-59: showTrip already framed the whole trip; a refocus here saw the zoom of the trip it flies away from
+       (>= 11) and zoomed into the last day, which for a finished trip is at home (Thailand opened on Lenzburg) */
+    if (!desktop()) setSnap('mid', { refocus: false });
   }
 
 
@@ -1881,7 +1897,7 @@
     map.on('zoomend', drawPins); allLayer._off = () => map.off('zoomend', drawPins); allLayer._redraw = drawPins; drawPins();
     const n = trips.length, k = cc.length;
     let ui = $('#allui'); if (ui) ui.remove(); ui = document.createElement('div'); ui.id = 'allui';
-    const card = tr => `<button class="allcard" data-id="${esc(tr.id)}" data-y="${esc((tr.from || '').slice(0, 4))}">${tr.cover ? `<img alt="" src="${esc(Mini.img(tr.cover, 160))}">` : `<span class="ph">${I('map-pin', 18)}</span>`}<span class="t"><b>${clean(tr.title)}</b><small>${esc(rangeTxt(tr.from, tr.to))}${(tr.countries || []).length ? ' <span class="nw">· ' + (tr.countries || []).map(cName).join(', ') + '</span>' : ''}</small></span><span class="chev">${I('chevron-right', 20, 2)}</span></button>`;
+    const card = tr => `<button class="allcard" data-id="${esc(tr.id)}" data-y="${esc((tr.from || '').slice(0, 4))}">${tr.cover ? `<img alt="" src="${esc(Mini.img(tr.cover, 160))}">` : `<span class="ph">${I('map-pin', 18)}</span>`}<span class="t"><b>${clean(tr.title)}</b><small>${esc(rangeTxt(tr.from, tripTo(tr)))}${(tr.countries || []).length ? ' <span class="nw">· ' + (tr.countries || []).map(cName).join(', ') + '</span>' : ''}</small></span><span class="chev">${I('chevron-right', 20, 2)}</span></button>`;
     const years = [...new Set(trips.map(tr => (tr.from || '').slice(0, 4)).filter(Boolean))].sort().reverse();
     const list = `<div class="alllist" id="allstrip">${years.map(y => `<h3>${y}</h3>` + trips.filter(tr => (tr.from || '').startsWith(y)).map(card).join('')).join('')}</div>`;
     ui.innerHTML = `<div class="allbar"><button class="btn light" id="allX">${I('arrow-left', 18, 2)}<span>${esc(t('back'))}</span></button>
@@ -1938,7 +1954,7 @@
   /* the map frames the selected trip; 'Reise öffnen' opens it */
   function tripPreviewBar() {
     const tr = INDEX.trips.find(x => x.id === selTrip); if (!tr) return '';
-    const to = tr.id === LIVE && LIVET ? LIVET.to : tr.to;
+    const to = tripTo(tr);
     return `<div class="tprev" id="tprev"><span class="m"><b>${clean(tr.title)}</b><small>${esc(rangeTxt(tr.from, to))} · ${esc(t('nDays', nDays(tr.from, to)))}</small></span><button class="btn dark sm" id="tpOpen">${esc(t('openTrip'))}</button></div>`;
   }
   function tripPreview(id) {
@@ -1984,7 +2000,7 @@
   /* ---------- desktop (timeline, panel) and the buttons the options add ---------- */
   function dockLabel() {
     const e = TRIP && TRIP.entries[curIdx]; if (!e) return;
-    const no = Mini.LOOK ? t('dayIn', curIdx + 1, TRIP.entries.length) /* FERN-36 draft: one day count everywhere (diary days, as on the card) */ : t('dayOf', dayNo(e), nDays(TRIP.from, TRIP.to)), a = $('#sdNo'), b = $('#stLbl');
+    const no = Mini.LOOK ? dayInTxt(e) /* one day count everywhere: calendar days, as in the header (PER-59) */ : dayNoTxt(e), a = $('#sdNo'), b = $('#stLbl');
     if (a) a.textContent = `${fd(e.date)} · ${no}`; if (b) b.textContent = no;
   }
   function dataInit() {
@@ -2033,11 +2049,13 @@
       <div id="lbTrack">${media.map((m, i) => `<div class="slide"><div class="ph">${m.vid ? `<video class="fi ld" controls playsinline preload="metadata" src="${esc(Api.video(m.src))}"></video>` : `<img${FI} ${i === k ? 'fetchpriority="high"' : Math.abs(i - k) < 2 ? '' : 'loading="lazy"'} decoding="async" src="${Mini.img(m.src)}" alt="" draggable="false">`}${ovHTML(m)}</div>${dotsHTML(i)}${capHTML(m)}</div>`).join('')}</div>
       ${''}${''}`;
     showEl(lb);
-    const tr = $('#lbTrack'), ph = () => $$('.slide .ph', tr)[cur], step = () => $('.slide', tr).offsetWidth + 8;
+    const tr = $('#lbTrack'), ph = () => $$('.slide .ph', tr)[cur], step = () => $('.slide', tr).offsetWidth + (parseFloat(getComputedStyle(tr).columnGap) || 0);
     if (origin && !reduced()) growFrom(origin, ph());
     const setT = (el, anim) => { if (!el) return; el.style.transition = anim ? 'transform .22s cubic-bezier(.2,.8,.2,1)' : 'none'; el.style.transform = z > 1 ? `translate(${px}px,${py}px) scale(${z})` : (py ? `translateY(${py}px) scale(${1 - Math.min(py, 400) / 2400})` : ''); };
     const resetZoom = () => { if (z === 1 && !py) return; z = 1; px = py = 0; setT(ph(), true); tr.classList.remove('zoomed'); };
-    const upd = () => { const c = clamp(Math.round(tr.scrollLeft / step()), 0, media.length - 1); if (c !== cur) { cur = c; z = 1; px = py = 0; $$('.slide .ph', tr).forEach(e => { e.style.transform = ''; }); tr.classList.remove('zoomed'); } $('#lbCount').textContent = `${cur + 1} / ${media.length}`; };
+    const upd = () => { const c = clamp(Math.round(tr.scrollLeft / step()), 0, media.length - 1); if (c !== cur) { cur = c; z = 1; px = py = 0; $$('.slide .ph', tr).forEach(e => { e.style.transform = ''; }); tr.classList.remove('zoomed'); } $('#lbCount').textContent = `${cur + 1} / ${media.length}`;
+      /* PER-59: no arrow where there is nothing to go to (none at all on 1 / 1) */
+      $('#lbPrev').classList.toggle('off', cur <= 0); $('#lbNext').classList.toggle('off', cur >= media.length - 1); };
     tr.style.scrollBehavior = 'auto';tr.scrollLeft = k * step();upd();tr.style.scrollBehavior = '';
     tr.addEventListener('click', e => { /* tap the band to hide it; 'Auf der Karte' closes the gallery and pans to the photo */
       const ov = e.target.closest('.ov'); if (ov) { ov.classList.toggle('off'); return; }
@@ -2374,8 +2392,8 @@
       }
       /* PER-24: once per browser, three steps for the first visit */
       if (!S.howto && !replaying) setTimeout(() => { if (S.howto || replaying || stranger() || !TRIP) return; S.howto = 1; save();
-        openSheet(`<h2>${esc(uiT('howH'))}</h2><ol class="howto"><li>${esc(uiT('how1'))}</li><li>${esc(uiT('how2'))}</li><li>${esc(uiT('how3'))}</li></ol><div class="acts2"><button class="btn dark" id="howOk">${esc(uiT('howOk'))}</button></div>`);
-        $('#howOk').onclick = popLayer; $('#howOk').focus({ preventScroll: true }); }, 1500);
+        openSheet(`<h2>${esc(uiT('howH'))}</h2><ol class="howto"><li>${esc(uiT(desktop() ? 'how1D' : 'how1'))}</li><li>${esc(uiT(desktop() ? 'how2D' : 'how2'))}</li><li>${esc(uiT('how3'))}</li></ol><div class="acts2"><button class="btn dark" id="howOk">${esc(uiT('howOk'))}</button></div>`);
+        $('#howOk').onclick = popLayer; /* PER-59: focus goes to the heading like in every sheet (modalOn); focusing the button drew a ring nobody tabbed to, a double red ring */ }, 1500);
     } else refreshAll();
     ourTime();
   }

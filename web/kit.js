@@ -368,7 +368,10 @@
       });
     };
     const chevSoon = () => {};
-    const stopMk = LOOK === 'D' ? trip.entries.map((e, i) => e.ll ? L.marker(e.ll, { interactive: false, zIndexOffset: 900, icon: L.divIcon({ className: 'stopn', html: '<b>' + (i + 1) + '</b>', iconSize: [22, 22], iconAnchor: [11, 11] }) }).addTo(group) : null) : [];
+    /* PER-59: a stop shows its calendar day, the same count as the header and the replay bar (a day before the start is 1) */
+    const dd = d => Math.round((Date.parse(d) - Date.parse(trip.from)) / 864e5) + 1, nd = trip.to ? dd(trip.to) : Infinity;
+    const dayNo = e => Math.min(nd, Math.max(1, dd(e.date))) || 1;
+    const stopMk = LOOK === 'D' ? trip.entries.map((e, i) => e.ll ? L.marker(e.ll, { interactive: false, zIndexOffset: 900, icon: L.divIcon({ className: 'stopn', html: '<b>' + dayNo(e) + '</b>', iconSize: [22, 22], iconAnchor: [11, 11] }) }).addTo(group) : null) : [];
     const markStops = d => stopMk.forEach((m, i) => { const el = m && m.getElement(); if (el) { el.classList.toggle('cur', i === Math.round(d)); el.classList.toggle('later', i > Math.round(d)); } });
     let curMode = '', dist = 0, day = 0, raf = 0, modeT = 0, modeSince = 0, pendMode = null;
     const paintMode = m => {
