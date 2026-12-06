@@ -362,6 +362,7 @@ html:root #ctl :is(#replay,#fit,#here) span{display:inline}html:root #ctl #repla
 .rn-meta .tr,.rn-meta .ch{display:none}
 /* PER-61 (draft 2A): the open day's head: date with year and day number, the title, place, weather and photos as chips */
 html:root body.dayopen #dayhd h2.dt span{font-size:1.25rem;font-weight:700;line-height:1.25}
+@media (max-width:899px){html:root body.dayopen #dayhd h2.dt span{font-size:1.125rem}#dayhd .dchips{padding-bottom:8px}}
 #dayhd .dchips{order:11;flex:1 0 100%;min-width:0;display:flex;flex-wrap:wrap;gap:6px;padding:0 4px 10px}
 .dchip{display:inline-flex;align-items:center;gap:4px;max-width:100%;min-height:28px;padding:0 10px;border-radius:999px;background:var(--surface2);color:var(--ink);font-size:0.8125rem;font-weight:600}
 .dchip span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dchip svg{flex:none;color:var(--red)}
