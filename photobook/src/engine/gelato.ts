@@ -281,6 +281,50 @@ export async function findOrderByReference(orderReferenceId: string): Promise<st
   }
 }
 
+/**
+ * Real (not draft) orders Gelato has filed under our reference, for the check
+ * before a real order: a page stopped after Gelato took an order, before it
+ * wrote it down, must never let the same book be ordered twice (PER-119).
+ * Unlike `findOrderByReference`, drafts and cancelled orders do not count, and
+ * "could not ask" is an error, never "none".
+ */
+export async function realOrdersByReference(orderReferenceId: string): Promise<{ id: string; at: string }[] | { error: GelatoFailure }> {
+  const key = process.env.GELATO_API_KEY;
+  if (!key) return { error: "no_key" };
+  const result = await post<{ orders?: { id?: string; orderReferenceId?: string; orderType?: string; fulfillmentStatus?: string; createdAt?: string }[] }>(
+    `${ORDERS_URL}:search`,
+    key,
+    { orderReferenceIds: [orderReferenceId], orderTypes: ["order"], limit: 50 },
+  );
+  if ("error" in result) return { error: result.error };
+  return (result.orders ?? [])
+    .filter((o) => o.orderReferenceId === orderReferenceId && o.orderType === "order" && o.id && !/cancel/i.test(o.fulfillmentStatus ?? ""))
+    .map((o) => ({ id: o.id!, at: o.createdAt ?? "" }));
+}
+
+/**
+ * What Gelato itself bills for an order (a draft too): the total with VAT and
+ * every surcharge, from its receipt. The quote leaves both out, so this is the
+ * price the owner is shown and confirms (PER-119: quote CHF 24.28, bill 26.57).
+ */
+export async function orderTotal(providerRef: string): Promise<{ totalMinor: number; vatMinor: number; currency: string } | null> {
+  const key = process.env.GELATO_API_KEY;
+  if (!key) return null;
+  try {
+    const response = await fetch(`${ORDERS_URL}/${encodeURIComponent(providerRef)}`, {
+      headers: { "X-API-KEY": key },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { receipts?: { totalInclVat?: number; totalVat?: number; currency?: string; isCalculated?: boolean }[] };
+    const receipt = body.receipts?.find((r) => typeof r.totalInclVat === "number" && r.isCalculated !== false);
+    if (!receipt) return null;
+    return { totalMinor: toMinor(receipt.totalInclVat!), vatMinor: toMinor(receipt.totalVat ?? 0), currency: receipt.currency ?? "CHF" };
+  } catch {
+    return null;
+  }
+}
+
 /** Gelato's own status word (e.g. `"printed"`, `"cancelled"`) or null. */
 export async function fetchOrderStatus(providerRef: string): Promise<string | null> {
   const key = process.env.GELATO_API_KEY;

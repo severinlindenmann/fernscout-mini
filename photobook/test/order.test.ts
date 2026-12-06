@@ -22,6 +22,7 @@ const QUOTE = {
     },
   ],
 };
+const BILL = { receipts: [{ totalInclVat: 36.11, totalVat: 2.71, currency: "CHF", isCalculated: true }] };
 const TO = { name: "Alex Example", line1: "Teststrasse 1", postcode: "3000", city: "Bern", country: "CH", email: "alex@example.test" };
 
 let folder: PhotoFolder;
@@ -50,8 +51,11 @@ beforeEach(() => {
   sentBodies.length = 0;
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string, init: { body: string }) => {
+    vi.fn(async (url: string, init?: { body: string }) => {
+      // Gelato's bill for an order: VAT and a surcharge on top of the quote (33.40 -> 36.11).
+      if (!init?.body) return new Response(JSON.stringify(BILL), { status: 200 });
       const body = JSON.parse(init.body);
+      if (url.endsWith("orders:search")) return new Response(JSON.stringify({ orders: [] }), { status: 200 });
       sentBodies.push(body);
       if (url.endsWith("orders:quote")) return new Response(JSON.stringify(QUOTE), { status: 200 });
       return new Response(JSON.stringify({ id: `gelato-${body.orderType}-1` }), { status: 200 });
@@ -60,7 +64,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
-  delete process.env.PHOTOBOOK_CONFIG;
+  // Back to "no config" (vitest.config.ts), never the Mac's own file.
+  process.env.PHOTOBOOK_CONFIG = path.join(os.tmpdir(), "photobook-tests-no-config.json");
 });
 
 describe("ordering", () => {
@@ -83,7 +88,7 @@ describe("ordering", () => {
       { type: "cover", url: "https://files.example.test/x7/book-cover.pdf" },
       { type: "default", url: "https://files.example.test/x7/book-interior.pdf" },
     ]);
-    expect(record.draft).toMatchObject({ providerRef: "gelato-draft-1" });
+    expect(record.draft).toMatchObject({ providerRef: "gelato-draft-1", bill: { totalMinor: 3611, vatMinor: 271, currency: "CHF" } });
     expect(readOrder(folder.dir)?.draft?.providerRef).toBe("gelato-draft-1");
   });
 
@@ -105,7 +110,7 @@ describe("ordering", () => {
     fs.writeFileSync(config, JSON.stringify({ photobook: { live: true } }));
     expect(realOrderBlocked(readOrder(folder.dir))).toMatch(/no price limit/);
     fs.writeFileSync(config, JSON.stringify({ photobook: { live: true, priceLimitChf: 20 } }));
-    expect(realOrderBlocked(readOrder(folder.dir))).toMatch(/33.40 is over the limit 20.00/);
+    expect(realOrderBlocked(readOrder(folder.dir))).toMatch(/36.11 is over the limit 20.00/);
     await expect(submitReal(folder.dir, host, TO, 1, "yes")).rejects.toThrow(/over the limit/);
     fs.writeFileSync(config, JSON.stringify({ photobook: { live: true, priceLimitChf: 50 } }));
     expect(realOrderBlocked(readOrder(folder.dir))).toBeNull();

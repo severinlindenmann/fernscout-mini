@@ -73,7 +73,7 @@ export function orderState(folder: PhotoFolder, address: () => ShippingAddress |
           stale: changedSinceCheck(folder, record),
         }
       : null,
-    draft: record?.draft ? { ref: record.draft.providerRef, at: record.draft.at, expiresAt: record.draft.expiresAt } : null,
+    draft: record?.draft ? { ref: record.draft.providerRef, at: record.draft.at, expiresAt: record.draft.expiresAt, bill: record.draft.bill ?? null } : null,
     real: record?.real ? { ref: record.real.providerRef, at: record.real.at } : null,
     blocked: realOrderBlocked(record, folder),
     live: isLive(),
@@ -299,7 +299,9 @@ export function createEditor(opts: EditorOptions): http.Server {
         const record = readOrder(folder.dir);
         const blocked = realOrderBlocked(record, folder);
         if (blocked) return send(res, 409, JSON.stringify({ error: blocked }));
-        const quote = record!.quote as { totalMinor: number; currency: string };
+        // The owner confirms Gelato's own bill for the test (VAT and surcharges included), never the quote.
+        const bill = record!.draft!.bill!;
+        const quote = { totalMinor: bill.totalMinor, currency: bill.currency };
         const expected = confirmationFor(quote.totalMinor);
         if ((confirm ?? "").trim() !== expected) return send(res, 400, JSON.stringify({ error: `type the price ${expected} to order` }));
         const to = (opts.address ?? readAddress)();

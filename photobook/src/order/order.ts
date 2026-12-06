@@ -8,7 +8,7 @@ import { workDir } from "../cleanup/measure.ts";
 import { planFor } from "../editor/server.ts";
 import { buildPhotobook, specFor } from "../engine/build.ts";
 import { applyRealCoverGeometry } from "../engine/coverGeometry.ts";
-import { isLive, submitBookPrint } from "../engine/gelato.ts";
+import { isLive, orderTotal, realOrdersByReference, submitBookPrint } from "../engine/gelato.ts";
 import type { ShippingAddress } from "../engine/providers.ts";
 import { quoteBookFor, type BookQuote } from "../engine/quote.ts";
 import { BOOK_SIZES, productUidFor } from "../engine/spec.ts";
@@ -45,8 +45,11 @@ export type PreparedOrder = {
   bookHash?: string;
 };
 
+/** Gelato's own bill for the free test: with VAT and every surcharge — the price the owner confirms. */
+export type Bill = { totalMinor: number; vatMinor: number; currency: string };
+
 export type OrderRecord = PreparedOrder & {
-  draft?: { providerRef: string; at: string; urls: Record<string, string>; expiresAt: string };
+  draft?: { providerRef: string; at: string; urls: Record<string, string>; expiresAt: string; bill?: Bill };
   real?: { providerRef: string; at: string; ok: string };
 };
 
@@ -168,7 +171,9 @@ export async function submitDraft(folder: string, host: FileHost, to: ShippingAd
   const { urls, expiresAt } = await host.publish(record.files);
   const result = await submitBookPrint(orderFor(record, urls, to, 1), { draft: true });
   if ("error" in result) throw new Error(`Gelato did not take the draft: ${result.error}${result.message ? ` (${result.message})` : ""}`);
-  const next: OrderRecord = { ...record, draft: { providerRef: result.providerRef, at: new Date().toISOString(), urls, expiresAt } };
+  // Gelato's own bill for this draft is the full price (VAT, surcharges); the quote has neither.
+  const bill = (await orderTotal(result.providerRef)) ?? undefined;
+  const next: OrderRecord = { ...record, draft: { providerRef: result.providerRef, at: new Date().toISOString(), urls, expiresAt, ...(bill ? { bill } : {}) } };
   writeOrder(folder, next);
   return next;
 }
@@ -193,7 +198,8 @@ export function realOrderBlocked(record: OrderRecord | null, folder?: PhotoFolde
   const limit = priceLimitMinor();
   if (limit === null) return 'no price limit set: "photobook": {"priceLimitChf": <francs>} in ~/.config/photobook/config.json';
   if ("error" in record.quote) return "no price";
-  if (record.quote.totalMinor > limit) return `the price ${(record.quote.totalMinor / 100).toFixed(2)} is over the limit ${(limit / 100).toFixed(2)}`;
+  if (!record.draft.bill) return "Gelato's full price (with VAT) for the test is not known; send the free test again";
+  if (record.draft.bill.totalMinor > limit) return `the price ${(record.draft.bill.totalMinor / 100).toFixed(2)} is over the limit ${(limit / 100).toFixed(2)}`;
   return null;
 }
 
@@ -202,6 +208,14 @@ export async function submitReal(folder: string, host: FileHost, to: ShippingAdd
   const blocked = realOrderBlocked(record);
   if (blocked) throw new Error(blocked);
   if (!ok.trim()) throw new Error("a real order needs the owner's OK, in words, with where it was given");
+  // Gelato may already have this book: a page stopped after Gelato took the order but before it was written down.
+  // Not knowing is a reason to stop, never to order.
+  const existing = await realOrdersByReference(record!.reference);
+  if ("error" in existing) throw new Error(`could not ask Gelato whether this book is already ordered (${existing.error}); try again`);
+  if (existing.length) {
+    writeOrder(folder, { ...record!, real: { providerRef: existing[0].id, at: existing[0].at || new Date().toISOString(), ok: "found at Gelato: ordered before, not written down here" } });
+    throw new Error(`already ordered (Gelato ${existing[0].id}); nothing was ordered again`);
+  }
   const { urls } = await host.publish(record!.files);
   const result = await submitBookPrint(orderFor(record!, urls, to, copies));
   if ("error" in result) throw new Error(`Gelato did not take the order: ${result.error}`);

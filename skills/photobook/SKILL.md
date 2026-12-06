@@ -94,7 +94,10 @@ If the folder is unusable the tool says which field, in one sentence: fix `book.
    unlocks only after a passed free test of exactly the book as checked (any edit locks it until checked again),
    with real orders switched on and the price under the limit (`~/.config/photobook/config.json`: `"photobook":
    {"live": true, "priceLimitChf": <n>}`, the owner's choice), and after he types the price. One real order per
-   check; the page records the press. Give the owner the editor link when the book is ready to buy.
+   check; the page records the press. The price he confirms is Gelato's own bill for the free test (VAT and
+   surcharges included; the quote has neither), and before ordering the page asks Gelato whether this book is
+   already ordered, so a page that stopped mid-order never orders twice. Give the owner the editor link when the
+   book is ready to buy, and start it detached (`nohup … & disown`) so it does not stop with the helper session.
 
 ## Never
 

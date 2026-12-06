@@ -28,6 +28,10 @@ let server: http.Server;
 let base = "";
 let cookie = "";
 const orders: Record<string, unknown>[] = [];
+// What Gelato has on file: every order placed, by reference (for the check before a real order).
+let filed: { id: string; orderReferenceId: string; orderType: string; fulfillmentStatus: string }[] = [];
+let searchFails = false;
+const BILL = { receipts: [{ totalInclVat: 36.11, totalVat: 2.71, currency: "CHF", isCalculated: true }] };
 const host: FileHost = {
   async publish(files) {
     return { urls: Object.fromEntries(files.map((f) => [f.name, `https://files.example.test/${f.name}`])), expiresAt: "2099-01-02T00:00:00Z" };
@@ -58,14 +62,23 @@ beforeEach(() => {
   process.env.PHOTOBOOK_CONFIG = config;
   fs.writeFileSync(config, JSON.stringify({ photobook: { live: true, priceLimitChf: 50 } }));
   orders.length = 0;
+  filed = [];
+  searchFails = false;
   // Gelato is fake; the editor itself is reached with the real fetch.
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string, init: { body: string }) => {
+    vi.fn(async (url: string, init?: { body: string }) => {
+      if (!init?.body) return new Response(JSON.stringify(BILL), { status: 200 });
       const body = JSON.parse(init.body);
       if (url.endsWith("orders:quote")) return new Response(JSON.stringify(QUOTE), { status: 200 });
+      if (url.endsWith("orders:search")) {
+        if (searchFails) return new Response("down", { status: 503 });
+        return new Response(JSON.stringify({ orders: filed.filter((o) => body.orderReferenceIds.includes(o.orderReferenceId)) }), { status: 200 });
+      }
       orders.push(body);
-      return new Response(JSON.stringify({ id: `gelato-${body.orderType}-${orders.length}` }), { status: 200 });
+      const id = `gelato-${body.orderType}-${orders.length}`;
+      filed.push({ id, orderReferenceId: String(body.orderReferenceId), orderType: String(body.orderType), fulfillmentStatus: body.orderType === "draft" ? "draft" : "created" });
+      return new Response(JSON.stringify({ id }), { status: 200 });
     }),
   );
 });
@@ -81,7 +94,7 @@ describe("the order panel", () => {
     state = (await post("/api/order/check")).data;
     expect(state.checked).toMatchObject({ ok: true, stale: false, price: { totalMinor: 3340, currency: "CHF" } });
     expect(state.blocked).toMatch(/no draft order yet/);
-    expect((await post("/api/order/real", { confirm: "33.40" })).status).toBe(409);
+    expect((await post("/api/order/real", { confirm: "36.11" })).status).toBe(409);
     expect(orders).toHaveLength(0);
 
     state = (await post("/api/order/draft")).data;
@@ -90,18 +103,18 @@ describe("the order panel", () => {
     expect(state.blocked).toBeNull();
 
     // Without the typed price, or with another one, nothing is ordered.
-    expect(await post("/api/order/real", {})).toMatchObject({ status: 400, data: { error: "type the price 33.40 to order" } });
-    expect((await post("/api/order/real", { confirm: "33.4" })).status).toBe(400);
+    expect(await post("/api/order/real", {})).toMatchObject({ status: 400, data: { error: "type the price 36.11 to order" } });
+    expect((await post("/api/order/real", { confirm: "33.40" })).status).toBe(400);
     expect(orders).toHaveLength(1);
 
-    const real = await post("/api/order/real", { confirm: "33.40" });
+    const real = await post("/api/order/real", { confirm: "36.11" });
     expect(real.status).toBe(200);
     expect(orders[1]).toMatchObject({ orderType: "order" });
     expect(real.data.real.ref).toBe("gelato-order-2");
     expect(real.data.blocked).toMatch(/already ordered/);
 
     // A second press orders nothing.
-    expect((await post("/api/order/real", { confirm: "33.40" })).status).toBe(409);
+    expect((await post("/api/order/real", { confirm: "36.11" })).status).toBe(409);
     expect(orders).toHaveLength(2);
   });
 
@@ -116,7 +129,7 @@ describe("the order panel", () => {
     expect(state.checked.stale).toBe(true);
     expect(state.blocked).toMatch(/changed since it was checked/);
     expect((await post("/api/order/draft")).status).toBe(409);
-    expect((await post("/api/order/real", { confirm: "33.40" })).status).toBe(409);
+    expect((await post("/api/order/real", { confirm: "36.11" })).status).toBe(409);
     expect(orders).toHaveLength(before);
   });
 
@@ -127,12 +140,44 @@ describe("the order panel", () => {
     expect((await get("/api/order")).blocked).toMatch(/real orders are off/);
     fs.writeFileSync(config, JSON.stringify({ photobook: { live: true, priceLimitChf: 20 } }));
     expect((await get("/api/order")).blocked).toMatch(/over the limit/);
-    expect((await post("/api/order/real", { confirm: "33.40" })).status).toBe(409);
+    expect((await post("/api/order/real", { confirm: "36.11" })).status).toBe(409);
     expect(orders.filter((o) => o.orderType === "order")).toHaveLength(0);
   });
 
   test("without the book's key there is no order panel", async () => {
-    const res = await realFetch(`${base}/api/order/real`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: "33.40" }) });
+    const res = await realFetch(`${base}/api/order/real`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: "36.11" }) });
     expect(res.status).toBe(403);
   });
+
+  test("Gelato already has this book (the page stopped after it took the order): nothing is ordered again", async () => {
+    await post("/api/order/check");
+    await post("/api/order/draft");
+    const reference = (orders[0] as { orderReferenceId: string }).orderReferenceId;
+    filed.push({ id: "gelato-order-earlier", orderReferenceId: reference, orderType: "order", fulfillmentStatus: "created" });
+    const before = orders.length;
+    const res = await post("/api/order/real", { confirm: "36.11" });
+    expect(res).toMatchObject({ status: 409, data: { error: "already ordered (Gelato gelato-order-earlier); nothing was ordered again" } });
+    expect(orders).toHaveLength(before);
+    const state = await get("/api/order");
+    expect(state.real.ref).toBe("gelato-order-earlier");
+    expect(state.blocked).toMatch(/already ordered/);
+  });
+
+  test("when Gelato cannot be asked, nothing is ordered", async () => {
+    await post("/api/order/check");
+    await post("/api/order/draft");
+    searchFails = true;
+    const before = orders.length;
+    expect(await post("/api/order/real", { confirm: "36.11" })).toMatchObject({ status: 409, data: { error: expect.stringMatching(/could not ask Gelato/) } });
+    expect(orders).toHaveLength(before);
+  });
+
+  test("the price to confirm is Gelato's bill with VAT, not the quote", async () => {
+    await post("/api/order/check");
+    const state = (await post("/api/order/draft")).data;
+    expect(state.checked.price.totalMinor).toBe(3340);
+    expect(state.draft.bill).toEqual({ totalMinor: 3611, vatMinor: 271, currency: "CHF" });
+    expect(await post("/api/order/real", { confirm: "33.40" })).toMatchObject({ status: 400, data: { error: "type the price 36.11 to order" } });
+  });
 });
+
