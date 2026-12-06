@@ -10,6 +10,7 @@ A tiny iPhone app uploads GPS a few times a day. Claude skills ship in `skills/`
 | `cli/` | `mini` command: login (token in the Keychain), preview, sync; see `cli/README.md` |
 | `web/` | the reader front end (built from the round-7 mockup) |
 | `ios/` | iPhone GPS uploader |
+| `photobook/` | the photobook print engine (TypeScript, from Fernscout): sizes, page rules, cover, print PDF, Gelato; see `photobook/README.md` |
 | `skills/` | Claude skills: new day, preview, sync, privacy check, setup server, generate figures |
 | `example/` | a small demo content folder (no real data) |
 | `deploy/` | orch publish / Docker files |

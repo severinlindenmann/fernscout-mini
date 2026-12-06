@@ -433,6 +433,25 @@ to `weather/<YYYY-MM>.jsonl` and `weather/now.json`:
 It skips the fetch when the point is not newer than `now.json` or the last fetch is under
 `MINI_WEATHER_MIN_SECS` old.
 
+## Print files (photobook, PER-89)
+
+For a photobook order: the owner's Mac uploads a book's PDFs under a random id, the printer (Gelato) downloads them
+from a public link, and the link stops working 24 hours after its first file arrived. Kept in `$DATA_DIR/print/<id>/`,
+never in the content folder: never synced, listed or served as media. The id is the secret part of the link
+(22-64 characters of `A-Z a-z 0-9 _ -`, made with 128 bits or more); file names are lowercase `*.pdf`.
+
+### `PUT api/print/<id>/<file>.pdf` (sync token)
+Body: the PDF (must start with `%PDF-`, up to 1 GB; optional `X-SHA256`). → `{"path": "print/<id>/<file>.pdf",
+"size": 123, "sha256": "…", "expires": 1796212800}`. `400` bad id or name, `413` too large, `415` not a PDF,
+`422` sha256 mismatch. Later files of the same id keep the first file's expiry.
+
+### `GET print/<id>/<file>.pdf` (public)
+The file (`application/pdf`, HTTP Range, `no-store`, `X-Robots-Tag: noindex`), or `404` when unknown or expired
+(expired folders are deleted then).
+
+### `DELETE api/print/<id>` (sync token)
+→ `{"deleted": true}`: the files go at once.
+
 ## Sync (sync token, for `mini sync`)
 
 Paths are relative to the content folder. Allowed: `trips/**`, `gps/**`, `weather/**`, `figures/**`,

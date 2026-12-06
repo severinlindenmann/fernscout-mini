@@ -1,0 +1,19 @@
+{
+  "photobook.caption.blank": "Left blank",
+  "photobook.caption.chapters": "Because chapter dividers are included",
+  "photobook.caption.charts": "Because the charts are included",
+  "photobook.caption.colophon": "The last page",
+  "photobook.caption.costs": "Because the cost summary is included",
+  "photobook.caption.coverBack": "Back cover",
+  "photobook.caption.coverFront": "Front cover",
+  "photobook.caption.day": "Day {n} · {title}",
+  "photobook.caption.dayOnly": "Day {n}",
+  "photobook.caption.intro": "The trip's introduction",
+  "photobook.caption.map": "Because the route map is included",
+  "photobook.caption.names": "Who came along",
+  "photobook.caption.page": "A page of the book",
+  "photobook.caption.photographs": "Photographs from the trip",
+  "photobook.caption.text": "Because the writing is included",
+  "photobook.caption.title": "The title page",
+  "photobook.caption.transport": "How you travelled"
+}

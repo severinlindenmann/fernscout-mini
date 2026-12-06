@@ -1,0 +1,75 @@
+:root {
+  --bg: #f8f9fb;
+  --panel: #fff;
+  --ink: #16181d;
+  --muted: #5f6672;
+  --line: #e4e6eb;
+  --accent: #d63a2f;
+  --accent-ink: #fff;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15171b;
+    --panel: #1d2026;
+    --ink: #eef0f3;
+    --muted: #a0a7b2;
+    --line: #30343c;
+    --accent: #e5554a;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+
+.top { display: flex; align-items: center; gap: 14px; padding: 14px 24px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
+.mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 12px; flex: none; }
+.what { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.what h1 { font-size: 17px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.price { background: var(--accent); color: var(--accent-ink); border-radius: 8px; padding: 9px 16px; font-weight: 650; white-space: nowrap; }
+.price.off { background: transparent; color: var(--muted); border: 1px solid var(--line); font-weight: 500; }
+
+button { border-radius: 8px; padding: 8px 14px; cursor: pointer; border: 1px solid var(--line); background: var(--panel); }
+button.ghost:hover { border-color: var(--muted); }
+button.danger { color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: calc(100vh - 58px); }
+.pages { padding: 20px 24px; min-width: 0; }
+.eyebrow { margin: 0 0 10px; font-size: 12px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+#book { width: 100%; height: calc(100vh - 190px); min-height: 420px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.hint { text-align: center; margin: 10px 0; font-size: 13px; }
+.warnings { margin: 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+
+.side { background: var(--panel); border-left: 1px solid var(--line); padding: 18px 20px; overflow-y: auto; max-height: calc(100vh - 58px); position: sticky; top: 58px; }
+.card { padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
+.card:last-child { border-bottom: 0; }
+label { display: grid; grid-template-columns: 82px 1fr; align-items: center; gap: 8px; margin: 8px 0; font-size: 14px; }
+input, select, textarea { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); }
+textarea { resize: vertical; margin-bottom: 8px; }
+.row { display: flex; gap: 8px; margin-top: 8px; }
+.row button { flex: 1; }
+#photo-img { width: 100%; max-height: 180px; object-fit: contain; background: var(--bg); border-radius: 8px; }
+
+.chapters { margin: 0; padding-left: 20px; }
+.chapters li { margin: 6px 0; }
+.chapters input { padding: 4px 7px; }
+.chapters .place { font-size: 12px; color: var(--muted); }
+
+.thumbs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.thumbs button { padding: 0; border: 0; aspect-ratio: 1; border-radius: 7px; overflow: hidden; position: relative; }
+.thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumbs span { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; background: rgba(0,0,0,.55); color: #fff; padding: 1px 3px; }
+
+.error { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--accent); color: var(--accent-ink); padding: 10px 16px; border-radius: 8px; margin: 0; }
+
+@media (max-width: 800px) {
+  .layout { grid-template-columns: 1fr; }
+  .side { position: static; max-height: none; border-left: 0; border-top: 1px solid var(--line); }
+  .top { flex-wrap: wrap; padding: 12px 16px; }
+  .pages { padding: 16px; }
+  #book { height: 70vh; }
+}
