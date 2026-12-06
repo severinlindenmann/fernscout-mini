@@ -43,15 +43,18 @@ function fail(message: string): never {
   process.exit(2);
 }
 
+/** Paths count from where the command was typed: npm runs scripts inside photobook/ but keeps that place in INIT_CWD. */
+const here = (p: string) => path.resolve(process.env.INIT_CWD ?? process.cwd(), p);
+
 export async function loadFolder(positionals: string[], trip: boolean): Promise<PhotoFolder> {
   if (trip) {
     const [content, id] = positionals;
     if (!content || !id) fail("--trip needs <content-dir> <trip-id>");
-    return readTrip(content, id);
+    return readTrip(here(content), id);
   }
   const [dir] = positionals;
   if (!dir) fail("name the photo folder");
-  return readFolder(dir);
+  return readFolder(here(dir));
 }
 
 export function bookOptions(folder: PhotoFolder, size: string, cover: string): BookOptions {
@@ -75,7 +78,7 @@ async function build(argv: string[]) {
   // The flags win; without them the editor's choice of size and cover.
   const chosen = optionsFor(folder);
   const options = bookOptions(folder, values.size ?? chosen.size, values.cover ?? chosen.coverType);
-  const outDir = values.out ?? path.join(folder.dir, ".photobook", "book");
+  const outDir = values.out ? here(values.out) : path.join(folder.dir, ".photobook", "book");
   fs.mkdirSync(outDir, { recursive: true });
   // After a clean-up only its candidates, with the AI descriptions and story when they exist.
   const source = assembleSource(folder);
