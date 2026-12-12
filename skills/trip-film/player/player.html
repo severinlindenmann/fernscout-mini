@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Trip film</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
+<script src="icons.js"></script>
+<script src="vehicles.js"></script>
+<script src="toon.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=block">
+<style>
+  :root { --accent: #ffb347; --ink: #fff; --card: rgba(255,255,255,.96); --card-ink: #1d1d1f; }
+  body.light { --accent: #ff5a36; --ink: #1d1d1f; }
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: -apple-system, "SF Pro Display", Inter, system-ui, sans-serif; }
+  body { background: radial-gradient(ellipse at 50% 40%, #1b2a4a 0%, #070b16 60%, #02040a 100%); }
+  body.light { background: #e9eef2; }
+  body.night { --accent: #3ff2e0; background: #0b0d12; }
+  body.night #stars { display: none; }
+  #map { position: absolute; inset: 0; }
+  .maplibregl-ctrl-attrib { font-size: 9px; opacity: .6; }
+  #stars { position: absolute; inset: 0; pointer-events: none;
+    background-image: radial-gradient(1px 1px at 12% 20%, #fff8, transparent), radial-gradient(1px 1px at 72% 12%, #fff6, transparent),
+      radial-gradient(1.5px 1.5px at 85% 64%, #fff7, transparent), radial-gradient(1px 1px at 30% 80%, #fff5, transparent),
+      radial-gradient(1px 1px at 55% 35%, #fff4, transparent), radial-gradient(1.5px 1.5px at 8% 70%, #fff6, transparent); }
+  body.light #stars { display: none; }
+  #overlay { position: absolute; inset: 0; pointer-events: none; }
+  .pin { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--accent);
+    border: 2.5px solid #fff; box-shadow: 0 0 10px rgba(0,0,0,.5); }
+  .ring { position: absolute; border-radius: 50%; border: 2px solid var(--accent); }
+  .tag { position: absolute; transform: translate(10px, -50%); font-size: 13px; font-weight: 650; color: #fff;
+    text-shadow: 0 1px 3px rgba(0,0,0,.9); white-space: nowrap; }
+  body.light .tag { color: #1d1d1f; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
+  .card { position: absolute; width: 230px; background: var(--card); color: var(--card-ink); border-radius: 14px; padding: 8px 8px 10px;
+    box-shadow: 0 12px 34px rgba(0,0,0,.35); transform-origin: 50% 100%; }
+  .card img { width: 100%; height: 160px; object-fit: cover; border-radius: 9px; display: block; }
+  .card .city { font-size: 19px; font-weight: 750; margin: 8px 4px 0; letter-spacing: -.2px; }
+  .card .meta { font-size: 12.5px; color: #6e6e73; margin: 2px 4px 0; }
+  .card.noimg { width: auto; padding: 8px 14px; }
+  .card.noimg .city { margin: 0; font-size: 17px; }
+  .vehicle { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; display: grid; place-items: center; }
+  .vehicle svg { width: 40px; height: 40px; filter: drop-shadow(0 4px 6px rgba(0,0,0,.55)); }
+  .badge { width: 34px; height: 34px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 19px;
+    box-shadow: 0 3px 10px rgba(0,0,0,.45); border: 2.5px solid var(--accent); }
+  #title { position: absolute; left: 0; right: 0; top: 38%; text-align: center; color: #fff; text-shadow: 0 2px 18px rgba(0,0,0,.7); }
+  body.light #title { color: #1d1d1f; text-shadow: 0 0 20px #fff, 0 0 8px #fff; }
+  #title h1 { margin: 0; font-size: 64px; font-weight: 800; letter-spacing: -1.5px; }
+  #title p { margin: 6px 0 0; font-size: 22px; font-weight: 500; opacity: .85; }
+  #hud { position: absolute; left: 28px; bottom: 26px; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.8); }
+  body.light #hud { color: #1d1d1f; text-shadow: 0 0 6px #fff; }
+  #hud .trip { font-size: 15px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; opacity: .85; }
+  #hud .date { font-size: 28px; font-weight: 750; letter-spacing: -.5px; }
+  #hud .km { font-size: 15px; font-variant-numeric: tabular-nums; opacity: .9; }
+  body.portrait #hud { left: 0; right: 0; bottom: 70px; text-align: center; }
+  body.portrait #title h1 { font-size: 54px; }
+  body.portrait .card { width: 300px; }
+  body.portrait .card img { height: 210px; }
+  body.portrait .card .city { font-size: 24px; }
+  body.portrait .card .meta { font-size: 15px; }
+  body.portrait .tag { font-size: 16px; }
+  #title.top { top: 0; padding: 34px 0 60px; background: linear-gradient(rgba(4,8,18,.72), rgba(4,8,18,0)); }
+  body.light #title.top { background: linear-gradient(rgba(255,255,255,.85), rgba(255,255,255,0)); }
+  .vehicle.big { width: 60px; height: 60px; margin: -30px 0 0 -30px; }
+  .vehicle.big svg { width: 60px; height: 60px; filter: drop-shadow(0 5px 6px rgba(0,0,0,.5)); }
+  .puff { position: absolute; border-radius: 50%; filter: blur(1.5px); }
+  .chip { position: absolute; left: 50%; top: 30px; display: flex; align-items: center; gap: 9px; padding: 8px 18px 8px 10px; border-radius: 999px;
+    background: rgba(8,14,26,.62); color: #fff; font-size: 17px; white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,.3); backdrop-filter: blur(6px); }
+  .chip .ic svg { width: 30px; height: 30px; display: block; }
+  .chip .arr { opacity: .7; } .chip .km { opacity: .8; margin-left: 6px; font-size: 15px; }
+  body.toon .chip { background: #fff; color: #1d2633; font-family: Nunito; font-weight: 800; box-shadow: 0 4px 0 rgba(10,18,56,.3); }
+  body.portrait .chip { top: 60px; font-size: 19px; }
+  #vignette { position: absolute; inset: 0; pointer-events: none; display: none;
+    background: radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,.38) 100%); }
+  body.polish #vignette { display: block; }
+  body.polish #stars { background: none; }
+  /* toon: a bright cartoon globe with drifting clouds, round photo bubbles and a rounded font */
+  body.toon { --accent: #ff3d7f; background: radial-gradient(ellipse at 50% 45%, #2c4bbd 0%, #172a7a 45%, #0a1238 100%);
+    font-family: Nunito, -apple-system, system-ui, sans-serif; }
+  body.toon #stars { background: none; }
+  body.toon .card { border-radius: 26px; padding: 10px 10px 14px; border: 4px solid #fff; background: #fff;
+    box-shadow: 0 10px 0 rgba(10,18,56,.25), 0 18px 40px rgba(0,0,0,.3); }
+  body.toon .card img { border-radius: 18px; }
+  body.toon .card .city { font-weight: 900; font-size: 23px; }
+  body.toon .card .meta { font-weight: 700; color: #5b6478; }
+  body.toon .pin { width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 3.5px solid #fff; box-shadow: 0 3px 0 rgba(10,18,56,.35); }
+  body.toon .tag { font-family: Nunito; font-weight: 900; font-size: 15px; color: #1d2633; background: #fff; padding: 3px 10px; border-radius: 999px;
+    transform: translate(14px, -50%); text-shadow: none; box-shadow: 0 3px 0 rgba(10,18,56,.3); }
+  body.toon #title h1 { font-weight: 900; font-size: 72px; letter-spacing: -1px; text-shadow: 0 5px 0 #ff3d7f, 0 10px 30px rgba(0,0,0,.4); }
+  body.toon #hud .date, body.toon #hud .trip { font-weight: 900; }
+  body.toon #title.top { background: linear-gradient(rgba(10,18,56,.6), rgba(10,18,56,0)); }
+  .bubble { position: absolute; width: 64px; height: 64px; margin: -84px 0 0 -32px; border-radius: 50%; border: 4px solid #fff; overflow: hidden;
+    box-shadow: 0 4px 0 rgba(10,18,56,.35); background: #fff; transform-origin: 50% 120%; }
+  .bubble img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .bubble::after { content: ''; }
+  .stem { position: absolute; width: 0; height: 0; margin: -22px 0 0 -9px; border: 9px solid transparent; border-top: 12px solid #fff; transform-origin: 50% 0; }
+</style>
+</head>
+<body>
+<div id="stars"></div>
+<div id="map"></div>
+<div id="vignette"></div>
+<div id="overlay"></div>
+<div id="hud"><div class="trip"></div><div class="date"></div><div class="km"></div></div>
+<div id="title"><h1></h1><p></p></div>
+<script>
+const P = new URLSearchParams(location.search);
+const STYLE = P.get('style') || 'satellite';        // satellite | toon (cartoon); light and night are older tries
+const STOP_ZOOM = +(P.get('zoom') || 8);
+// polish=1: sharper satellite (DETAIL tiles per screen tile), 3D terrain, vector labels, slow camera orbit, vignette
+const POLISH = P.get('polish') === '1' || STYLE === 'toon';
+const RELIEF = P.get('relief') !== '0';  // relief=0: no terrain tiles (a world-scale film waits seconds per frame for them)
+const DETAIL = +(P.get('detail') || (POLISH ? 2 : 1));
+if (STYLE === 'light') document.body.classList.add('light');
+if (STYLE === 'night') document.body.classList.add('night');
+if (STYLE === 'toon') document.body.classList.add('toon');
+if (POLISH) document.body.classList.add('polish');
+if (innerHeight > innerWidth) document.body.classList.add('portrait');
+
+const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const R = Math.PI / 180;
+// the words of the film; story.lang picks them (de by default)
+const WORDS = {
+  de: { months: ['Jan.', 'Feb.', 'März', 'April', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sept.', 'Okt.', 'Nov.', 'Dez.'], date: (d, m, y) => `${d}. ${m} ${y}`,
+        modes: { plane: 'Flug', car: 'Auto', moto: 'Motorrad', train: 'Zug', boat: 'Boot', foot: 'zu Fuss' }, days: 'Tage', countries: 'Länder', num: 'de-CH' },
+  en: { months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], date: (d, m, y) => `${d} ${m} ${y}`,
+        modes: { plane: 'Flight', car: 'Car', moto: 'Motorbike', train: 'Train', boat: 'Boat', foot: 'On foot' }, days: 'days', countries: 'countries', num: 'en-GB' },
+};
+let W = WORDS.de;
+function km(a, b) {
+  const h = Math.sin((b[1] - a[1]) * R / 2) ** 2 + Math.cos(a[1] * R) * Math.cos(b[1] * R) * Math.sin((b[0] - a[0]) * R / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+function greatCircle(a, b, n = 128) {
+  const [l1, p1, l2, p2] = [a[0] * R, a[1] * R, b[0] * R, b[1] * R];
+  const d = 2 * Math.asin(Math.sqrt(Math.sin((p2 - p1) / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin((l2 - l1) / 2) ** 2));
+  const out = [];
+  for (let i = 0; i <= n; i++) {
+    const f = i / n, A = Math.sin((1 - f) * d) / Math.sin(d), B = Math.sin(f * d) / Math.sin(d);
+    const x = A * Math.cos(p1) * Math.cos(l1) + B * Math.cos(p2) * Math.cos(l2);
+    const y = A * Math.cos(p1) * Math.sin(l1) + B * Math.cos(p2) * Math.sin(l2);
+    const z = A * Math.sin(p1) + B * Math.sin(p2);
+    out.push([Math.atan2(y, x) / R, Math.atan2(z, Math.sqrt(x * x + y * y)) / R]);
+  }
+  return out;
+}
+function curve(a, b, n = 48, bend = .12) {  // a gentle bend for ground legs without a real track
+  const m = [(a[0] + b[0]) / 2 - (b[1] - a[1]) * bend, (a[1] + b[1]) / 2 + (b[0] - a[0]) * bend];
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const t = i / n;
+    return [lerp(lerp(a[0], m[0], t), lerp(m[0], b[0], t), t), lerp(lerp(a[1], m[1], t), lerp(m[1], b[1], t), t)];
+  });
+}
+function prep(coords) {
+  const cum = [0];
+  for (let i = 1; i < coords.length; i++) cum.push(cum[i - 1] + km(coords[i - 1], coords[i]));
+  return { coords, cum, total: cum[cum.length - 1] };
+}
+function slice(leg, f) {  // the drawn part of a leg up to fraction f, and its head
+  const want = leg.total * f, out = [leg.coords[0]];
+  for (let i = 1; i < leg.coords.length; i++) {
+    if (leg.cum[i] <= want) { out.push(leg.coords[i]); continue; }
+    const s = (want - leg.cum[i - 1]) / ((leg.cum[i] - leg.cum[i - 1]) || 1);
+    out.push([lerp(leg.coords[i - 1][0], leg.coords[i][0], s), lerp(leg.coords[i - 1][1], leg.coords[i][1], s)]);
+    break;
+  }
+  return out;
+}
+
+const SAT = {
+  version: 8, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+  sources: {
+    sat: { type: 'raster', tileSize: 256, maxzoom: 18, attribution: 'Esri, Maxar, Earthstar Geographics',
+      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'] },
+    ref: { type: 'raster', tileSize: 256, maxzoom: 13,
+      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'] },
+  },
+  layers: [{ id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-saturation': .15, 'raster-contrast': .08 } },
+           { id: 'ref', type: 'raster', source: 'ref', paint: { 'raster-opacity': .35 } }],
+};
+// a 256 px tile declared smaller makes MapLibre load the next zoom level: twice the detail at the same screen size
+SAT.sources.sat.tileSize = 256 / DETAIL;
+const DEM = { type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 14, attribution: 'Mapzen terrain (AWS open data)',
+  tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'] };
+const OMT = { type: 'vector', url: 'https://tiles.openfreemap.org/planet' };
+if (POLISH && STYLE === 'satellite') {  // vector place names instead of the blurry raster label layer, plus relief
+  SAT.sources.dem = DEM; SAT.sources.omt = OMT;
+  // Sentinel-2 cloudless (EOX): one even mosaic at every zoom, so no colour patches where zoom levels meet
+  // (Esri switches sources between zooms and has dark holes over some seas). 10 m pixels, sharp up to about zoom 13.
+  SAT.sources.sat = { type: 'raster', tileSize: 256 / DETAIL, maxzoom: 14,
+    attribution: 'Sentinel-2 cloudless 2021 by EOX (Copernicus Sentinel data 2021)',
+    tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2021_3857/default/g/{z}/{y}/{x}.jpg'] };
+  SAT.layers = [SAT.layers[0],
+    { id: 'shade', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': .25, 'hillshade-shadow-color': 'rgba(8,20,34,.7)', 'hillshade-highlight-color': 'rgba(255,246,224,.15)' } },
+    // the mosaic's sea is blue far out and near black up close; one even sea colour hides the seams between zoom levels
+    { id: 'sea', type: 'fill', source: 'omt', 'source-layer': 'water', paint: { 'fill-antialias': false, 'fill-color': '#0e3557',
+      'fill-opacity': ['interpolate', ['linear'], ['zoom'], 4, 0, 6, .9] } },
+    { id: 'border', type: 'line', source: 'omt', 'source-layer': 'boundary', filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]],
+      paint: { 'line-color': '#fff', 'line-opacity': .45, 'line-width': 1.1, 'line-dasharray': [3, 2] } },
+    { id: 'country', type: 'symbol', source: 'omt', 'source-layer': 'place', filter: ['==', ['get', 'class'], 'country'], maxzoom: 6,
+      layout: { 'text-field': ['coalesce', ['get', 'name:de'], ['get', 'name']], 'text-font': ['Noto Sans Bold'], 'text-size': 13,
+        'text-transform': 'uppercase', 'text-letter-spacing': .25, 'text-max-width': 8 },
+      paint: { 'text-color': '#fff', 'text-opacity': .85, 'text-halo-color': 'rgba(0,0,0,.55)', 'text-halo-width': 1.4 } },
+    { id: 'city', type: 'symbol', source: 'omt', 'source-layer': 'place', filter: ['all', ['==', ['get', 'class'], 'city'], ['<=', ['coalesce', ['get', 'rank'], 9], 5]], minzoom: 6.5,
+      layout: { 'text-field': ['coalesce', ['get', 'name:de'], ['get', 'name']], 'text-font': ['Noto Sans Regular'], 'text-size': 12 },
+      paint: { 'text-color': '#fff', 'text-opacity': .7, 'text-halo-color': 'rgba(0,0,0,.6)', 'text-halo-width': 1.2 } }];
+  SAT.layers[0].paint = { 'raster-saturation': .18, 'raster-contrast': .12, 'raster-brightness-min': .05 };
+}
+const map = new maplibregl.Map({
+  container: 'map', pixelRatio: devicePixelRatio,
+  style: { light: 'https://tiles.openfreemap.org/styles/liberty', night: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
+           toon: STYLE === 'toon' && toonStyle(DEM, OMT) }[STYLE] || SAT,
+  center: [0, 20], zoom: 1.5, interactive: false, fadeDuration: 0, attributionControl: { compact: false },
+  canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true },
+});
+
+let story, legs, stops, timeline, duration, overlay = document.getElementById('overlay');
+const LINE = {
+  light: { glow: '#ff5a36', core: '#ff5a36', plane: '#1f3b73', glowOpacity: .28, w: 4 },
+  night: { glow: '#19e3d0', core: '#d9fffb', plane: '#ff9ef0', glowOpacity: .75, w: 3 },
+  toon: { glow: '#ff3d7f', core: '#ffe14d', plane: '#ff3d7f', airOpacity: .9, glowOpacity: .0, w: 5.5, casing: '#1d2633' },
+}[STYLE] || { glow: '#ffb347', core: '#fff4dc', plane: '#fff4dc', glowOpacity: .6, w: 3.5 };
+
+window.ready = (async () => {
+  story = await (await fetch('story.json')).json();
+  W = WORDS[story.lang] || WORDS.de;
+  document.documentElement.lang = story.lang || 'de';
+  await new Promise(r => map.on('load', r));
+  map.setProjection({ type: 'globe' });
+  if (!RELIEF) ['relief', 'shade'].forEach(id => map.getLayer(id) && map.removeLayer(id));
+  if (STYLE === 'light') {  // grey roads, so the red route is the only red line on the map
+    for (const l of map.getStyle().layers)
+      if (l.type === 'line' && /road|highway|bridge|tunnel/.test(l.id)) map.setPaintProperty(l.id, 'line-color', '#dcd8d0');
+  }
+  if (STYLE === 'satellite') map.setSky({ 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 8, 0] });
+  if (POLISH) {
+    if (RELIEF) {
+      map.addSource('demT', DEM);
+      map.setTerrain({ source: 'demT', exaggeration: 1.5 });
+    }
+    map.setSky(STYLE === 'toon'
+      ? { 'sky-color': '#56b8ff', 'horizon-color': '#d9f3ff', 'fog-color': '#e8f8ff', 'sky-horizon-blend': .6, 'horizon-fog-blend': .5,
+          'fog-ground-blend': .85, 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, .9, 8, 0] }
+      : { 'sky-color': '#1d4f91', 'horizon-color': '#9cc8ff', 'fog-color': '#c7dcf2', 'sky-horizon-blend': .5, 'horizon-fog-blend': .6,
+          'fog-ground-blend': .9, 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 8, .25] });
+    starfield();
+  }
+  if (STYLE === 'toon') addClouds(map);
+  stops = story.stops.map(s => ({ ...s, pos: [s.lng, s.lat], end: s.at || [s.lng, s.lat] }));
+  legs = story.legs.map((l, i) => {
+    const a = stops[i].end, b = stops[i + 1].pos;
+    const coords = l.coords || (l.mode === 'plane' ? greatCircle(a, b) : l.mode === 'boat' ? curve(a, b, 48, 0) : curve(a, b));
+    return { ...l, ...prep(coords) };
+  });
+  for (const id of ['done', 'doneAir', 'cur']) map.addSource(id, { type: 'geojson', data: fc([]) });
+  map.addLayer({ id: 'glow', type: 'line', source: 'done', layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': LINE.glow, 'line-width': ['interpolate', ['linear'], ['zoom'], 3, 9, 9, 16], 'line-blur': 7, 'line-opacity': LINE.glowOpacity } });
+  if (LINE.casing) map.addLayer({ id: 'casing', type: 'line', source: 'done', layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': LINE.casing, 'line-width': LINE.w + 4 } });
+  if (STYLE === 'light') map.addLayer({ id: 'casing', type: 'line', source: 'done', layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#fff', 'line-width': ['interpolate', ['linear'], ['zoom'], 3, LINE.w + 3, 9, LINE.w + 4.5] } });
+  map.addLayer({ id: 'core', type: 'line', source: 'done', layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': LINE.core, 'line-width': ['interpolate', ['linear'], ['zoom'], 3, LINE.w, 9, LINE.w + 1.5] } });
+  map.addLayer({ id: 'air', type: 'line', source: 'doneAir', layout: { 'line-cap': 'round' },
+    paint: { 'line-color': LINE.plane, 'line-width': 2.5, 'line-dasharray': [2, 2.2], 'line-opacity': LINE.airOpacity || .5 } });
+  map.addLayer({ id: 'curglow', type: 'line', source: 'cur', layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': LINE.glow, 'line-width': 18, 'line-blur': 10, 'line-opacity': LINE.glowOpacity } });
+  if (LINE.casing) map.addLayer({ id: 'curcasing', type: 'line', source: 'cur', layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': LINE.casing, 'line-width': LINE.w + 5 } });
+  map.addLayer({ id: 'curcore', type: 'line', source: 'cur', layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': LINE.core, 'line-width': LINE.w + 1 } });
+
+  // the film: intro, then for every leg the move and the stop it reaches, then the outro
+  const stopDur = st => st.dur ?? (st.quick ? .8 : 2.4 + .025 * (st.title || '').length);  // time to read the card (a story can set its own)
+  timeline = [{ kind: 'intro', dur: 4.5 }, { kind: 'stop', i: 0, dur: stops[0].photo ? stopDur(stops[0]) : 1 }];
+  legs.forEach((l, i) => {
+    const d = l.dur ?? (l.mode === 'plane' ? clamp(2 + l.total / 2500, 2.4, 4.2) : clamp(1.2 + .9 * Math.log10(Math.max(l.total, 1)), 1.6, 4.2));
+    timeline.push({ kind: 'leg', i, dur: d });
+    timeline.push({ kind: 'stop', i: i + 1, dur: stopDur(stops[i + 1]) });
+  });
+  timeline.push({ kind: 'outro', dur: 6.5 });
+  let t0 = 0;
+  for (const s of timeline) { s.t0 = t0; t0 += s.dur; }
+  duration = t0;
+  document.querySelector('#hud .trip').textContent = story.title;
+  document.querySelector('#title h1').textContent = story.title;
+  document.querySelector('#title p').textContent = story.subtitle || '';
+  return { duration, width: innerWidth, height: innerHeight };
+})();
+
+const fc = lines => ({ type: 'FeatureCollection', features: lines.map(c => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: c } })) });
+const flag = cc => cc ? String.fromCodePoint(...[...cc.toUpperCase()].map(c => 0x1f1e6 + c.charCodeAt(0) - 65)) : '';
+const fmtDate = d => { const [y, m, day] = d.split('-').map(Number); return W.date(day, W.months[m - 1], y); };
+const fmtKm = n => Math.round(n).toLocaleString(W.num);
+
+function fitZoom(points, pad = .3) {
+  const cam = map.cameraForBounds(bounds(points), { padding: Math.min(innerWidth, innerHeight) * pad });
+  return cam ? cam.zoom : STOP_ZOOM;
+}
+function bounds(points) {
+  const b = new maplibregl.LngLatBounds(points[0], points[0]);
+  points.forEach(p => b.extend(p));
+  return b;
+}
+function pitchFor(z) { return POLISH ? clamp((z - 4) / 4.5, 0, 1) * 50 : clamp((z - 5) / 6, 0, 1) * 40; }
+function starfield() {  // a fixed, seeded sky of stars of different sizes and brightness
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio;
+  Object.assign(c.style, { width: '100%', height: '100%' });
+  let s = 7;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 420; i++) {
+    const r = Math.pow(rnd(), 6) * 1.8 + .35;
+    g.fillStyle = `rgba(255,255,255,${.25 + .7 * rnd()})`;
+    g.beginPath(); g.arc(rnd() * c.width, rnd() * c.height, r * devicePixelRatio, 0, 7); g.fill();
+  }
+  document.getElementById('stars').appendChild(c);
+}
+
+function camera(t) {
+  const s = timeline.find(x => t < x.t0 + x.dur) || timeline[timeline.length - 1];
+  const f = clamp((t - s.t0) / s.dur, 0, 1);
+  if (s.kind === 'intro') {  // the globe turns slowly under the title, then dives to the first stop
+    const L = stops[0].lng, B = stops[0].lat, Z = 1.6 + Math.log2(Math.min(innerWidth, innerHeight) / 720);
+    if (f < .4) return { s, f, center: [L - 40 + 15 * (f / .4), 15], zoom: Z };
+    const g = (f - .4) / .6, e = ease(g);
+    return { s, f, center: [lerp(L - 25, stops[0].end[0], e), lerp(15, stops[0].end[1], e)], zoom: lerp(Z, stopZoom(0, 0), ease(clamp((g - .15) / .85, 0, 1))) };
+  }
+  if (s.kind === 'stop') {
+    // glide from where the route arrived to the day's place, and on to where the next leg starts (GPS days differ)
+    const st = stops[s.i], A = s.i ? legs[s.i - 1].coords.at(-1) : st.end, B = st.end;
+    const mid = st.pos;
+    const center = f < .25 ? lerpP(A, mid, ease(f / .25)) : f > .75 ? lerpP(mid, B, ease((f - .75) / .25)) : mid;
+    return { s, f, center, zoom: stopZoom(s.i, f) };
+  }
+  if (s.kind === 'leg') {
+    const leg = legs[s.i], e = ease(f);
+    const head = slice(leg, clamp(e + .15 * Math.sin(Math.PI * e), 0, 1)).at(-1);  // look a little ahead
+    const zA = stopZoom(s.i, 1), zB = stopZoom(s.i + 1, 0);
+    const zFit = Math.min(fitZoom(leg.coords, .22), Math.min(zA, zB));
+    const base = lerp(zA, zB, e), hop = Math.max(0, lerp(zA, zB, .5) - zFit);
+    return { s, f, e, center: head, zoom: base - hop * Math.sin(Math.PI * e) };
+  }
+  // outro: the whole trip at once
+  // a trip that is one place (fly there, drive around, fly home) can end on the ground part: story.outro = 'ground'
+  const ground = legs.filter(l => l.mode !== 'plane'), groundKm = ground.reduce((a, l) => a + l.total, 0);
+  const all = (story.outro === 'ground' && groundKm > 0 ? ground : legs).flatMap(l => l.coords);
+  const top = document.querySelector('#title h1').offsetHeight + 120;  // room for the title band
+  const cam = map.cameraForBounds(bounds(all), { padding: { top, bottom: 110, left: 70, right: 160 } });
+  const last = stops[stops.length - 1], e = ease(clamp(f / .5, 0, 1));
+  return { s, f, padK: 1 - e, center: [lerp(last.end[0], cam.center.lng, e), lerp(last.end[1], cam.center.lat, e)], zoom: lerp(stopZoom(stops.length - 1, 1), cam.zoom, e) };
+}
+const lerpP = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
+function stopZoom(i, f) {  // a stop pushes in a little; a day place far from the route end zooms out to show both
+  const st = stops[i], A = i ? legs[i - 1].coords.at(-1) : st.end;
+  let z = STOP_ZOOM + (st.quick ? 0 : .5 * ease(f));
+  if (km(A, st.pos) > 5 || km(st.pos, st.end) > 5) z = Math.min(z, fitZoom([A, st.pos, st.end], .28));
+  return z;
+}
+
+function el(cls, html, style) {
+  const d = document.createElement('div');
+  d.className = cls; if (html) d.innerHTML = html; Object.assign(d.style, style || {});
+  overlay.appendChild(d);
+  return d;
+}
+
+window.seek = async (t) => {
+  await window.ready;
+  const c = camera(t), s = c.s;
+  // on 9:16 the focus point sits lower, so the land above shows instead of empty sea below
+  const pad = { top: innerHeight > innerWidth ? innerHeight * .28 * (c.padK ?? 1) : 0, bottom: 0, left: 0, right: 0 };
+  // polish: the camera turns slowly around the scene, so the 3D relief moves
+  map.jumpTo({ center: c.center, zoom: c.zoom, pitch: pitchFor(c.zoom), bearing: POLISH ? 16 * Math.sin(t / 8) : 0, padding: pad });
+  if (STYLE === 'toon') moveClouds(map, t);
+
+  // route so far
+  const legsDone = s.kind === 'outro' ? legs.length : s.kind === 'leg' ? s.i : s.kind === 'stop' ? s.i : 0;
+  const ground = [], air = [];
+  legs.slice(0, legsDone).forEach(l => (l.mode === 'plane' ? air : ground).push(l.coords));
+  let cur = [], head = null, prev = null;
+  if (s.kind === 'leg') {
+    const leg = legs[s.i];
+    cur = slice(leg, c.e);
+    head = cur.at(-1);
+    prev = slice(leg, Math.max(0, c.e - .02)).at(-1);
+  }
+  map.getSource('done').setData(fc(ground));
+  map.getSource('doneAir').setData(fc(air));
+  map.getSource('cur').setData(fc(cur.length > 1 ? [cur] : []));
+
+  await idle();
+
+  // overlay drawn on top of the settled map
+  overlay.innerHTML = '';
+  const reached = s.kind === 'outro' ? stops.length : s.kind === 'stop' ? s.i + 1 : s.kind === 'leg' ? s.i + 1 : 0;
+  const boxes = [], seen = new Set();
+  stops.slice(0, reached).forEach((st, i) => {
+    if (st.quick && i !== 0 && i !== stops.length - 1) return;
+    const p = map.project(st.pos);
+    el('pin', '', { left: p.x + 'px', top: p.y + 'px' });
+    if (STYLE === 'toon' && s.kind === 'outro' && st.photo && !st.quick) {  // the end: every stop pops up as a round photo bubble
+      const k = clamp((c.f - .35 - i * .03) / .12, 0, 1), pop = k < 1 ? 1 - Math.pow(1 - k, 3) * (1 - 2.2 * k * (1 - k)) : 1;
+      const style = { left: p.x + 'px', top: p.y + 'px', transform: `scale(${pop})` };
+      el('stem', '', style);
+      el('bubble', `<img src="${st.photo}">`, style);
+      return;
+    }
+    const showTag = s.kind === 'outro' || (!(s.kind === 'stop' && s.i === i) && c.zoom > 5);
+    if (!showTag || seen.has(st.name) || (s.kind === 'outro' && st.quick && i !== 0)) return;
+    const box = [p.x + 8, p.y - 11, p.x + 14 + st.name.length * 8.5, p.y + 11];  // skip a label that would overlap another
+    if (boxes.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) return;
+    boxes.push(box); seen.add(st.name);
+    el('tag', st.name, { left: p.x + 'px', top: p.y + 'px' });
+  });
+  if (s.kind === 'stop') {
+    const st = stops[s.i], p = map.project(st.pos);
+    const r = 14 + 46 * ((c.f * 1.6) % 1);
+    el('ring', '', { left: p.x - r / 2 + 'px', top: p.y - r / 2 + 'px', width: r + 'px', height: r + 'px', opacity: 1 - ((c.f * 1.6) % 1) });
+    const pop = clamp((c.f - .08) / .14, 0, 1), out = clamp((1 - c.f) / .08, 0, 1);
+    const k = Math.min(pop < 1 ? 1 - Math.pow(1 - pop, 3) * (1 - 1.7 * pop * (1 - pop)) : 1, out);
+    // put the card on the side away from the route in and out of this stop
+    const near = [s.i ? slice(legs[s.i - 1], .8).at(-1) : null, s.i < legs.length ? slice(legs[s.i], .2).at(-1) : null].filter(Boolean);
+    const routeUp = near.reduce((a, q) => a + (map.project(q).y - p.y), 0) < 0;
+    const card = el('card' + (st.photo ? '' : ' noimg'),
+      (st.photo ? `<img src="${st.photo}">` : '') + `<div class="city">${flag(st.cc)} ${st.name}</div>` +
+      (st.photo ? `<div class="meta">${fmtDate(st.date)} · ${st.title}</div>` : ''));
+    const w = card.offsetWidth, h = card.offsetHeight;
+    const x = clamp(p.x - w / 2, 16, innerWidth - w - 16), y = clamp(routeUp ? p.y + 26 : p.y - h - 26, 16, innerHeight - h - 16);
+    // grow out of the pin and shrink back into it (no slow fade that leaves a grey ghost)
+    Object.assign(card.style, { left: x + 'px', top: y + 'px', transformOrigin: `${p.x - x}px ${p.y - y}px`,
+      transform: `scale(${k})${STYLE === 'toon' ? ' rotate(-2deg)' : ''}`, opacity: clamp(k / .25, 0, 1), display: k <= 0 ? 'none' : '' });
+    if (st.photo) await imgReady(card.querySelector('img'));
+  }
+  if (head) {
+    const a = map.project(prev), b = map.project(head), mode = legs[s.i].mode, V = VEHICLES[mode] || VEHICLES.car;
+    const angle = Math.atan2(b.x - a.x, a.y - b.y);
+    const ts = t - s.t0, tr = s.t0 + s.dur - t;  // seconds since the leg began and until it ends
+    // polish: the vehicle pops in at the start (getting in) and shrinks into the pin on arrival
+    const backOut = k => k >= 1 ? 1 : 1 + 2.7 * Math.pow(k - 1, 3) + 1.7 * Math.pow(k - 1, 2);
+    const inK = POLISH ? backOut(clamp(ts / .45, 0, 1)) : 1, outK = POLISH ? clamp(tr / .35, 0, 1) : 1, k = Math.min(inK, outK);
+    if (POLISH && mode !== 'plane') puffs(b, a, ts, mode);
+    if (POLISH && mode === 'boat') ripples(map.project(legs[s.i].coords[0]), ts);
+    // polish: the animated vehicles of vehicles.js (wheels, lights, wake); the film clock drives the animation
+    const A = POLISH && window.ICON_STYLES && ICON_STYLES['a-clean'].VEHICLES[mode];
+    const v = el('vehicle big', A ? A.anim : V.svg, { left: b.x + 'px', top: b.y + 'px' });
+    if (A) { v.style.setProperty('--play', 'paused'); v.style.setProperty('--t', t.toFixed(3) + 's'); }
+    // toon: ground vehicles hop a little as they drive
+    const hop = STYLE === 'toon' && mode !== 'plane' ? -Math.abs(Math.sin(t * 9)) * 5 : 0;
+    if (mode === 'plane') {
+      // take-off and landing: small and with its shadow underneath on the runway, big and high in the middle
+      const alt = Math.sin(Math.PI * c.e), sc = POLISH ? .55 + .8 * alt : 1 + .45 * alt;
+      Object.assign(v.firstChild.style, { transform: `rotate(${angle}rad) scale(${sc * k})`,
+        filter: `drop-shadow(${2 + 20 * alt}px ${3 + 26 * alt}px ${2 + 5 * alt}px rgba(0,0,0,${.55 - .15 * alt}))` });
+    } else if ((A || V).top) {
+      const wob = POLISH ? Math.sin(ts * 30) * 4 * clamp(1 - ts / .5, 0, 1) : 0;  // a little shake as the engine starts
+      v.firstChild.style.transform = `translateY(${hop}px) rotate(${angle + wob * R}rad) scale(${(POLISH ? .95 : .8) * k})`;
+    } else {
+      // the motorbike pulls a short wheelie as it sets off, and leans back down on arrival
+      const lift = POLISH ? -22 * Math.sin(Math.PI * clamp(ts / .8, 0, 1)) * (1 - clamp(ts / .8, 0, 1) * .3) : 0;
+      const dir = b.x < a.x ? -1 : 1;
+      v.firstChild.style.transformOrigin = '30% 85%';
+      v.firstChild.style.transform = `translateY(${hop - 8}px) scaleX(${dir}) rotate(${lift}deg) scale(${k})`;
+    }
+    if (POLISH) legChip(s.i, ts, tr);
+  }
+
+  await Promise.all([...overlay.querySelectorAll('img')].map(imgReady));
+
+  // HUD: date and km so far
+  const dateStop = stops[Math.min(reached, stops.length) - 1] || stops[0];
+  const kmSoFar = legs.slice(0, legsDone).reduce((a, l) => a + l.total, 0) + (s.kind === 'leg' ? legs[s.i].total * c.e : 0);
+  document.querySelector('#hud .date').textContent = fmtDate(dateStop.date);
+  document.querySelector('#hud .km').textContent = `${fmtKm(kmSoFar)} km`;
+  document.getElementById('hud').style.opacity = s.kind === 'intro' ? clamp((c.f - .8) / .2, 0, 1) : 1;
+  const title = document.getElementById('title');
+  title.classList.toggle('top', s.kind === 'outro');
+  if (s.kind === 'intro') title.style.opacity = Math.min(clamp(c.f / .08, 0, 1), clamp((.5 - c.f) / .1, 0, 1));
+  else if (s.kind === 'outro') {
+    title.style.opacity = clamp((c.f - .45) / .15, 0, 1);
+    const days = (new Date(stops.at(-1).date) - new Date(stops[0].date)) / 864e5 + 1;
+    const countries = new Set(stops.map(x => x.cc)).size;
+    title.querySelector('p').textContent = story.outroText ? story.outroText.replace('{km}', fmtKm(kmSoFar)) : `${days} ${W.days} · ${countries} ${W.countries} · ${fmtKm(kmSoFar)} km`;
+  } else title.style.opacity = 0;
+};
+
+function legChip(i, ts, tr) {  // a pill at the top: where from, where to, how, how far
+  const leg = legs[i], from = stops[i].name, to = stops[i + 1].name;
+  const o = Math.min(clamp(ts / .4, 0, 1), clamp(tr / .4, 0, 1));
+  const icon = VEHICLES[leg.mode] || VEHICLES.car;
+  el('chip', `<span class="ic">${icon.svg}</span><b>${from}</b><span class="arr">→</span><b>${to}</b><span class="km">${W.modes[leg.mode] || ''} · ${fmtKm(leg.total)} km</span>`,
+    { opacity: o, transform: `translate(-50%, ${(1 - o) * -14}px)` });
+}
+function puffs(b, a, ts, mode) {  // exhaust or spray behind the vehicle, stronger while it sets off
+  const dx = a.x - b.x, dy = a.y - b.y, n = Math.hypot(dx, dy) || 1, ux = dx / n, uy = dy / n;
+  const strong = clamp(1 - ts / 1.2, 0, 1), color = mode === 'boat' ? '255,255,255' : STYLE === 'toon' ? '255,255,255' : '210,210,210';
+  for (let j = 0; j < 5; j++) {
+    const age = (ts * 1.8 + j / 5) % 1, d = 22 + age * (30 + 30 * strong), r = 4 + age * (10 + 8 * strong);
+    const side = (j % 2 ? 1 : -1) * age * 8;
+    el('puff', '', { left: b.x + ux * d - uy * side - r + 'px', top: b.y + uy * d + ux * side - r + 'px', width: 2 * r + 'px', height: 2 * r + 'px',
+      background: `rgba(${color},${(1 - age) * (.25 + .45 * strong)})` });
+  }
+}
+function ripples(p, ts) {  // rings on the water as the boat casts off
+  for (let j = 0; j < 3; j++) {
+    const age = clamp((ts - j * .35) / 1.4, 0, 1);
+    if (age <= 0 || age >= 1) continue;
+    const r = 10 + 60 * age;
+    el('ring', '', { left: p.x - r + 'px', top: p.y - r + 'px', width: 2 * r + 'px', height: 2 * r + 'px', opacity: 1 - age, borderColor: '#fff' });
+  }
+}
+// what happens when, for the soundtrack (film.py render writes it next to the film as .cues.json)
+window.cues = async () => {
+  await window.ready;
+  return { duration, style: STYLE, polish: POLISH, events: timeline.map(x => ({ kind: x.kind, t0: x.t0, dur: x.dur,
+    mode: x.kind === 'leg' ? legs[x.i].mode : undefined, km: x.kind === 'leg' ? legs[x.i].total : undefined,
+    photo: x.kind === 'stop' ? !!stops[x.i].photo && !stops[x.i].quick : undefined })),
+    bubbles: stops.filter(st => st.photo && !st.quick).length };
+};
+function imgReady(img) {  // listeners, not onload: two waits on one photo must both end; never wait over 5 s
+  return img.complete ? Promise.resolve() : new Promise(r => {
+    img.addEventListener('load', r, { once: true }); img.addEventListener('error', r, { once: true }); setTimeout(r, 5000);
+  });
+}
+function idle() {
+  return new Promise(resolve => {
+    const start = performance.now();
+    const check = () => {
+      if ((map.loaded() && map.areTilesLoaded()) || performance.now() - start > 8000) requestAnimationFrame(() => requestAnimationFrame(resolve));
+      else requestAnimationFrame(check);
+    };
+    map.triggerRepaint();
+    requestAnimationFrame(check);
+  });
+}
+</script>
+</body>
+</html>

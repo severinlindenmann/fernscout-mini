@@ -1,0 +1,104 @@
+---
+name: trip-film
+description: Make an animated map film (MP4 with music and sounds) of a fernscout-mini trip, like mult.dev - a 3D globe dives to the first stop, the route draws itself, an animated plane, car, motorbike, train or boat travels each leg, a photo card pops up at every stop, and the whole trip shows at the end. Two looks - cartoon (bright toon globe, round photo bubbles) and satellite (polished Sentinel-2 imagery, 3D relief). 16:9 or 9:16. Use when somebody says "make a film/video of this trip", "trip video", "map animation", "Reisefilm", or wants a short clip to share. Not for photo slideshows without a map and not for the in-app route replay (that is web/).
+---
+
+# trip-film
+
+A trip becomes a film in three steps (or one: `make`). The tool is `skills/trip-film/film.py`; run it from the
+repository root with `uv run` (it installs playwright, imageio-ffmpeg, numpy and scipy from its own header).
+
+    uv run skills/trip-film/film.py make <content> <trip-id> films/<trip>-cartoon.mp4 --look cartoon --roads
+
+| Look | What | Music |
+|---|---|---|
+| `cartoon` (default) | bright toon globe with drifting clouds, rounded font, hopping vehicles, all photos pop up as bubbles at the end | "Carefree" |
+| `satellite` | polished: Sentinel-2 cloudless imagery, 3D relief, sky and stars, slow camera orbit, vignette | "Inspired" |
+
+Both use the same animated vehicles (wheels turn, lights, a wake behind boats, the plane takes off small and lands
+with its shadow, the motorbike pulls a wheelie), a pill at the top for every leg (from → to, how, km) and a date and
+km counter. Sounds: a chime and jet noise for flights, engine clips for car and motorbike, a train, a ship horn and
+water for boats, a pop for every card; the music steps back while something moves.
+
+## Steps
+
+1. **Story** (free, local; with `--roads` the stop coordinates of car, motorbike and train legs go to the public
+   OSRM server to get the road):
+
+       uv run skills/trip-film/film.py story <content> <trip-id> <film-dir> [--roads] [--lang en] [--plane-km 400]
+
+   One stop per place (days within 15 km merge; the day with the most photos gives the card photo, resized to
+   720 px), one leg between stops: a flight when the hop is longer than `--plane-km`, else the vehicle of the
+   arriving day's `transportMode` (bus and taxi count as car, ferry as boat, scooter as motorbike); a day's GPS
+   track (`track.json`) is used as the leg's line when it fits. **Only public, published days and public photos**:
+   the film is made to be shared. `--everything` adds guest days and photos (then the film is for guests only;
+   say so). The command prints the stops: read them.
+2. **Fix the story by hand** where the list looks wrong: edit `<film-dir>/story.json` (format below). Typical:
+   a building or district as the place name (rename it to the town), a missed airport (insert a quick stop, e.g.
+   from Tân Lạc you fly out of Hanoi), the wrong vehicle, a first day photographed at home. Never invent places
+   or photos.
+3. **Look before the long render**: `film.py stills <film-dir> <out-dir> --look cartoon --at 3,10,20` writes a
+   few frames (each takes some seconds); look at them with the Read tool.
+4. **Render**: `film.py render <film-dir> <film>.mp4 --look cartoon|satellite [--portrait]`. About 0.7-1.2 s per
+   frame at 1080p (a 60 s film at 30 fps: 20-35 min; run it in the background). Writes `<film>.cues.json` (what
+   happens when). `--size 1280x720` for a quicker try; `--zoom` sets how close the camera goes at a stop (default
+   from the hop lengths: 11 for short hops, 8.6 for country hopping).
+5. **Sound**: `film.py sound <film>.mp4` adds the music and sounds in place (the first time it fetches them,
+   checked by sha256, into `skills/trip-film/.audio/`; `audio-sources.json` lists where they come from).
+6. **Check** the result: pull 6-8 frames with ffmpeg (`uv run --with imageio-ffmpeg python -c "import
+   imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"` gives the binary) and look at them; check the audio
+   is there (`ffmpeg -i film.mp4` shows an aac stream).
+
+`make` does 1, 4 and 5 in one go and prints the credit lines.
+
+## Rules
+
+- **Real trips stay private.** Films, story folders and photos of a real trip never go into git or onto a public
+  page. Share a film only the way the owner chose (in the Personal workspace: Proton Drive or `orch services
+  share`, never claude.ai). Ask the owner before anything is public.
+- **Credits** go with every shared film: the music is CC BY 4.0 (Kevin MacLeod), the motorbike CC BY-SA, the car
+  CC BY (`make` prints the lines; `audio-sources.json` has them). Map data: Sentinel-2 cloudless by EOX, Esri,
+  OpenFreeMap / OpenStreetMap, Mapzen terrain; the attribution sits in the film's corner.
+- The map tiles are fetched while rendering; a film needs the internet (a 60 s film loads 300 MB - 1 GB of tiles).
+- Headless Chromium (Playwright's) always with `--use-mock-keychain --password-store=basic` (film.py does that).
+  It uses the newest Chromium in the Playwright cache, or `TRIP_FILM_CHROME`; with none run
+  `uv run --with playwright playwright install chromium`.
+
+## story.json
+
+    {"title": "Mittelmeer-Runde", "subtitle": "Eine erfundene Beispielreise", "lang": "de",
+     "stops": [{"name": "Zürich", "cc": "CH", "date": "2027-05-01", "lat": 47.38, "lng": 8.54,
+                "title": "Los geht's", "photo": "photos/s0.jpg"}, ...],
+     "legs":  [{"mode": "train", "coords": [[8.54, 47.38], ...] or null}, ...]}
+
+- `stops[i]`: `name`, `cc` (two-letter country, gives the flag), `date` (YYYY-MM-DD), `lat`, `lng`, `title`
+  (the line on the card), `photo` (path in the film folder, JPEG/PNG/SVG, or null). Optional: `quick: true` for a
+  place passed through (airport: no card, short), `at: [lng, lat]` when the route ends somewhere else than the day's
+  place, `dur` (seconds on this stop).
+- `legs[i]` goes from stop i to stop i+1: `mode` is `plane`, `car`, `moto`, `train`, `boat` or `foot`; `coords`
+  is the line as [lng, lat] (null: a great circle for planes, a soft curve otherwise); optional `dur` in seconds.
+- Optional: `lang` (`de` default, `en`), `outro: "ground"` (end on the ground part of a fly-in trip),
+  `outroText` (the line at the end; `{km}` is replaced by the distance).
+
+## Example (made-up data, in the repo)
+
+`skills/trip-film/example/` is an invented trip (Zürich → train → Mailand → car → Genua → ferry → Calvi →
+motorbike → Ajaccio → flight home) with drawn postcards instead of photos. Try it:
+
+    uv run skills/trip-film/film.py stills skills/trip-film/example /tmp/film-stills --look satellite --at 3,9,15
+    uv run skills/trip-film/film.py render skills/trip-film/example /tmp/mittelmeer.mp4 --look cartoon
+    uv run skills/trip-film/film.py sound /tmp/mittelmeer.mp4
+
+`example/mittelmeer-*.gif` (in the main README) and `example/mittelmeer-*.mp4` are the result.
+
+## Files
+
+| File | What |
+|---|---|
+| `film.py` | the command: story, stills, render, sound, make, audio |
+| `player/player.html` | the film itself: MapLibre globe, camera, route, cards, HUD; `seek(t)` draws one frame |
+| `player/toon.js` | the cartoon map style and the clouds |
+| `player/vehicles.js` | the animated vehicles (style "A · Clean", picked by the owner in PER-140) |
+| `player/icons.js` | the still vehicle icons (leg pill and the older looks) |
+| `audio-sources.json` | music and clips: download address, sha256, licence, credit line |
+| `example/` | the made-up example trip |

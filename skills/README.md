@@ -14,6 +14,7 @@ your agent's skill folder) to use it; the tools are run from the repository root
 | [pair-phone](pair-phone/SKILL.md) | pair the Mini GPS iPhone app: check server and phone key, QR code in a window on this Mac, wait for the first point |
 | [generate-figures](generate-figures/SKILL.md) | the walking traveller figures of a trip (`figures/*.json`), same files as fernscout.ch |
 | [photobook](photobook/SKILL.md) | a printed book from a photo folder (trip or wedding) or a trip: clean-up, AI story, editor link with a live price, free Gelato draft order. Its tool is `photobook/` (TypeScript, Node), not Python |
+| [trip-film](trip-film/SKILL.md) | an animated map film of a trip (MP4 with music and sounds), cartoon or satellite look, 16:9 or 9:16. Run with `uv run` (Playwright, ffmpeg, numpy), not standard library only |
 
 `lib/mini_content.py` reads a content folder with the server's visibility rules and handles EXIF without a library.
 

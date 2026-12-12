@@ -1,0 +1,563 @@
+#!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["playwright", "imageio-ffmpeg", "numpy", "scipy"]
+# ///
+"""trip-film: an animated map film of a trip (globe, route drawing, vehicles, photo cards, music and sounds).
+
+    uv run skills/trip-film/film.py make  CONTENT TRIP OUT.mp4 [--look cartoon|satellite] [--portrait]   # all in one
+    uv run skills/trip-film/film.py story CONTENT TRIP FILM_DIR [--roads]     # 1. trip -> FILM_DIR/story.json + photos
+    uv run skills/trip-film/film.py render FILM_DIR OUT.mp4 [--look ...]      # 2. frames -> silent OUT.mp4 + OUT.cues.json
+    uv run skills/trip-film/film.py sound OUT.mp4                             # 3. music and a sound per leg -> OUT.mp4
+    uv run skills/trip-film/film.py stills FILM_DIR OUT_DIR --at 2,9,20       # a few frames to look at, in seconds
+    uv run skills/trip-film/film.py audio                                     # fetch the music and clips (once)
+
+`story` uses the standard library only; render and sound need playwright, imageio-ffmpeg, numpy and scipy (uv
+installs them from the header above). The map tiles come from the internet while rendering (EOX/Esri imagery,
+OpenFreeMap, AWS terrain), so a film needs a connection. The player is player/player.html; the story format is in
+SKILL.md.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import mimetypes
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "lib"))
+import mini_content as mc  # noqa: E402
+
+PLAYER = HERE / "player"
+SOURCES = HERE / "audio-sources.json"
+AUDIO = Path(os.environ.get("TRIP_FILM_AUDIO") or HERE / ".audio")
+LOOKS = {"cartoon": "style=toon", "satellite": "style=satellite&polish=1"}
+MODES = {  # transportMode of a day (fernscout words) -> the film's vehicle
+    "plane": "plane", "flight": "plane", "fly": "plane", "car": "car", "bus": "car", "taxi": "car", "van": "car",
+    "camper": "car", "motorbike": "moto", "motorcycle": "moto", "moto": "moto", "scooter": "moto", "train": "train",
+    "tram": "train", "boat": "boat", "ferry": "boat", "ship": "boat", "sail": "boat", "walk": "foot", "foot": "foot",
+    "on_foot": "foot", "hike": "foot", "bike": "foot", "bicycle": "foot",
+}
+
+
+def km(a, b):
+    """Distance in km between two [lng, lat] points."""
+    return mc.distance_m((a[1], a[0]), (b[1], b[0])) / 1000
+
+
+# ── 1. story ─────────────────────────────────────────────────────────────────
+
+def photo_copy(src: Path, dst: Path) -> None:
+    """A small copy of a photo for the card (720 px with sips on a Mac, else the file as it is)."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if shutil.which("sips"):
+        r = subprocess.run(["sips", "-Z", "720", "-s", "format", "jpeg", str(src), "--out", str(dst)], capture_output=True)
+        if r.returncode == 0:
+            return
+    shutil.copyfile(src, dst)
+
+
+def track_legs(trip_dir: Path) -> dict:
+    """GPS track segments of a trip by day: {date: [[lng, lat], ...]} (the longest segment of the day)."""
+    try:
+        segs = mc.read_json(trip_dir / "track.json").get("segments") or []
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for s in segs:
+        pts = [[p[1], p[0]] for p in s.get("points") or [] if isinstance(p, list) and len(p) >= 2]
+        if len(pts) >= 2 and s.get("day") and len(pts) > len(out.get(s["day"], [])):
+            out[s["day"]] = pts
+    return out
+
+
+def build_story(content: Path, trip_id: str, out: Path, *, everything=False, ground="car", plane_km=400.,
+                merge_km=15., lang=None, subtitle=None) -> dict:
+    """One stop per place (days within merge_km merge; the day with most photos gives the card), one leg between
+    stops: a flight above plane_km, else the arriving day's transportMode (or `ground`). Only public, published days
+    and photos unless `everything`."""
+    cfg, trips = mc.load(content)
+    trip = next((t for t in trips if t.id == trip_id), None)
+    if not trip:
+        raise SystemExit(f"no trip {trip_id!r} in {content / 'trips'} (there are: {', '.join(t.id for t in trips)})")
+    if not (trip.public or everything):
+        raise SystemExit(f"{trip_id} is not public; add --everything to film it anyway (then share the film only with guests)")
+    days = [e for e in trip.entries if (e.public and e.published) or everything]
+    groups = []
+    for e in days:
+        c = e.data.get("coordinates") or {}
+        if not isinstance(c.get("lat"), (int, float)) or not isinstance(c.get("lng"), (int, float)):
+            continue
+        pos = [c["lng"], c["lat"]]
+        if groups and km(groups[-1]["pos"], pos) < merge_km:
+            groups[-1]["days"].append(e)
+        else:
+            groups.append({"pos": pos, "days": [e]})
+    if len(groups) < 2:
+        raise SystemExit(f"{trip_id}: {len(groups)} place(s) with coordinates; a film needs at least two")
+    tracks = track_legs(trip.path)
+    photos = lambda e: [m for m in e.media if m.kind == "image" and m.path.is_file() and (m.public or everything)]
+    stops, legs = [], []
+    for i, g in enumerate(groups):
+        e = max(g["days"], key=lambda d: len(photos(d)))
+        pick = photos(e)
+        rel = None
+        if pick:
+            rel = f"photos/s{i}.jpg"
+            photo_copy(pick[0].path, out / rel)
+        d = e.data
+        stops.append({"name": mc.str_of(d, "location") or mc.str_of(d, "title") or "", "cc": mc.str_of(d, "countryCode"),
+                      "date": g["days"][0].data.get("date", ""), "lat": g["pos"][1], "lng": g["pos"][0],
+                      "title": mc.str_of(d, "title") or "", "photo": rel})
+        if i:
+            first = g["days"][0].data
+            far = km(groups[i - 1]["pos"], g["pos"]) > plane_km
+            mode = "plane" if far else MODES.get(str(first.get("transportMode") or "").lower(), ground)
+            if mode == "plane" and not far and km(groups[i - 1]["pos"], g["pos"]) < 150:
+                mode = ground  # a "plane" day that ends 100 km away was a day trip from the airport
+            coords = tracks.get(first.get("date")) if mode != "plane" else None
+            if coords and (km(coords[0], groups[i - 1]["pos"]) > 50 or km(coords[-1], g["pos"]) > 50):
+                coords = None  # the day's track is not this leg
+            legs.append({"mode": mode, "coords": coords})
+    t = trip.data
+    return {"title": mc.str_of(t, "title") or trip_id, "subtitle": subtitle if subtitle is not None else mc.str_of(t, "tagline") or "",
+            "lang": lang or ("en" if str(cfg.get("language", "de")).startswith("en") else "de"), "stops": stops, "legs": legs}
+
+
+def osrm(a, b, cache: Path):
+    """Road geometry from the public OSRM demo server; only the two place coordinates leave this computer."""
+    key = f"{a[0]:.4f},{a[1]:.4f};{b[0]:.4f},{b[1]:.4f}"
+    f = cache / (key.replace(";", "_") + ".json")
+    if not f.exists():
+        url = f"https://router.project-osrm.org/route/v1/driving/{key}?overview=full&geometries=geojson"
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "fernscout-mini trip-film"}), timeout=30) as r:
+            f.write_bytes(r.read())
+    data = json.loads(f.read_text())
+    return data["routes"][0]["geometry"]["coordinates"] if data.get("routes") else None
+
+
+def add_roads(story: dict, out: Path) -> dict:
+    """Car, motorbike and train legs without a GPS track follow the real road (no rail router: the road is close
+    enough for a film). Boats and walks keep the player's soft curve, planes the great circle."""
+    cache = out / "routes"
+    cache.mkdir(exist_ok=True)
+    for i, leg in enumerate(story["legs"]):
+        if leg.get("coords") or leg["mode"] not in ("car", "moto", "train"):
+            continue
+        a, b = story["stops"][i], story["stops"][i + 1]
+        try:
+            leg["coords"] = osrm(a.get("at") or [a["lng"], a["lat"]], [b["lng"], b["lat"]], cache)
+        except Exception as e:  # no route: the player draws its curve
+            print(f"no road for leg {i + 1} ({leg['mode']}): {e}")
+    return story
+
+
+def check_story(story: dict, film_dir: Path) -> list[str]:
+    """Problems that would break the player, in plain words (empty when fine)."""
+    bad = []
+    stops, legs = story.get("stops") or [], story.get("legs") or []
+    if len(stops) < 2:
+        bad.append("a film needs at least two stops")
+    if len(legs) != len(stops) - 1:
+        bad.append(f"{len(stops)} stops need {max(len(stops) - 1, 0)} legs, there are {len(legs)}")
+    for i, s in enumerate(stops):
+        if not all(isinstance(s.get(k), (int, float)) for k in ("lat", "lng")):
+            bad.append(f"stop {i + 1} ({s.get('name')}) has no lat/lng")
+        if not str(s.get("date", "")).count("-") == 2:
+            bad.append(f"stop {i + 1} ({s.get('name')}) has no date (YYYY-MM-DD)")
+        if s.get("photo") and not (film_dir / s["photo"]).is_file():
+            bad.append(f"stop {i + 1} ({s.get('name')}): photo {s['photo']} is missing")
+    for i, leg in enumerate(legs):
+        if leg.get("mode") not in ("plane", "car", "moto", "train", "boat", "foot"):
+            bad.append(f"leg {i + 1}: mode {leg.get('mode')!r} is not plane, car, moto, train, boat or foot")
+    return bad
+
+
+def describe(story: dict) -> str:
+    lines = [f"{story['title']} - {story.get('subtitle', '')}"]
+    for i, s in enumerate(story["stops"]):
+        if i:
+            leg = story["legs"][i - 1]
+            a = story["stops"][i - 1]
+            d = km([a["lng"], a["lat"]], [s["lng"], s["lat"]])
+            lines.append(f"     {leg['mode']:<5} {d:6.0f} km{'  (road/track)' if leg.get('coords') else ''}")
+        lines.append(f"  {i + 1:>2}. {s['date']}  {s['name']} ({s.get('cc') or '-'})  {'photo' if s.get('photo') else 'no photo'}  {s.get('title', '')}")
+    return "\n".join(lines)
+
+
+def cmd_story(a) -> Path:
+    out = Path(a.film_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    story = build_story(Path(a.content), a.trip, out, everything=a.everything, ground=a.ground, plane_km=a.plane_km,
+                        lang=a.lang, subtitle=a.subtitle)
+    if a.roads:
+        add_roads(story, out)
+    (out / "story.json").write_text(json.dumps(story, ensure_ascii=False, indent=1))
+    print(describe(story))
+    print(f"-> {out / 'story.json'}  (fix names, modes or a missed airport there, then render)")
+    return out
+
+
+# ── 2. render ────────────────────────────────────────────────────────────────
+
+def chrome() -> str | None:
+    """A Chromium for the renderer: TRIP_FILM_CHROME, else the newest one Playwright downloaded, else Playwright's own."""
+    if os.environ.get("TRIP_FILM_CHROME"):
+        return os.environ["TRIP_FILM_CHROME"]
+    cache = Path.home() / ("Library/Caches/ms-playwright" if platform.system() == "Darwin" else ".cache/ms-playwright")
+    found = sorted(cache.glob("chromium-*/chrome-mac*/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing")) + \
+        sorted(cache.glob("chromium-*/chrome-linux*/chrome"))
+    return str(found[-1]) if found else None
+
+
+def auto_zoom(story: dict) -> float:
+    """How close the camera goes at a stop: closer for a trip of short hops, further for country hopping."""
+    st = story["stops"]
+    hops = sorted(km([a["lng"], a["lat"]], [b["lng"], b["lat"]]) for a, b, leg in zip(st, st[1:], story["legs"]) if leg["mode"] != "plane")
+    mid = hops[len(hops) // 2] if hops else 1000
+    return 11.0 if mid < 60 else 10.0 if mid < 250 else 8.6
+
+
+class Player:
+    """player.html with a story folder in a headless Chromium; seek(t) draws the frame at t seconds."""
+
+    def __init__(self, film_dir: Path, look: str, size: str, zoom: float | None, scale: float):
+        from playwright.sync_api import sync_playwright
+        self.film_dir = film_dir
+        story = json.loads((film_dir / "story.json").read_text())
+        bad = check_story(story, film_dir)
+        if bad:
+            raise SystemExit("story.json: " + "; ".join(bad))
+        w, h = map(int, size.split("x"))
+        self.pw = sync_playwright().start()
+        args = ["--use-mock-keychain", "--password-store=basic", "--enable-gpu", "--ignore-gpu-blocklist"]
+        if platform.system() == "Darwin":
+            args.append("--use-angle=metal")
+        self.browser = self.pw.chromium.launch(executable_path=chrome(), args=args)
+        self.page = self.browser.new_page(viewport={"width": w, "height": h}, device_scale_factor=scale)
+        self.page.on("console", lambda m: m.type == "error" and print("page:", m.text[:200]))
+        self.page.on("requestfailed", lambda r: "ABORTED" not in (r.failure or "") and print("failed:", r.url[:90], r.failure))
+        self.page.route("http://film.local/**", self.serve)
+        zoom = zoom or auto_zoom(story)
+        self.page.goto(f"http://film.local/player.html?{LOOKS[look]}&zoom={zoom}")
+        self.info = self.page.evaluate("window.ready")
+        self.info["zoom"] = zoom
+
+    def serve(self, route):
+        path = route.request.url.split("film.local/", 1)[1].split("?")[0]
+        f = (PLAYER / path) if (PLAYER / path).is_file() and path != "story.json" else self.film_dir / path
+        if ".." in path or not f.is_file():
+            return route.fulfill(status=404)
+        route.fulfill(body=f.read_bytes(), content_type=mimetypes.guess_type(f.name)[0] or "application/octet-stream")
+
+    def cues(self) -> dict:
+        return self.page.evaluate("window.cues()")
+
+    def frame(self, t: float, **kw) -> bytes:
+        self.page.evaluate(f"window.seek({t})")
+        return self.page.screenshot(**kw)
+
+    def close(self):
+        self.browser.close()
+        self.pw.stop()
+
+
+def size_of(a) -> str:
+    if a.size:
+        return a.size
+    return "1080x1920" if a.portrait else "1920x1080"
+
+
+def cmd_render(a) -> Path:
+    import imageio_ffmpeg
+    out = Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    p = Player(Path(a.film_dir), a.look, size_of(a), a.zoom, a.scale)
+    cues = p.cues()
+    out.with_suffix(".cues.json").write_text(json.dumps(cues, indent=1))
+    n = int(p.info["duration"] * a.fps)
+    print(f"{a.look}, {p.info['width']}x{p.info['height']} x{a.scale}, {p.info['duration']:.1f} s = {n} frames, zoom {p.info['zoom']}", flush=True)
+    ff = subprocess.Popen([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", str(a.fps),
+                           "-i", "-", "-c:v", "libx264", "-preset", "slow", "-crf", str(a.crf), "-pix_fmt", "yuv420p",
+                           "-movflags", "+faststart", str(out)], stdin=subprocess.PIPE)
+    start = time.time()
+    for i in range(n):
+        ff.stdin.write(p.frame(i / a.fps, type="jpeg", quality=93))
+        if i % 150 == 0:
+            print(f"frame {i}/{n}  {time.time() - start:.0f} s", flush=True)
+    ff.stdin.close()
+    ff.wait()
+    p.close()
+    print(f"wrote {out} ({out.stat().st_size / 1e6:.1f} MB, {time.time() - start:.0f} s to render)")
+    return out
+
+
+def cmd_stills(a) -> None:
+    out = Path(a.out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    p = Player(Path(a.film_dir), a.look, size_of(a), a.zoom, 1)
+    print(f"film is {p.info['duration']:.1f} s long")
+    for t in [float(x) for x in a.at.split(",")]:
+        f = out / f"{a.look}-{t:05.1f}s.jpg"
+        f.write_bytes(p.frame(t, type="jpeg", quality=88))
+        print("wrote", f)
+    p.close()
+
+
+# ── 3. sound ─────────────────────────────────────────────────────────────────
+
+def cmd_audio(_=None) -> Path:
+    """Download the music and sound clips of audio-sources.json into the audio folder (checked by their sha256)."""
+    AUDIO.mkdir(parents=True, exist_ok=True)
+    for name, src in json.loads(SOURCES.read_text())["files"].items():
+        f = AUDIO / name
+        if f.is_file() and hashlib.sha256(f.read_bytes()).hexdigest() == src["sha256"]:
+            continue
+        print("fetching", name, "...", flush=True)
+        req = urllib.request.Request(src["url"], headers={"User-Agent": "fernscout-mini trip-film"})
+        with urllib.request.urlopen(req, timeout=120) as r:
+            data = r.read()
+        if hashlib.sha256(data).hexdigest() != src["sha256"]:
+            raise SystemExit(f"{name}: the download from {src['url']} is not the expected file (sha256 differs)")
+        f.write_bytes(data)
+    return AUDIO
+
+
+def cmd_sound(a) -> Path:
+    import imageio_ffmpeg
+    import numpy as np
+    from scipy.signal import butter, sosfilt, sosfilt_zi
+
+    film = Path(a.film)
+    cues = json.loads(Path(a.cues or film.with_suffix(".cues.json")).read_text())
+    cmd_audio()
+    SR, FF = 48000, imageio_ffmpeg.get_ffmpeg_exe()
+    rng = np.random.default_rng(7)
+    toon = cues["style"] == "toon"
+    music_file = a.music or ("music-Carefree.mp3" if toon else "music-Inspired.mp3")
+    N = int((cues["duration"] + .5) * SR)
+    mix = np.zeros((N, 2), np.float32)
+
+    def load(name, start=0., dur=None):
+        path = name if os.sep in str(name) else AUDIO / name
+        cmd = [FF, "-loglevel", "error", "-ss", str(start)] + (["-t", str(dur)] if dur else []) + \
+              ["-i", str(path), "-ac", "2", "-ar", str(SR), "-f", "f32le", "-"]
+        return np.frombuffer(subprocess.run(cmd, capture_output=True, check=True).stdout, np.float32).reshape(-1, 2).copy()
+
+    def norm(x, db):  # bring a clip to a loudness (RMS in dB)
+        return x * (10 ** (db / 20) / (np.sqrt(np.mean(x ** 2)) + 1e-9))
+
+    def fade(x, fin=.05, fout=.3):
+        n = len(x)
+        i, o = min(n, int(fin * SR)), min(n, int(fout * SR))
+        env = np.ones(n, np.float32)
+        if i:
+            env[:i] = np.linspace(0, 1, i)
+        if o:
+            env[n - o:] = np.minimum(env[n - o:], np.linspace(1, 0, o))
+        return x * env[:, None]
+
+    def put(x, t, gain=1.):
+        s = int(t * SR)
+        if s < 0:
+            x, s = x[-s:], 0
+        e = min(N, s + len(x))
+        if e > s:
+            mix[s:e] += x[:e - s] * gain
+
+    def sweep_noise(dur, f0, f1, env, color=1.):  # noise through a low-pass whose cutoff glides from f0 to f1
+        n = int(dur * SR)
+        x = rng.standard_normal(n).astype(np.float32)
+        if color:
+            x = np.cumsum(x) * .02 * color + x * (1 - color * .7)  # a bit darker than white noise
+        out, block, zi = np.zeros(n, np.float32), 480, None
+        for b in range(0, n, block):
+            sos = butter(2, min(f0 + (f1 - f0) * (b / n), SR / 2 - 100), fs=SR, output="sos")
+            if zi is None:
+                zi = sosfilt_zi(sos) * 0
+            out[b:b + block], zi = sosfilt(sos, x[b:b + block], zi=zi)
+        out *= env(np.linspace(0, 1, n)).astype(np.float32)
+        return np.stack([out, np.roll(out, 90)], 1)  # a little width
+
+    def takeoff(dur):
+        x = sweep_noise(dur, 250, 2600, lambda u: np.minimum(u / .18, 1) * (1 - .55 * u))
+        t = np.arange(len(x)) / SR
+        whine = np.sin(2 * np.pi * (700 * t + 500 * t ** 2 / dur)) * .06 * np.minimum(t / .3, 1) * (1 - t / dur)
+        return norm(x, -20) + whine[:, None].astype(np.float32)
+
+    def landing(dur):
+        x = norm(sweep_noise(dur, 2200, 300, lambda u: np.sin(np.pi * np.minimum(u * 1.2, 1)) ** .7), -22)
+        t = np.arange(int(.25 * SR)) / SR  # the wheels touch down
+        x[len(x) - len(t):] += (np.sin(2 * np.pi * 70 * t) * np.exp(-t * 22) * .25).astype(np.float32)[:, None]
+        return x
+
+    def water(dur):
+        x = sweep_noise(dur, 700, 700, lambda u: .6 + .4 * np.sin(2 * np.pi * u * dur * .45) ** 2, color=.6)
+        return fade(norm(x, -27), .4, .6)
+
+    def pop(soft=False):
+        t = np.arange(int(.12 * SR)) / SR
+        if soft:  # satellite: a soft camera-like tick
+            x = rng.standard_normal(len(t)) * np.exp(-t * 90) * .5 + np.sin(2 * np.pi * 1800 * t) * np.exp(-t * 60) * .2
+        else:  # cartoon: a bubbly rising pop
+            x = np.sin(2 * np.pi * (420 * t + 2600 * t ** 2)) * np.exp(-t * 30)
+        return np.stack([x, x], 1).astype(np.float32) * (.18 if soft else .32)
+
+    # the clips (audio-sources.json); start points picked from their loudness curves
+    vespa_run, vespa_rev = norm(load("vespa.ogg", 4, 12), -24), norm(load("vespa.ogg", 33, 1.3), -21)
+    car_run = norm(load("car.opus", 7, 14), -25)
+    train_run = norm(load("train.ogg", 17, 14), -24)
+    horn = norm(load("horn.ogg", 3.2, 2.6), -24)
+    chime = norm(load("chime.ogg"), -23)
+
+    def run(clip, dur):  # an engine loop as long as the leg (clips are 12-14 s; longer legs repeat them)
+        n = int(dur * SR)
+        return np.tile(clip, (n // len(clip) + 1, 1))[:n]
+
+    duck = np.ones(N, np.float32)  # the music steps back a little while something moves
+    for e in cues["events"]:
+        t0, dur = e["t0"], e["dur"]
+        if e["kind"] == "intro":
+            put(norm(sweep_noise(dur * .6, 300, 1800, lambda u: np.sin(np.pi * u) ** 2), -27), t0 + dur * .4)  # the dive
+        elif e["kind"] == "stop" and e.get("photo"):
+            put(pop(soft=not toon), t0 + dur * .1)
+        elif e["kind"] == "leg":
+            s, n = int(t0 * SR), int(dur * SR)
+            duck[s:s + n] = np.minimum(duck[s:s + n], .72)
+            m = e["mode"]
+            if m == "plane":
+                put(chime, t0 - 1.0, .9)
+                put(takeoff(min(2.4, dur * .75)), t0)
+                put(landing(1.5), t0 + dur - 1.35)
+            elif m == "moto":
+                put(vespa_rev, t0 - .1, .9)
+                put(fade(run(vespa_run, dur + .3), .3, .5), t0 + .3)
+            elif m in ("car", "foot"):
+                put(fade(run(car_run, dur + .3), .25, .5), t0)
+            elif m == "train":
+                put(fade(run(train_run, dur + .3), .35, .6), t0)
+            elif m == "boat":
+                put(fade(horn, .05, 1.2), t0 - .5)
+                put(water(dur + .3), t0)
+        elif e["kind"] == "outro" and toon:
+            for i in range(cues.get("bubbles", 0)):
+                put(pop(), t0 + dur * (.35 + i * .03) + .05, .7)
+
+    # music under everything: fades in and out, ducked during legs (smoothed so it breathes, not jumps)
+    music = norm(load(music_file, 0, cues["duration"] + .5), -21)[:N]
+    music = fade(music, 1.5, 3.5)
+    k = int(.4 * SR)
+    duck = np.convolve(duck, np.ones(k) / k, mode="same").astype(np.float32)
+    mix[:len(music)] += music * duck[:len(music), None]
+    mix = np.tanh(mix * 1.1) / 1.1  # soft limit, no clipping
+
+    out = Path(a.out) if a.out else film
+    tmp = out.with_name(out.stem + ".sound-tmp.mp4")
+    subprocess.run([FF, "-y", "-loglevel", "error", "-i", str(film), "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-",
+                    "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-c:a", "aac",
+                    "-b:a", "192k", "-ar", str(SR), "-shortest", "-movflags", "+faststart", str(tmp)],
+                   input=mix.astype(np.float32).tobytes(), check=True)
+    tmp.replace(out)
+    legs = sum(e["kind"] == "leg" for e in cues["events"])
+    print(f"wrote {out} with sound: music {Path(music_file).name}, {legs} legs")
+    return out
+
+
+def credits(music_file: str | None = None) -> str:
+    """The lines to put under a shared film (the music and clips are CC BY / CC BY-SA)."""
+    files = json.loads(SOURCES.read_text())["files"]
+    return "\n".join(f"{v['credit']}" for k, v in files.items() if not k.startswith("music-") or k == music_file)
+
+
+# ── make ─────────────────────────────────────────────────────────────────────
+
+def cmd_make(a) -> None:
+    out = Path(a.out)
+    film_dir = Path(a.film_dir) if a.film_dir else out.with_suffix("")
+    a.film_dir = str(film_dir)
+    cmd_story(a)
+    a.film = str(out)
+    cmd_render(a)
+    a.cues = None
+    a.out = None
+    cmd_sound(a)
+    print("\nCredits for the description when you share it:\n" + credits(a.music or ("music-Carefree.mp3" if a.look == "cartoon" else "music-Inspired.mp3")))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="film.py", description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    def story_args(p):
+        p.add_argument("content", help="the content folder (config.json, trips/)")
+        p.add_argument("trip", help="trip id (the folder name under trips/)")
+        p.add_argument("--roads", action="store_true", help="car, motorbike and train legs follow the road (asks the public OSRM server)")
+        p.add_argument("--everything", action="store_true", help="also guest-only and draft days and photos (the film is then not for the public)")
+        p.add_argument("--ground", default="car", help="vehicle for a leg whose day names none (car, moto, train, boat, foot)")
+        p.add_argument("--plane-km", type=float, default=400, help="a hop longer than this is a flight (default 400)")
+        p.add_argument("--lang", choices=["de", "en"], help="words in the film (default: the content's language, else de)")
+        p.add_argument("--subtitle", help="line under the title (default: the trip's tagline)")
+
+    def render_args(p):
+        p.add_argument("--look", choices=list(LOOKS), default="cartoon", help="cartoon (bright toon globe) or satellite (polished)")
+        p.add_argument("--portrait", action="store_true", help="9:16 (1080x1920) instead of 16:9 (1920x1080)")
+        p.add_argument("--size", help="viewport WxH (overrides --portrait), e.g. 1280x720 for a quick try")
+        p.add_argument("--zoom", type=float, help="camera zoom at a stop (default from the hop lengths: 8.6 to 11)")
+
+    p = sub.add_parser("story", help="trip -> FILM_DIR/story.json and photos")
+    story_args(p)
+    p.add_argument("film_dir")
+    p.set_defaults(fn=cmd_story)
+
+    p = sub.add_parser("render", help="FILM_DIR -> silent MP4 and its .cues.json")
+    p.add_argument("film_dir")
+    p.add_argument("out")
+    render_args(p)
+    p.add_argument("--scale", type=float, default=1, help="device pixel ratio (1 = viewport size)")
+    p.add_argument("--fps", type=int, default=30)
+    p.add_argument("--crf", type=int, default=20, help="x264 quality (lower = bigger and sharper)")
+    p.set_defaults(fn=cmd_render)
+
+    p = sub.add_parser("stills", help="a few frames as JPEG to check a story before the long render")
+    p.add_argument("film_dir")
+    p.add_argument("out_dir")
+    p.add_argument("--at", default="2,6,12", help="seconds, comma separated")
+    render_args(p)
+    p.set_defaults(fn=cmd_stills)
+
+    p = sub.add_parser("sound", help="add music and a sound for every leg to a rendered film")
+    p.add_argument("film")
+    p.add_argument("--cues", help="default: FILM with .cues.json")
+    p.add_argument("--out", help="default: replace FILM")
+    p.add_argument("--music", help="music file name in the audio folder or a path (default: Carefree for cartoon, Inspired for satellite)")
+    p.set_defaults(fn=cmd_sound)
+
+    p = sub.add_parser("make", help="story, render and sound in one step")
+    story_args(p)
+    p.add_argument("out", help="the film, e.g. films/algarve-2026-cartoon.mp4")
+    render_args(p)
+    p.add_argument("--film-dir", help="where story.json and photos go (default: OUT without .mp4)")
+    p.add_argument("--scale", type=float, default=1)
+    p.add_argument("--fps", type=int, default=30)
+    p.add_argument("--crf", type=int, default=20)
+    p.add_argument("--music")
+    p.set_defaults(fn=cmd_make)
+
+    p = sub.add_parser("audio", help="fetch the music and sound clips (done by sound when needed)")
+    p.set_defaults(fn=cmd_audio)
+
+    a = ap.parse_args(argv)
+    a.fn(a)
+
+
+if __name__ == "__main__":
+    main()
