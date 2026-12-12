@@ -160,6 +160,35 @@
       minZoom: 1.5, maxZoom: 15, attributionControl: false, zoomControl: false,
       scrollWheelZoom: true, renderer: L.canvas({ padding: 0.5, tolerance: 8 }), worldCopyJump: false, zoomAnimation: true,
     }).setView([30, 20], 2); M._map = map;
+    /* PER-152: one pinch zooms M.PINCH levels each time the fingers move twice as far apart (owner: at least 5 times
+       more). Before: Leaflet's phone pinch was 1:1 (about 1.3 levels), a notebook trackpad pinch only 0.16 levels
+       (Chrome and Firefox send it as ctrl+wheel, which Leaflet cut into 40 ms steps), Safari's gesture events nothing. */
+    M.PINCH = M.PINCH || 5;
+    const tz = map.touchZoom, tzMove = tz._onTouchMove;
+    tz._onTouchMove = function (e) {
+      if (!e.touches || e.touches.length !== 2 || !this._zooming) return tzMove.call(this, e);
+      const d = map.mouseEventToContainerPoint(e.touches[0]).distanceTo(map.mouseEventToContainerPoint(e.touches[1])), s0 = this._startDist;
+      if (!d) return tzMove.call(this, e);
+      this._startDist = d / Math.pow(d / s0, M.PINCH); /* Leaflet then sees the finger ratio to the power PINCH */
+      tzMove.call(this, e); this._startDist = s0;
+    };
+    let pz = 0, pp = null, pr = 0, gs = 1;
+    const pinchBy = (levels, e) => {
+      pz += levels * M.PINCH; pp = map.mouseEventToContainerPoint(e);
+      if (!pr) pr = requestAnimationFrame(() => { pr = 0; map._stop(); map.setZoomAround(pp, map._limitZoom(map.getZoom() + pz), { animate: false }); pz = 0; });
+    };
+    /* a trackpad pinch: deltaY = -100 * ln(scale) in Chrome; plain scrolling and the mouse wheel stay Leaflet's */
+    el.addEventListener('wheel', e => {
+      if (!e.ctrlKey) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      pinchBy(-e.deltaY * (e.deltaMode === 1 ? 16 : 1) / 100 / Math.LN2, e);
+    }, { capture: true, passive: false });
+    /* Safari on a Mac sends gesture events instead; on touch screens Leaflet's pinch above does it */
+    if (!navigator.maxTouchPoints) {
+      el.addEventListener('gesturestart', e => { e.preventDefault(); gs = e.scale || 1; });
+      el.addEventListener('gesturechange', e => { e.preventDefault(); pinchBy(Math.log2(e.scale / gs), e); gs = e.scale; });
+      el.addEventListener('gestureend', e => e.preventDefault());
+    }
     map.createPane('land').style.zIndex = 150;
     map.getPane('tilePane').style.zIndex = 250;
     map.createPane('labels').style.zIndex = 260; map.getPane('labels').style.pointerEvents = 'none';
