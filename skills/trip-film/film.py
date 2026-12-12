@@ -33,6 +33,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 import zoneinfo
 from pathlib import Path
@@ -447,6 +448,12 @@ def auto_zoom(story: dict) -> float:
     return 11.0 if mid < 60 else 10.0 if mid < 250 else 8.6
 
 
+def url_path(part: str) -> str:
+    """A file path from the path part of a URL: without the query, percent-decoded (a photo named hội_an.jpg is asked
+    for as h%E1%BB%99i_an.jpg; looked up undecoded it was a 404 and the card showed an empty frame, PER-141)."""
+    return urllib.parse.unquote(part.split("?")[0].split("#")[0])
+
+
 class Player:
     """player.html with a story folder in a headless Chromium; seek(t) draws the frame at t seconds."""
 
@@ -473,7 +480,7 @@ class Player:
         self.info["zoom"] = zoom
 
     def serve(self, route):
-        path = route.request.url.split("film.local/", 1)[1].split("?")[0]
+        path = url_path(route.request.url.split("film.local/", 1)[1])
         f = (PLAYER / path) if (PLAYER / path).is_file() and path != "story.json" else self.film_dir / path
         if ".." in path or not f.is_file():
             return route.fulfill(status=404)
