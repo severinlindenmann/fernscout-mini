@@ -538,11 +538,17 @@ function idle() {
   return new Promise(resolve => {
     const start = performance.now();
     const check = () => {
-      if ((map.loaded() && map.areTilesLoaded()) || performance.now() - start > 8000) requestAnimationFrame(() => requestAnimationFrame(resolve));
+      // the terrain (dem) stays 'reloading' on the zoomed-out globe, where it adds nothing: every frame waited the
+      // full 8 s (PER-146, a world trip would have taken 14 h). Wait for it only up close, and at most 2.5 s.
+      const waited = performance.now() - start, dem = id => /^dem/.test(id);
+      const rest = Object.keys(map.getStyle().sources).filter(id => !dem(id)).every(id => map.isSourceLoaded(id));
+      const terrain = map.getZoom() < 6 || waited > 2500 || Object.keys(map.getStyle().sources).filter(dem).every(id => map.isSourceLoaded(id));
+      if ((rest && terrain) || waited > 8000) requestAnimationFrame(() => requestAnimationFrame(resolve));
       else requestAnimationFrame(check);
     };
     map.triggerRepaint();
     requestAnimationFrame(check);
+    setTimeout(resolve, 12000);  // animation frames can stall in a background browser (PER-146): never wait forever
   });
 }
 </script>
