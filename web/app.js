@@ -198,9 +198,9 @@
   Object.assign(T.hu, { fsL: 'Betűméret', fsN: 'Normál', fsLg: 'Nagy', fsXl: 'Nagyon nagy', until: d => `bejelentkezve eddig: ${d}` });
   /* PER-19: the start page offers two ways in; signing in asks only the e-mail (the name only on an invite link) */
   /* PER-24: easier for older readers (owner kept every idea) */
-  Object.assign(T2.de, { fromStart: 'Von Anfang lesen', moreB: 'Mehr anzeigen', howH: 'So geht\'s', how1: 'Tippe auf einen Tag: Die Karte zeigt, wo wir waren.', how2: 'Zieh die Liste nach oben, um mehr Tage zu sehen.', how1D: 'Klicke auf einen Tag: Die Karte zeigt, wo wir waren.', how2D: 'Scrolle in der Liste rechts, um mehr Tage zu sehen.', how3: 'Drück auf «Rückblick»: Die Karte fährt die ganze Reise ab.', howOk: 'Verstanden' });
-  Object.assign(T2.en, { fromStart: 'Read from the start', moreB: 'Show more', howH: 'How it works', how1: 'Tap a day: the map shows where we were.', how2: 'Pull the list up to see more days.', how1D: 'Click a day: the map shows where we were.', how2D: 'Scroll the list on the right to see more days.', how3: 'Press "Replay": the map follows the whole trip.', howOk: 'Got it' });
-  Object.assign(T2.hu, { fromStart: 'Olvasd az elejétől', moreB: 'Több', howH: 'Így működik', how1: 'Koppints egy napra: a térkép megmutatja, hol voltunk.', how2: 'Húzd fel a listát, hogy több napot láss.', how1D: 'Kattints egy napra: a térkép megmutatja, hol voltunk.', how2D: 'Görgesd a jobb oldali listát, hogy több napot láss.', how3: 'Nyomd meg a «Visszatekintés» gombot: a térkép végigköveti az utat.', howOk: 'Értem' });
+  Object.assign(T2.de, { film: 'Reisefilm ansehen', fromStart: 'Von Anfang lesen', moreB: 'Mehr anzeigen', howH: 'So geht\'s', how1: 'Tippe auf einen Tag: Die Karte zeigt, wo wir waren.', how2: 'Zieh die Liste nach oben, um mehr Tage zu sehen.', how1D: 'Klicke auf einen Tag: Die Karte zeigt, wo wir waren.', how2D: 'Scrolle in der Liste rechts, um mehr Tage zu sehen.', how3: 'Drück auf «Rückblick»: Die Karte fährt die ganze Reise ab.', howOk: 'Verstanden' });
+  Object.assign(T2.en, { film: 'Watch the trip film', fromStart: 'Read from the start', moreB: 'Show more', howH: 'How it works', how1: 'Tap a day: the map shows where we were.', how2: 'Pull the list up to see more days.', how1D: 'Click a day: the map shows where we were.', how2D: 'Scroll the list on the right to see more days.', how3: 'Press "Replay": the map follows the whole trip.', howOk: 'Got it' });
+  Object.assign(T2.hu, { film: 'Útifilm megnézése', fromStart: 'Olvasd az elejétől', moreB: 'Több', howH: 'Így működik', how1: 'Koppints egy napra: a térkép megmutatja, hol voltunk.', how2: 'Húzd fel a listát, hogy több napot láss.', how1D: 'Kattints egy napra: a térkép megmutatja, hol voltunk.', how2D: 'Görgesd a jobb oldali listát, hogy több napot láss.', how3: 'Nyomd meg a «Visszatekintés» gombot: a térkép végigköveti az utat.', howOk: 'Értem' });
   Object.assign(T2.de, { allYears: 'Alle' }); Object.assign(T2.en, { allYears: 'All' }); Object.assign(T2.hu, { allYears: 'Mind' });
   Object.assign(T2.de, { liveNear: c => `Gerade bei ${c}`, liveLast: c => `Zuletzt bei ${c}`, liveHere: 'Hier sind wir gerade' });
   Object.assign(T2.en, { liveNear: c => `Right now near ${c}`, liveLast: c => `Last near ${c}`, liveHere: 'This is where we are' });
@@ -358,7 +358,7 @@
   let replaying = false, replayRaf = 0, started = false, justSignedIn = false, ended = false;
   let mapMode = 'trip'; // trip | plan
   let curIdx = 0, tab = 'days', openIdx = -1, rowEls = [];
-  let ignoreUntil = 0, INDEX = null, PLAN = null, ROUTES = null, focusT = 0;
+  let ignoreUntil = 0, INDEX = null, PLAN = null, PLANFILM = null, ROUTES = null, focusT = 0;
 
   /* ---------- bottom sheet: three snap points, transform only ---------- */
   let snap = 'mid', sheetTop = 0;
@@ -1165,6 +1165,8 @@
     /* header options: map button, chevron, jump row, day header */
     { /* PER-60 (owner pick 1D): the other trips sit on the title (chevron); one clear way to read the trip from day 1 */ let fs = $('#fromStart'); if (!fs) { fs = document.createElement('button'); fs.id = 'fromStart'; fs.type = 'button'; fs.className = 'btn line'; $('#now').after(fs); fs.onclick = readFromStart; }
       fs.innerHTML = I('book-open', 18, 2) + `<span>${esc(uiT('fromStart'))}</span>`; fs.hidden = mapMode !== 'trip' || !TRIP || TRIP.entries.length < 2; }
+    { /* PER-147: one film per trip (and one of the planned trip), made on the laptop and synced with the trip */ let fb = $('#filmBtn'); if (!fb) { fb = document.createElement('button'); fb.id = 'filmBtn'; fb.type = 'button'; fb.className = 'btn line'; $('#fromStart').after(fb); fb.onclick = () => { const f = mapMode === 'plan' ? PLANFILM : TRIP && TRIP.film; if (f) openFilm(f); }; }
+      fb.innerHTML = I('clapperboard', 18, 2) + `<span>${esc(uiT('film'))}</span>`; fb.hidden = !(mapMode === 'plan' ? PLANFILM : mapMode === 'trip' && TRIP && TRIP.film); }
     $('#hmap').innerHTML = I('map', 22); $('#hmap').setAttribute('aria-label', t('overview')); $('#pkc').innerHTML = I('chevron-up', 20, 2); $('#grabT').textContent = uiT('moreB');
     { const jn = $('#jumpNew'), E = TRIP ? TRIP.entries : [], last = E[E.length - 1]; if (jn && last && !plan) { jn.innerHTML = `<span><b>${esc(uiT('newest'))}</b> · ${esc(fd(last.date))} · ${title(last)}</span>${I('chevron-down', 18, 2)}`; jn.onclick = () => selectDay(E.length - 1, true); } }
     renderDayHd(); placeHup(); if (!replaying) requestAnimationFrame(snapRows); /* the head changed height: realign the rows */
@@ -2202,6 +2204,14 @@
   /* ---------- gallery: swipe, swipe down to close, double tap to zoom ---------- */
   /* PER-70: the gallery asks for the copy the screen needs (a phone: 1280 px), not always the 2000 px one */
   const lbW = () => Math.round(Math.min(2000, Math.max(innerWidth, innerHeight * 0.75) * (devicePixelRatio || 1)));
+  /* PER-147: the film in the dark photo layer, playing at once with its sound; Back, Escape or the cross close it */
+  function openFilm(f) {
+    const lb = $('#lb'), u = Api.film(f);
+    lb.style.background = ''; lb.classList.remove('hasStrip');
+    lb.innerHTML = `<button id="lbClose" aria-label="${t('close')}">${I('x', 24, 1.8)}</button><div class="filmv"><video controls autoplay playsinline preload="auto"${u.poster ? ` poster="${esc(u.poster)}"` : ''} src="${esc(u.src)}"></video></div>`;
+    showEl(lb); pushLayer(() => { const v = $('video', lb); if (v) v.pause(); hideEl(lb, () => { lb.innerHTML = ''; }); });
+    $('#lbClose').onclick = popLayer;
+  }
   function lightbox(media, k, origin) {
     const lb = $('#lb');let cur = k, z = 1, px = 0, py = 0;
     lb.style.background = '';
@@ -2748,7 +2758,7 @@
     INDEX = await Api.index(justSignedIn); /* the preloaded list was fetched as a stranger */
     const plan = INDEX.plan ? await Api.plan().catch(() => null) : null; /* the trip list says when there is a plan */
     PLAN = plan ? (Array.isArray(plan) ? plan : plan.stops || null) : null; if (PLAN && !PLAN.length) PLAN = null;
-    OPTS = (plan && plan.options) || [];
+    OPTS = (plan && plan.options) || []; PLANFILM = (plan && plan.film) || null;
     const rs = INDEX.trips.filter(tr => tr.route && tr.route.length > 1);
     ROUTES = Object.fromEntries(rs.map(tr => [tr.id, tr.route])); /* {} when the server sends no route lines */
     LIVE = pickLive();

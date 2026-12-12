@@ -51,6 +51,19 @@ water for boats, a pop for every card; the music steps back while something move
 
 `make` does 1, 4 and 5 in one go and prints the credit lines.
 
+## Put a film on the site (PER-147)
+
+Every trip, and the planned trip, can show one film: readers get a "Reisefilm ansehen" button under the title.
+
+1. Copy the finished film into the content folder: `trips/<trip-id>/media/film/film.mp4` for a trip,
+   `plan/film.mp4` for the planned trip (one video per folder). Add a poster beside it, a frame of the film:
+   `ffmpeg -ss 8 -i film.mp4 -frames:v 1 -vf scale=1280:-2 poster.jpg`.
+2. Who sees it: without more it is for signed-in readers only. `film.json` `{"visibility": "public"}` in the same
+   folder shows it to visitors too (only when the trip or plan is public). Never for a film made with
+   `--everything`, and ask the owner first.
+3. `mini sync` uploads the folder (videos up to `MINI_MAX_VIDEO_MB`, 500 MB); the page shows it at once.
+   Keep films small: 1080p at `--crf 20` is about 15-25 MB a minute.
+
 ## Rules
 
 - **Real trips stay private.** Films, story folders and photos of a real trip never go into git or onto a public

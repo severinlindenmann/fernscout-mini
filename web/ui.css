@@ -442,3 +442,7 @@ html:root #phead .sub{white-space:normal}html:root #range{white-space:normal;ove
 html:root body[data-snap=peek] #range{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #fromStart{display:inline-flex;align-self:flex-start;margin-top:12px;min-height:44px;padding:0 16px 0 14px;gap:8px;font-size:1rem;font-weight:600;color:var(--ink)}#fromStart svg{flex:none}
 #fromStart[hidden],body.dayopen #fromStart,html:root body.hcol #fromStart,html:root body[data-snap=peek] #fromStart{display:none}
+#filmBtn{display:inline-flex;align-self:flex-start;margin-top:8px;min-height:44px;padding:0 16px 0 14px;gap:8px;font-size:1rem;font-weight:600;color:var(--ink)}#filmBtn svg{flex:none}
+#filmBtn[hidden],body.dayopen #filmBtn,html:root body.hcol #filmBtn,html:root body[data-snap=peek] #filmBtn{display:none}
+#lb .filmv{position:absolute;inset:0;display:grid;place-items:center;padding:56px 0 calc(16px + env(safe-area-inset-bottom))}
+#lb .filmv video{width:100%;max-height:100%;background:#000}

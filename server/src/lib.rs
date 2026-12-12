@@ -277,10 +277,10 @@ impl App {
         ids
     }
 
-    /// content/plan.json for readers and visitors, re-read when it or config.json changes (blocking).
+    /// content/plan.json for readers and visitors, re-read when it, config.json or the plan's film changes (blocking).
     pub fn plan(&self) -> (u64, Arc<content::PlanData>) {
         let p = self.content.join("plan.json");
-        let st = content::file_stamp(&p) ^ content::file_stamp(&self.content.join("config.json")).rotate_left(29);
+        let st = content::file_stamp(&p) ^ content::file_stamp(&self.content.join("config.json")).rotate_left(29) ^ content::dir_stamp(&self.content.join("plan")).rotate_left(41);
         let mut g = self.plan.lock().unwrap();
         if let Some((s, v)) = g.as_ref() {
             if *s == st {
@@ -428,6 +428,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/plan.json", get(plan_json))
         .route("/figures/{name}", get(figure_svg))
         .route("/media/{trip}/{day}/{file}", get(media::media))
+        .route("/media/plan/{file}", get(media::plan_media))
         .route("/api/sync/manifest", get(api::manifest))
         .route("/api/sync/file/{*path}", get(api::sync_get).put(api::sync_put).delete(api::sync_delete))
         .route("/api/gps", post(api::gps_post))

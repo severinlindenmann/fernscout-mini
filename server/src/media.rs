@@ -110,3 +110,30 @@ pub async fn media(State(app): S, Path((trip, day, file)): Path<(String, String,
     app.inflight.lock().unwrap().remove(&key);
     Ok((h, result?).into_response())
 }
+
+/// GET media/plan/<file>[?v=hash]: the film of the planned trip and its poster (content/plan/), as they are, with Range.
+/// A visitor only gets them when the plan and the film are public (`PlanData::public_files`).
+pub async fn plan_media(State(app): S, Path(file): Path<String>, headers: HeaderMap, Query(q): Q) -> Res {
+    let guest = crate::auth::reader(&app, &headers, &q).is_some();
+    if !util::safe_name(&file) {
+        return Err(err(404, "not found"));
+    }
+    let a = app.clone();
+    let (_, plan) = tokio::task::spawn_blocking(move || a.plan()).await.map_err(|_| err(500, "join"))?;
+    let public_ok = plan.public_files.contains(&file);
+    if !guest && !public_ok {
+        return Err(err(404, "not found")); // same answer as a missing file
+    }
+    let path = app.content.join("plan").join(&file);
+    if !path.is_file() {
+        return Err(err(404, "not found"));
+    }
+    let vis = if public_ok { "public" } else { "private" };
+    let cc = if q.contains_key("v") { format!("{vis}, {IMMUTABLE}") } else { format!("{vis}, max-age=300, must-revalidate") };
+    let mut req = Request::new(Body::empty());
+    *req.headers_mut() = headers.clone();
+    let mut resp = ServeFile::new(&path).oneshot(req).await.map_err(|_| err(500, "serve"))?.into_response();
+    resp.headers_mut().insert(header::CACHE_CONTROL, cc.parse().unwrap());
+    resp.headers_mut().insert(header::VARY, crate::VARY_READER.parse().unwrap());
+    Ok(resp)
+}

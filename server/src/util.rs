@@ -53,7 +53,7 @@ pub fn safe_name(c: &str) -> bool {
 pub fn sync_allowed(parts: &[&str]) -> bool {
     match parts {
         ["config.json"] | ["guests.json"] | ["plan.json"] => true,
-        [root, _, ..] => matches!(*root, "trips" | "gps" | "weather" | "figures"),
+        [root, _, ..] => matches!(*root, "trips" | "gps" | "weather" | "figures" | "plan"),
         _ => false,
     }
 }

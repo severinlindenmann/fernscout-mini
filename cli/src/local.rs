@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// Folders and files the server accepts (docs/api.md, "Sync").
-pub const ROOTS: [&str; 4] = ["trips", "gps", "weather", "figures"];
+pub const ROOTS: [&str; 5] = ["trips", "gps", "weather", "figures", "plan"];
 pub const TOP_FILES: [&str; 3] = ["config.json", "guests.json", "plan.json"];
 
 #[derive(Clone, Debug)]
