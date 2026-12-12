@@ -53,6 +53,20 @@ water for boats, a pop for every card; the music steps back while something move
    imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"` gives the binary) and look at them; check the audio
    is there (`ffmpeg -i film.mp4` shows an aac stream).
 
+**The film studio (the usual way for the owner)**: `film.py studio <content> <trip-id> <film-dir> --everything
+--port 8799 --link-host battlebox.nb.severin.io` makes a proposal and serves a private page (the printed link
+carries a random key): look, phone or desktop format, photos per stop, every stop with its photos (tap to take a
+photo in or out, ★ for the card, ⌖ to set the focus point; left-out stops join their legs), the length of the film
+and how long making it takes. **Film erstellen** renders and adds the sound in the background with a progress bar
+and the time left, then plays the film with a download link (Range requests, so Safari plays it too). The choices
+stay in `<film-dir>/studio.json` (start again with `--fresh`); films land in `<film-dir>/films/`. On BATTLEBOX use a
+free port of 8796-8799 (Management forwards them to the private network) and run it from the helper session with
+`nohup ... &`, not as an orch service. Before you send the link, read the printed stops and fix what is wrong.
+
+**Faces**: every photo gets a focus point so the crops keep the people: faces (Apple Vision on a Mac, OpenCV
+elsewhere), else what draws the eye, else the upper middle. Tall photos become tall prints. The proposal takes a
+photo with people for the card where there is one.
+
 `make` does 1, 4 and 5 in one go and prints the credit lines.
 
 **More photos, less route**: `--gallery N` (story or make) adds up to N more photos or clips of each place, spread
@@ -117,7 +131,8 @@ motorbike → Ajaccio → flight home) with drawn postcards instead of photos. T
 
 | File | What |
 |---|---|
-| `film.py` | the command: story, stills, render, sound, make, audio |
+| `film.py` | the command: story, stills, render, sound, make, studio, audio |
+| `studio.py`, `studio/` | the film studio: server, proposal, Generate with progress; the page and the two look pictures |
 | `player/player.html` | the film itself: MapLibre globe, camera, route, cards, HUD; `seek(t)` draws one frame |
 | `player/toon.js` | the cartoon map style and the clouds |
 | `player/vehicles.js` | the animated vehicles (style "A · Clean", picked by the owner in PER-140) |

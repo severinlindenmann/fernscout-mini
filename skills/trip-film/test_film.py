@@ -10,6 +10,7 @@ HERE = Path(__file__).resolve().parent
 EXAMPLE = HERE.parents[1] / "example" / "content"
 sys.path.insert(0, str(HERE))
 import film  # noqa: E402
+import studio  # noqa: E402
 
 
 class Story(unittest.TestCase):
@@ -73,6 +74,27 @@ class Story(unittest.TestCase):
         out_leg = s["legs"][0]["coords"]
         self.assertLess(film.km(out_leg[1], [hotel[1], hotel[0]]), 1.5)  # starts where the drive left the hotel
         self.assertEqual(film.check_story(s, self.out / "film"), [])
+
+    def test_studio_proposal_and_compose(self):
+        s = film.build_story(EXAMPLE, "beispielreise-2026", self.out, everything=True, gallery=1, pool=True)
+        state = studio.proposal(s, gallery=1)
+        mid = state["story"]["stops"][1]
+        self.assertEqual(len(mid["pool"]), 3)
+        self.assertTrue(mid["card"] and len(mid["gallery"]) == 1 and mid["card"] not in mid["gallery"])
+        mid["pool"][0]["focus"] = [.2, .3]  # set in the focus editor
+        mid["card"] = mid["pool"][0]["src"]
+        story = studio.compose(state)
+        self.assertEqual(story["stops"][1]["photoFocus"], [.2, .3])
+        self.assertNotIn("pool", story["stops"][1])
+        self.assertEqual(film.check_story(story, self.out), [])
+        mid["include"] = False  # left out: one leg from the first to the last stop
+        story = studio.compose(state)
+        self.assertEqual(len(story["stops"]), 2)
+        self.assertEqual(len(story["legs"]), 1)
+
+    def test_jpeg_ratio(self):
+        img = next((EXAMPLE / "trips" / "beispielreise-2026" / "media").rglob("*.jpg"))
+        self.assertGreater(film.jpeg_ratio(img), 0)
 
     def test_spread(self):
         self.assertEqual(film.spread(list(range(10)), 3), [0, 4, 9])  # whole stay, not the first hour
