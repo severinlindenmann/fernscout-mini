@@ -69,7 +69,7 @@ pub async fn manifest(State(app): S, headers: HeaderMap, Query(q): Q) -> Res {
     let a = app.clone();
     let files = tokio::task::spawn_blocking(move || {
         let mut out = vec![];
-        for root in ["trips", "gps", "weather", "figures"] {
+        for root in ["trips", "gps", "weather", "figures", "plan"] {
             walk(&a, &a.content.join(root), root, &mut out);
         }
         for f in ["config.json", "guests.json", "plan.json"] {
@@ -92,7 +92,7 @@ fn walk_one(app: &App, rel: &str, m: &std::fs::Metadata, out: &mut Vec<Value>) {
 fn sync_path(app: &App, p: &str) -> Result<(std::path::PathBuf, Vec<String>), E> {
     let parts = safe_parts(p).ok_or_else(|| err(400, "bad path"))?;
     if !sync_allowed(&parts) {
-        return Err(err(403, "path outside trips/, gps/, weather/, figures/, config.json, guests.json, plan.json"));
+        return Err(err(403, "path outside trips/, gps/, weather/, figures/, plan/, config.json, guests.json, plan.json"));
     }
     let mut pb = app.content.clone();
     for c in &parts {

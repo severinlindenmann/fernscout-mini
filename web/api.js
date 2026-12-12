@@ -55,6 +55,8 @@
     return withG(`${src}?w=${size}${v ? '&v=' + encodeURIComponent(v) : ''}`);
   };
   A.video = src => { const v = ver[src]; return withG(v ? `${src}?v=${encodeURIComponent(v)}` : src); };
+  /* PER-147: the film of a trip or of the plan ({src, v, poster}); the poster address already carries its version */
+  A.film = f => ({ src: withG(f.v ? `${f.src}?v=${encodeURIComponent(f.v)}` : f.src), poster: f.poster ? withG(f.poster) : '' });
 
   /* ---------- sign-in by e-mail ---------- */
   A.me = () => req('api/me');

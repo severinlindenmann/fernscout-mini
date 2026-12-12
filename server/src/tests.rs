@@ -290,6 +290,87 @@ async fn guest_only_media_and_range() {
     assert_eq!(t.get(&format!("/media/{TRIP}/..%2f..%2fconfig.json/x"), &[]).await.status, 404);
 }
 
+async fn trip_json(t: &T, c: &[(&str, &str)]) -> Value {
+    t.get(&format!("/api/trips/{TRIP}.json"), c).await.json()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn trip_film_is_for_readers_unless_film_json_says_public() {
+    let t = setup().await;
+    assert_eq!(trip_json(&t, &[]).await["film"], Value::Null, "no film folder: no film");
+
+    t.write(&format!("trips/{TRIP}/media/film/film.mp4"), &"x".repeat(5000));
+    t.write(&format!("trips/{TRIP}/media/film/poster.jpg"), "jpg");
+    let url = format!("/media/{TRIP}/film/film.mp4");
+    let anna = cookie(&t.sign_in("Anna", "anna@example.com").await);
+    let g = trip_json(&t, &[("cookie", &anna)]).await;
+    assert_eq!(g["film"]["src"], format!("media/{TRIP}/film/film.mp4"));
+    assert_eq!(g["film"]["vis"], "guest");
+    assert!(g["film"]["v"].is_string());
+    assert!(g["film"]["poster"].as_str().unwrap().starts_with(&format!("media/{TRIP}/film/poster.jpg?v=")));
+    // a visitor of the public trip neither sees nor loads it: the film may show guest days
+    assert_eq!(trip_json(&t, &[]).await["film"], Value::Null);
+    assert_eq!(t.get(&url, &[]).await.status, 404);
+    let r = t.get(&url, &[("cookie", &anna), ("range", "bytes=0-999")]).await;
+    assert_eq!(r.status, 206);
+    assert_eq!(r.body.len(), 1000);
+
+    // film.json makes it public; a typo does not
+    t.write(&format!("trips/{TRIP}/media/film/film.json"), r#"{"visibility": "Public"}"#);
+    assert_eq!(trip_json(&t, &[]).await["film"], Value::Null);
+    t.write(&format!("trips/{TRIP}/media/film/film.json"), r#"{"visibility": "public"}"#);
+    assert_eq!(trip_json(&t, &[]).await["film"]["vis"], "public");
+    assert_eq!(t.get(&url, &[]).await.status, 200);
+    assert_eq!(t.get(&format!("/media/{TRIP}/film/poster.jpg"), &[]).await.status, 200);
+    assert_eq!(t.get(&format!("/media/{TRIP}/film/film.json"), &[]).await.status, 404, "only the film and its poster");
+
+    // a guest-only trip never shows its film to visitors, whatever film.json says
+    set_json(&t, &format!("trips/{TRIP}/trip.json"), |v| v["visibility"] = json!("guest"));
+    assert_eq!(t.get(&url, &[]).await.status, 404);
+    assert_eq!(t.get(&url, &[("cookie", &anna)]).await.status, 200);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn plan_film_lives_in_its_own_folder() {
+    let t = setup().await;
+    let anna = cookie(&t.sign_in("Anna", "anna@example.com").await);
+    set_json(&t, "plan.json", |v| v["visibility"] = json!("public"));
+    assert_eq!(t.get("/api/plan.json", &[]).await.json()["film"], Value::Null);
+
+    // dropped into content/plan/ (plan.json itself is rewritten by the route tool): readers get it at once
+    t.write("plan/weltreise-2027.mp4", &"x".repeat(3000));
+    t.write("plan/poster.jpg", "jpg");
+    let g = t.get("/api/plan.json", &[("cookie", &anna)]).await.json();
+    assert_eq!(g["film"]["src"], "media/plan/weltreise-2027.mp4");
+    assert_eq!(g["film"]["vis"], "guest");
+    assert_eq!(t.get("/api/plan.json", &[]).await.json()["film"], Value::Null);
+    assert_eq!(t.get("/media/plan/weltreise-2027.mp4", &[]).await.status, 404);
+    let r = t.get("/media/plan/weltreise-2027.mp4", &[("cookie", &anna), ("range", "bytes=0-99")]).await;
+    assert_eq!(r.status, 206);
+    assert!(r.h(header::CACHE_CONTROL).starts_with("private"));
+
+    t.write("plan/film.json", r#"{"visibility": "public"}"#);
+    assert_eq!(t.get("/api/plan.json", &[]).await.json()["film"]["vis"], "public");
+    let r = t.get("/media/plan/weltreise-2027.mp4?v=1", &[]).await;
+    assert_eq!(r.status, 200);
+    assert!(r.h(header::CACHE_CONTROL).contains("immutable"));
+    assert_eq!(t.get("/media/plan/poster.jpg", &[]).await.status, 200);
+    assert_eq!(t.get("/media/plan/film.json", &[]).await.status, 404);
+    assert_eq!(t.get("/media/plan/..%2fconfig.json", &[("cookie", &anna)]).await.status, 404);
+
+    // a guest-only plan keeps its film for readers
+    set_json(&t, "plan.json", |v| v["visibility"] = json!("guest"));
+    assert_eq!(t.get("/media/plan/weltreise-2027.mp4", &[]).await.status, 404);
+    assert_eq!(t.get("/media/plan/weltreise-2027.mp4", &[("cookie", &anna)]).await.status, 200);
+
+    // the laptop syncs the folder like trips/
+    let auth = format!("Bearer {SYNC}");
+    let r = t.call("PUT", "/api/sync/file/plan/poster.jpg", &[("authorization", auth.as_str())], "new").await;
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    let m = t.get("/api/sync/manifest", &[("authorization", auth.as_str())]).await.json();
+    assert!(m["files"].as_array().unwrap().iter().any(|f| f["path"] == "plan/weltreise-2027.mp4"));
+}
+
 // ---------- sync ----------
 
 #[tokio::test(flavor = "multi_thread")]

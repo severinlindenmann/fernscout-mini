@@ -279,7 +279,11 @@ window.ready = (async () => {
     timeline.push({ kind: 'leg', i, dur: d });
     timeline.push({ kind: 'stop', i: i + 1, dur: stopDur(stops[i + 1]) });
   });
-  timeline.push({ kind: 'outro', dur: 6.5 });
+  // a trip round the world does not fit on one side of the globe: the outro spins the globe once instead
+  const lngs = [...new Set(legs.flatMap(l => l.coords).map(p => Math.round(((p[0] + 540) % 360) - 180)))].sort((x, y) => x - y);
+  const gap = Math.max(...lngs.map((x, i) => (i ? x - lngs[i - 1] : x + 360 - lngs.at(-1))));
+  story.spin = story.outro !== 'ground' && 360 - gap > 200;
+  timeline.push({ kind: 'outro', dur: story.spin ? 11 : 6.5 });
   let t0 = 0;
   for (const s of timeline) { s.t0 = t0; t0 += s.dur; }
   duration = t0;
@@ -349,6 +353,10 @@ function camera(t) {
   const top = document.querySelector('#title h1').offsetHeight + 120;  // room for the title band
   const cam = map.cameraForBounds(bounds(all), { padding: { top, bottom: 110, left: 70, right: 160 } });
   const last = stops[stops.length - 1], e = ease(clamp(f / .5, 0, 1));
+  if (story.spin) {  // zoom out to the whole globe, then turn it once eastwards
+    const z = 1.6 + Math.log2(Math.min(innerWidth, innerHeight) / 720), e1 = ease(clamp(f / .25, 0, 1));
+    return { s, f, padK: 1 - e1, center: [last.end[0] + 360 * ease(clamp((f - .1) / .9, 0, 1)), lerp(last.end[1], 15, e1)], zoom: lerp(stopZoom(stops.length - 1, 1), z, e1) };
+  }
   return { s, f, padK: 1 - e, center: [lerp(last.end[0], cam.center.lng, e), lerp(last.end[1], cam.center.lat, e)], zoom: lerp(stopZoom(stops.length - 1, 1), cam.zoom, e) };
 }
 const lerpP = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
@@ -396,8 +404,11 @@ window.seek = async (t) => {
   overlay.innerHTML = '';
   const reached = s.kind === 'outro' ? stops.length : s.kind === 'stop' ? s.i + 1 : s.kind === 'leg' ? s.i + 1 : 0;
   const boxes = [], seen = new Set();
+  // the globe still projects places on its far side onto the screen: a world trip showed Zürich next to Hanoi
+  const farKm = c.zoom < 3 ? 8000 : Math.max(1500, 8000 / 2 ** (c.zoom - 3)), mid = [map.getCenter().lng, map.getCenter().lat];
   stops.slice(0, reached).forEach((st, i) => {
     if (st.quick && i !== 0 && i !== stops.length - 1) return;
+    if (km(mid, st.pos) > farKm) return;
     const p = map.project(st.pos);
     el('pin', '', { left: p.x + 'px', top: p.y + 'px' });
     if (STYLE === 'toon' && s.kind === 'outro' && st.photo && !st.quick) {  // the end: every stop pops up as a round photo bubble
@@ -527,11 +538,17 @@ function idle() {
   return new Promise(resolve => {
     const start = performance.now();
     const check = () => {
-      if ((map.loaded() && map.areTilesLoaded()) || performance.now() - start > 8000) requestAnimationFrame(() => requestAnimationFrame(resolve));
+      // the terrain (dem) stays 'reloading' on the zoomed-out globe, where it adds nothing: every frame waited the
+      // full 8 s (PER-146, a world trip would have taken 14 h). Wait for it only up close, and at most 2.5 s.
+      const waited = performance.now() - start, dem = id => /^dem/.test(id);
+      const rest = Object.keys(map.getStyle().sources).filter(id => !dem(id)).every(id => map.isSourceLoaded(id));
+      const terrain = map.getZoom() < 6 || waited > 2500 || Object.keys(map.getStyle().sources).filter(dem).every(id => map.isSourceLoaded(id));
+      if ((rest && terrain) || waited > 8000) requestAnimationFrame(() => requestAnimationFrame(resolve));
       else requestAnimationFrame(check);
     };
     map.triggerRepaint();
     requestAnimationFrame(check);
+    setTimeout(resolve, 12000);  // animation frames can stall in a background browser (PER-146): never wait forever
   });
 }
 </script>

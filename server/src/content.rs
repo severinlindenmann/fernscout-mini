@@ -43,7 +43,21 @@ pub fn trip_stamp(dir: &Path, cfg_stamp: u64) -> u64 {
     cfg_stamp.hash(&mut h);
     file_sig(&dir.join("trip.json"), &mut h);
     file_sig(&dir.join("track.json"), &mut h);
+    dir_stamp(&dir.join("media").join("film")).hash(&mut h);
     if let Ok(rd) = std::fs::read_dir(dir.join("entries")) {
+        let mut v: Vec<_> = rd.flatten().map(|e| e.path()).collect();
+        v.sort();
+        for p in v {
+            file_sig(&p, &mut h);
+        }
+    }
+    h.finish()
+}
+
+/// Size+mtime of every file in one folder (a film folder: the trip and the plan change with it).
+pub fn dir_stamp(dir: &Path) -> u64 {
+    let mut h = DefaultHasher::new();
+    if let Ok(rd) = std::fs::read_dir(dir) {
         let mut v: Vec<_> = rd.flatten().map(|e| e.path()).collect();
         v.sort();
         for p in v {
@@ -114,6 +128,34 @@ fn r4(v: &Value) -> Value {
 
 const VIDEO: [&str; 4] = ["mp4", "mov", "m4v", "webm"];
 const IMAGE: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
+
+/// The film of a trip or of the plan, one summary video shown on top of the page.
+pub struct Film {
+    /// `{"src", "v", "poster", "vis"}` for the trip or plan JSON
+    pub json: Value,
+    /// file names in the folder a visitor may load (empty unless the film is public)
+    pub public_files: Vec<String>,
+}
+
+/// The film in `dir` (a trip's `media/film/`, the plan's `plan/`), served under `url`: the first video there (a file
+/// called film.* first), `poster.jpg` or `poster.png` beside it, and `film.json` `{"visibility": "public"}` to show it
+/// to visitors. Without that it is for signed-in readers only: a film made with guest days must never leak.
+pub fn film_in(dir: &Path, url: &str) -> Option<Film> {
+    let mut names: Vec<String> = std::fs::read_dir(dir).ok()?.flatten().filter(|e| e.path().is_file())
+        .filter_map(|e| e.file_name().into_string().ok()).filter(|n| crate::util::safe_name(n)).collect();
+    names.sort_by_key(|n| (!n.starts_with("film."), n.clone()));
+    let ext = |n: &str| n.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default();
+    let video = names.iter().find(|n| VIDEO.contains(&ext(n).as_str()))?.clone();
+    let poster = names.iter().find(|n| matches!(n.as_str(), "poster.jpg" | "poster.jpeg" | "poster.png")).cloned();
+    let public = read_json(&dir.join("film.json")).map(|m| str_of(&m, "visibility") == Some("public")).unwrap_or(false);
+    let json = json!({
+        "src": format!("{url}/{video}"), "v": file_v(&dir.join(&video)),
+        "poster": poster.as_ref().map(|p| format!("{url}/{p}?v={}", file_v(&dir.join(p)).unwrap_or_default())),
+        "vis": if public { "public" } else { "guest" },
+    });
+    let public_files = if public { std::iter::once(video).chain(poster).collect() } else { vec![] };
+    Some(Film { json, public_files })
+}
 
 pub fn build_trip(content: &Path, id: &str, cfg: &Value, stamp: u64) -> Result<TripData, String> {
     let tdir = content.join("trips").join(id);
@@ -251,10 +293,15 @@ pub fn build_trip(content: &Path, id: &str, cfg: &Value, stamp: u64) -> Result<T
         Some(f) => json!(format!("figures/{f}?v={}", file_v(&fdir.join(f)).unwrap_or_default())),
         None => Value::Null,
     });
+    let film = film_in(&tdir.join("media").join("film"), &format!("media/{id}/film"));
+    trip.insert("film".into(), film.as_ref().map(|f| f.json.clone()).unwrap_or(Value::Null));
     let full = Value::Object(trip);
 
     let public = trip_public.then(|| public_view(&full));
-    let public_media = public.as_ref().map(media_set).unwrap_or_default();
+    let mut public_media = public.as_ref().map(media_set).unwrap_or_default();
+    if public.as_ref().is_some_and(|p| !p["film"].is_null()) {
+        public_media.extend(film.into_iter().flat_map(|f| f.public_files).map(|n| format!("{id}/film/{n}")));
+    }
     let day_ids = full["entries"].as_array().into_iter().flatten().filter_map(|e| e["id"].as_str().map(String::from)).collect();
     Ok(TripData {
         stamp,
@@ -278,6 +325,9 @@ fn public_view(t: &Value) -> Value {
     o.remove("budget");
     o.remove("costTotalCHF");
     o.remove("booked");
+    if o.get("film").is_some_and(|f| f["vis"] != "public") {
+        o.insert("film".into(), Value::Null);
+    }
     if let Some(Value::Array(es)) = o.get_mut("entries") {
         es.retain(|e| e["vis"] == "public");
         for e in es.iter_mut() {
@@ -416,6 +466,8 @@ pub struct PlanData {
     pub guest: Option<String>,
     /// the plan for a visitor, None when it is guest-only (or missing)
     pub public: Option<String>,
+    /// files in content/plan/ a visitor may load (the film and its poster when both plan and film are public)
+    pub public_files: Vec<String>,
 }
 
 const STOP_KEYS: [&str; 14] = ["c", "n", "n_en", "lat", "lon", "d", "from", "to", "tx", "tn", "rain", "sun", "note", "note_en"];
@@ -425,7 +477,7 @@ const OPTION_KEYS: [&str; 14] = ["c", "n", "n_en", "lat", "lon", "from", "to", "
 /// Visibility like a trip (missing: config `visibility`, default guest; any other value: guest). A stop or option
 /// with its own `visibility` other than `public` is left out for visitors. Only the known fields are passed on.
 pub fn build_plan(p: &Path, cfg: &Value) -> PlanData {
-    let none = PlanData { guest: None, public: None };
+    let none = PlanData { guest: None, public: None, public_files: vec![] };
     let Some(v) = read_json(p) else { return none };
     let (meta, stops, options) = match &v {
         Value::Array(a) => (json!({}), a.clone(), vec![]),
@@ -444,11 +496,16 @@ pub fn build_plan(p: &Path, cfg: &Value) -> PlanData {
             .map(|i| Value::Object(keys.iter().filter_map(|k| i.get(*k).map(|x| (k.to_string(), x.clone()))).collect()))
             .collect()
     };
+    // the film of the planned trip lives in content/plan/, not in plan.json: travel-budget site-plan rewrites that file
+    let film = p.parent().and_then(|d| film_in(&d.join("plan"), "media/plan"));
     let view = |public_only: bool| {
         let s = clean(&stops, &STOP_KEYS, public_only);
-        (!s.is_empty()).then(|| json!({"vis": if public { "public" } else { "guest" }, "stops": s, "options": clean(&options, &OPTION_KEYS, public_only)}).to_string())
+        let f = film.as_ref().filter(|f| !public_only || !f.public_files.is_empty()).map(|f| f.json.clone());
+        (!s.is_empty()).then(|| json!({"vis": if public { "public" } else { "guest" }, "stops": s, "options": clean(&options, &OPTION_KEYS, public_only), "film": f}).to_string())
     };
-    PlanData { guest: view(false), public: if public { view(true) } else { None } }
+    let public_v = if public { view(true) } else { None };
+    let public_files = if public_v.is_some() { film.as_ref().map(|f| f.public_files.clone()).unwrap_or_default() } else { vec![] };
+    PlanData { guest: view(false), public: public_v, public_files }
 }
 
 pub fn build_index(cfg: &Value, rows: Vec<&Value>, plan: bool) -> String {

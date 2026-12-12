@@ -138,6 +138,12 @@ guest entry stays hidden; `hasTrack` is false when no public piece is left). In 
 other than missing, `public` (or `trip` on days and media) counts as guest, so a typo never makes anything public.
 Entry `id` is the entry file name without `.json`; comments and reactions use it as `day`.
 
+`film` (PER-147): the trip's film, one summary video, or `null`:
+`{"src": "media/<id>/film/film.mp4", "v": "<v>", "poster": "media/<id>/film/poster.jpg?v=<v>" or null, "vis": "guest"}`.
+It is the first video in `trips/<id>/media/film/` (a file named `film.*` first, `.mp4 .mov .m4v .webm`), with
+`poster.jpg`/`poster.png` beside it. Readers only, unless `film.json` there says `{"visibility": "public"}` and
+the trip is public (a film may show guest days). Load it as `<src>?v=<v>` (media below, with `Range`).
+
 ## Plan of the next big trip (visitor or reader)
 
 ### `GET api/plan.json`
@@ -162,6 +168,10 @@ guest-only plan as `404`, and in a public plan they get no stop or option that h
 than `public`. `404` also when there is no plan file, it does not parse, or no stop is left. Cached like the trip
 JSON (`ETag`, `no-cache` / `private, no-cache`).
 
+`film` (PER-147): the film of the planned trip, as for a trip, from the folder `plan/` (not from `plan.json`:
+`travel-budget site-plan` rewrites that file), served at `media/plan/<file>`; `null` when there is none, and for
+visitors unless the plan is public and `plan/film.json` says `{"visibility": "public"}`.
+
 ## Traveller figures (visitor or reader)
 
 ### `GET figures/<name>.svg`
@@ -184,6 +194,10 @@ Use `src` and `v` from the trip JSON: `<src>?w=1280&v=<v>`. `320` is for photo p
 - `Cache-Control`: with `v` → `public|private, max-age=31536000, immutable` (`v` changes when the file
   changes); without `v` → `max-age=300, must-revalidate`. `private` for guest-only media.
 - Guest-only media for a visitor, or a missing file: `404`. An image that cannot be decoded: `415`.
+
+### `GET media/plan/<file>[?v=<v>]`
+The plan's film and its poster (`plan/` in the content folder), as they are, with `Range`; `Cache-Control` as
+above. A visitor gets only the film and poster of a public film of a public plan; anything else: `404`.
 
 ## Sign-in by e-mail
 
@@ -454,7 +468,7 @@ The file (`application/pdf`, HTTP Range, `no-store`, `X-Robots-Tag: noindex`), o
 
 ## Sync (sync token, for `mini sync`)
 
-Paths are relative to the content folder. Allowed: `trips/**`, `gps/**`, `weather/**`, `figures/**`,
+Paths are relative to the content folder. Allowed: `trips/**`, `gps/**`, `weather/**`, `figures/**`, `plan/**`,
 `config.json`, `guests.json`, `plan.json`. Never `private/**` (the owner's contacts) or `.mini/**`. No empty parts, no part starting with `.` (so no `..`), no `\`, `:` or NUL:
 `400`. Anything else: `403`.
 
