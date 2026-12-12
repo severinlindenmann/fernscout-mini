@@ -148,7 +148,7 @@
       nameWhy: 'Damit wir sehen, wer kommentiert.', namePh: 'z. B. Grosi', go: 'Los geht\'s', goLong: 'Weiter zur Reise', later: 'Später',
       guestSub: 'Gastzugang zu dieser Reise', leaveGuest: 'Gastzugang verlassen', settings: 'Einstellungen', yourName: n => `Dein Name: ${n}`, change: 'Ändern', watchAs: n => `Du schaust als: ${n}`, roleGuest: 'Rolle: Gast',
       lastIn: (c, a) => `Zuletzt in ${c} · ${a}`, localTime: (tm, w) => `Ortszeit ${tm}${w ? ' · ' + w : ''}`, nDaysS: n => `${n} Tage`, nowHome: 'Jetzt wieder in Zürich',
-      tapDay: 'Tippe auf einen Tag', seeAll: 'Alle ansehen', chipAll: n => `1 / ${n} · Alle Fotos`, sunS: 'Sonne', details: 'Details', lSun: 'Sonne', lWay: 'Weg', lSpend: 'Ausgaben', lCo2: 'CO₂', onMap: 'Auf der Karte', photoGone: 'Foto nicht verfügbar', nowHere: 'Jetzt hier', planSpan: (a, b, n) => `${a} – ${b} · ${n} Stationen`,
+      tapDay: 'Tippe auf einen Tag', seeAll: 'Alle ansehen', chipAll: n => `1 / ${n} · Alle Fotos`, sunS: 'Sonne', details: 'Details', lSun: 'Sonne', lWay: 'Weg', lSpend: 'Ausgaben', lCo2: 'CO₂', onMap: 'Auf der Karte', photoGone: 'Foto nicht verfügbar', nowHere: 'Jetzt hier', planStart: 'Start', planEnd: 'Ziel', planSpan: (a, b, n) => `${a} – ${b} · ${n} Stationen`,
       commentBtn: 'Kommentieren', comments: 'Kommentare', you: 'du', and: 'und', others: n => `${n} andere`, newest: 'Neuester Tag', auto: 'Automatisch', neu: 'neu', hide: 'Schliessen',
       inviteNote: 'Das ist ein Einladungslink: Wer ihn hat, kann sich damit anmelden. Gib ihn nur an Leute weiter, die mitlesen sollen.', tooMany: 'Zu viele Versuche. Bitte warte eine Stunde und versuch es dann nochmals.', linkOld: 'Dieser Link ist abgelaufen oder wurde schon benutzt. Lass dir einen neuen schicken.', noTrip: n => `Hallo ${n}. Hier gibt es für dich noch keine Reise. Schau bald wieder vorbei.`,
       codeWrong: 'Der Code stimmt nicht oder ist abgelaufen.', offline: 'Keine Verbindung. Bitte versuch es nochmals.', mailBad: 'Diese E-Mail-Adresse sieht nicht vollständig aus.',
@@ -161,7 +161,7 @@
       nameWhy: 'So we can see who comments.', namePh: 'e.g. Grosi', go: 'Let\'s go', goLong: 'Continue to the trip', later: 'Later',
       guestSub: 'Guest access to this trip', leaveGuest: 'Leave guest access', settings: 'Settings', yourName: n => `Your name: ${n}`, change: 'Change', watchAs: n => `You are viewing as: ${n}`, roleGuest: 'Role: guest',
       lastIn: (c, a) => `Last seen in ${c} · ${a}`, localTime: (tm, w) => `Local time ${tm}${w ? ' · ' + w : ''}`, nDaysS: n => `${n} days`, nowHome: 'Now back in Zurich',
-      tapDay: 'Tap a day', seeAll: 'See all', chipAll: n => `1 / ${n} · All photos`, sunS: 'Sun', details: 'Details', lSun: 'Sun', lWay: 'Route', lSpend: 'Spending', lCo2: 'CO₂', onMap: 'On the map', photoGone: 'Photo not available', nowHere: 'We are here', planSpan: (a, b, n) => `${a} – ${b} · ${n} stops`,
+      tapDay: 'Tap a day', seeAll: 'See all', chipAll: n => `1 / ${n} · All photos`, sunS: 'Sun', details: 'Details', lSun: 'Sun', lWay: 'Route', lSpend: 'Spending', lCo2: 'CO₂', onMap: 'On the map', photoGone: 'Photo not available', nowHere: 'We are here', planStart: 'Start', planEnd: 'End', planSpan: (a, b, n) => `${a} – ${b} · ${n} stops`,
       commentBtn: 'Comment', comments: 'Comments', you: 'you', and: 'and', others: n => `${n} others`, newest: 'Latest day', auto: 'Automatic', neu: 'new', hide: 'Close',
       inviteNote: 'This is an invite link: anyone who has it can sign in with it. Share it only with people who should read along.', tooMany: 'Too many tries. Please wait an hour and try again.', linkOld: 'This link has expired or was already used. Ask for a new one.', noTrip: n => `Hello ${n}. There is no trip for you here yet. Come back soon.`,
       codeWrong: 'That code is wrong or has expired.', offline: 'No connection. Please try again.', mailBad: 'This e-mail address does not look complete.',
@@ -174,7 +174,7 @@
       guestSub: 'Vendéghozzáférés ehhez az utazáshoz', leaveGuest: 'Kilépés a vendéghozzáférésből', settings: 'Beállítások', yourName: n => `A neved: ${n}`, change: 'Módosítás', watchAs: n => `Így nézed: ${n}`, roleGuest: 'Szerep: vendég',
       lastIn: (c, a) => `Utoljára: ${c} · ${a}`, localTime: (tm, w) => `Helyi idő ${tm}${w ? ' · ' + w : ''}`, nDaysS: n => `${n} nap`, nowHome: 'Most újra Zürichben',
       tapDay: 'Koppints egy napra', seeAll: 'Összes megtekintése', chipAll: n => `1 / ${n} · Összes fotó`, sunS: 'Nap', details: 'Részletek', lSun: 'Nap', lWay: 'Út', lSpend: 'Kiadások', lCo2: 'CO₂',
-      onMap: 'A térképen', photoGone: 'A fotó nem érhető el', nowHere: 'Itt vagyunk', planSpan: (a, b, n) => `${a} – ${b} · ${n} állomás`, commentBtn: 'Hozzászólás', comments: 'Hozzászólások', you: 'te', and: 'és', others: n => `további ${n} ember`, newest: 'Legújabb nap', auto: 'Automatikus', neu: 'új', hide: 'Bezárás',
+      onMap: 'A térképen', photoGone: 'A fotó nem érhető el', nowHere: 'Itt vagyunk', planStart: 'Indulás', planEnd: 'Érkezés', planSpan: (a, b, n) => `${a} – ${b} · ${n} állomás`, commentBtn: 'Hozzászólás', comments: 'Hozzászólások', you: 'te', and: 'és', others: n => `további ${n} ember`, newest: 'Legújabb nap', auto: 'Automatikus', neu: 'új', hide: 'Bezárás',
       inviteNote: 'Ez egy meghívólink: bárki, akinél megvan, bejelentkezhet vele. Csak azokkal oszd meg, akiknek szintén olvasniuk kell.', tooMany: 'Túl sok próbálkozás. Kérlek, várj egy órát, és próbáld újra.', linkOld: 'Ez a link lejárt vagy már felhasználták. Kérj egy újat.', noTrip: n => `Szia ${n}! Itt még nincs utazás számodra. Nézz vissza hamarosan.`,
       codeWrong: 'A kód nem helyes vagy lejárt.', offline: 'Nincs kapcsolat. Kérlek, próbáld újra.', mailBad: 'Ez az e-mail-cím nem tűnik teljesnek.', sendFail: 'Ez nem sikerült. Kérlek, próbáld újra.', heartsN: n => `${n} szív`,
     },
@@ -534,8 +534,12 @@
   const cName = cc => { try { return new Intl.DisplayNames([loc()], { type: 'region' }).of(cc); } catch (e) { return cc; } };
   function drawPlan(strong) {
     const g = L.layerGroup().addTo(map), pts = PLAN.map(s => [s.lat, shL(s.lon)]), bg = cssv('--sv-bg');
-    const lab = (ll, txt, dx = 8) => L.marker(ll, { interactive: false, icon: L.divIcon({ className: 'plab', html: `<span>${esc(txt)}</span>`, iconSize: [0, 0], iconAnchor: [-dx, 9] }) }).addTo(g);
-    const dotsAt = () => pts.forEach(p => L.circleMarker(p, { radius: 3, weight: 1.5, color: AC(), fillColor: bg, fillOpacity: 1, interactive: false }).addTo(g));
+    const lab = (ll, txt, dx = 8, cls = '', tag = '') => L.marker(ll, { interactive: false, icon: L.divIcon({ className: 'plab' + cls, html: `<span>${tag ? `<b>${esc(tag)}</b> ` : ''}${esc(txt)}</span>`, iconSize: [0, 0], iconAnchor: [-dx, 9] }) }).addTo(g);
+    /* PER-154 (owner: "mark the start and end of our world trip better, let me click each day"): the first and last stop are
+       big filled dots; every stop has an invisible ring of about 44 px around it that opens it like its row in the list */
+    const ends = i => i === 0 || i === pts.length - 1;
+    const dotsAt = () => pts.forEach((p, i) => { L.circleMarker(p, ends(i) ? { radius: 6, weight: 2.5, color: bg, fillColor: AC(), fillOpacity: 1, interactive: false } : { radius: 3, weight: 1.5, color: AC(), fillColor: bg, fillOpacity: 1, interactive: false }).addTo(g);
+      L.circleMarker(p, { radius: 14, stroke: false, fillOpacity: 0, interactive: true, bubblingMouseEvents: false }).on('click', () => planPick(i)).addTo(g); });
     const lines = (st) => { for (let i = 1; i < pts.length; i++) { const far = Mini.dist(pts[i - 1], pts[i]) > 400; L.polyline(far ? Mini.arc(pts[i - 1], pts[i], 0.12, 30) : [pts[i - 1], pts[i]], { color: AC(), interactive: false, ...st }).addTo(g); } };
     if (strong) {
       const q = "b";
@@ -545,9 +549,11 @@
            PER-154 (owner: "when zooming, show the places we visit with names"): every stop gets its name; the country
            names come first, then the longer stays, so zoomed out it looks as before and zooming in fills in the rest.
            A place we come back to (Bangkok, then Bangkok (Zwischenhalt)) is named once. */
+        const named = new Set(), at = i => pts[i][0].toFixed(2) + ',' + pts[i][1].toFixed(2);
+        [[0, uiT('planStart')], [pts.length - 1, uiT('planEnd')]].forEach(([i, tag]) => { if (named.has(at(i)) && i) return; named.add(at(i)); lab(pts[i], PLAN[i].n, 11, ' se', tag); });
         let last = ''; const key = new Set(); PLAN.forEach((s2, i) => { if (s2.c !== last || i === PLAN.length - 1) key.add(i); last = s2.c; });
         const order = [...PLAN.keys()].sort((a, b) => key.has(b) - key.has(a) || (key.has(a) ? 0 : (PLAN[b].d || 0) - (PLAN[a].d || 0)) || a - b);
-        const named = new Set(); order.forEach(i => { const at = pts[i][0].toFixed(2) + ',' + pts[i][1].toFixed(2); if (!named.has(at)) { named.add(at); lab(pts[i], PLAN[i].n); } });
+        order.forEach(i => { if (!named.has(at(i))) { named.add(at(i)); lab(pts[i], PLAN[i].n); } });
         /* r7 (owner): the optional places from the old severin.io plan: dashed rings in the warn colour, name with '(offen)' */
         const wc = cssv('--sv-warn');
         OPTS.forEach(o => { const ll = [o.lat, shL(o.lon)];
@@ -571,9 +577,15 @@
   map.on('zoomend moveend', () => { if (mapMode === 'plan') declutter(); });
   /* r7 (owner): tapping a stop in the plan list (or a ring on the map) flies there and marks it for a moment */
   let planMark = null;
-  function planGo(ll, name) {
+  /* PER-154: a stop tapped on the map opens like its row: marked, flown to, its row (dates, days) picked and in view */
+  function planPick(i) {
+    const b = document.querySelector(`.pgo[data-k="p${i}"]`), s2 = PLAN[i];
+    if (!b) return planGo([s2.lat, shL(s2.lon)], s2.n);
+    b.click(); b.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+  }
+  function planGo(ll, name, tag = '') {
     if (planMark) planMark.remove();
-    planMark = L.marker(ll, { interactive: false, zIndexOffset: 1000, icon: L.divIcon({ className: 'pmark', html: `<i></i><span>${esc(name)}</span>`, iconSize: [0, 0] }) }).addTo(map);
+    planMark = L.marker(ll, { interactive: false, zIndexOffset: 1000, icon: L.divIcon({ className: 'pmark', html: `<i></i><span>${tag ? `<b>${esc(tag)}</b> ` : ''}${esc(name)}</span>`, iconSize: [0, 0] }) }).addTo(map);
     if (!desktop() && snap !== 'peek') setSnap('mid', { refocus: false });
     focusLL(ll, 6, { duration: 1 });
   }
@@ -1968,11 +1980,11 @@
     /* PER-75 draft: the header already says 'ab 1. März 2027, in 89 Tagen'; the list starts with the span, not a third countdown */
     const span = ends.length ? `<span>${esc(uiT('planSpan', lf(ends[0].from), lf(last, 1), PLAN.length))}</span>` : '';
     const rows = all.map(s2 => { const st = stat(s2), cls = [s2.opt ? 'opt' : '', st].filter(Boolean).join(' ');
-      return `<li${cls ? ` class="${cls}"` : ''}><button type="button" class="pgo" data-k="${s2.k}"${st === 'now' ? ' aria-current="location"' : ''}><span class="pn">${esc(s2.n)}${s2.opt ? ' <em>offen</em>' : ''}${st === 'now' ? ` <i class="nowtag">${esc(uiT('nowHere'))}</i>` : ''}<small>${esc(s2.opt ? s2.why || cName(s2.c) : cName(s2.c))}${!s2.opt && s2.d ? ' · ' + esc(t('nDays', s2.d)) : ''}</small></span><span class="pm">${esc(when(s2))}${wxs(s2)}</span></button></li>`; }).join('');
+      return `<li${cls ? ` class="${cls}"` : ''}><button type="button" class="pgo" data-k="${s2.k}"${st === 'now' ? ' aria-current="location"' : ''}><span class="pn">${esc(s2.n)}${s2.opt ? ' <em>offen</em>' : ''}${st === 'now' ? ` <i class="nowtag">${esc(uiT('nowHere'))}</i>` : ''}${s2.k === 'p0' || s2.k === 'p' + (PLAN.length - 1) ? ` <i class="setag">${esc(uiT(s2.k === 'p0' ? 'planStart' : 'planEnd'))}</i>` : ''}<small>${esc(s2.opt ? s2.why || cName(s2.c) : cName(s2.c))}${!s2.opt && s2.d ? ' · ' + esc(t('nDays', s2.d)) : ''}</small></span><span class="pm">${esc(when(s2))}${wxs(s2)}</span></button></li>`; }).join('');
     pb.innerHTML = `<div class="planv"><div class="cd2">${span ? '' : `<b>${left > 0 ? t('planLeft', left) : esc(t('plan'))}</b>`}${span}</div><ul class="stops">${rows}</ul>${back}</div>`;
     { const cur = $('.stops li.now', pb); if (cur) requestAnimationFrame(() => { pb.scrollTop = Math.max(0, cur.offsetTop - 96); }); }
     const bk = $('#planBack');if (bk) bk.onclick = () => openTrip(LIVE);
-    $$('.pgo', pb).forEach(b => b.onclick = () => { const x = all.find(y => y.k === b.dataset.k); if (x) { planGo([x.lat, shL(x.lon)], x.n); $$('.pgo.on', pb).forEach(o => o.classList.remove('on')); b.classList.add('on'); } });
+    $$('.pgo', pb).forEach(b => b.onclick = () => { const x = all.find(y => y.k === b.dataset.k); if (x) { planGo([x.lat, shL(x.lon)], x.n, x.k === 'p0' ? uiT('planStart') : x.k === 'p' + (PLAN.length - 1) ? uiT('planEnd') : ''); $$('.pgo.on', pb).forEach(o => o.classList.remove('on')); b.classList.add('on'); } });
   }
   async function openTrip(id, src) {
     stopReplay(); userMoved = false;
