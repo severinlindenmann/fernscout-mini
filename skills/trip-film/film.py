@@ -464,7 +464,7 @@ def cmd_sound(a) -> Path:
     tmp = out.with_name(out.stem + ".sound-tmp.mp4")
     subprocess.run([FF, "-y", "-loglevel", "error", "-i", str(film), "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-",
                     "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-c:a", "aac",
-                    "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(tmp)],
+                    "-b:a", "192k", "-ar", str(SR), "-shortest", "-movflags", "+faststart", str(tmp)],
                    input=mix.astype(np.float32).tobytes(), check=True)
     tmp.replace(out)
     legs = sum(e["kind"] == "leg" for e in cues["events"])
