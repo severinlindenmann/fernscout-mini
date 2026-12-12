@@ -1,0 +1,47 @@
+{
+ "note": "Fetched by `film.py audio` into skills/trip-film/.audio/ (or $TRIP_FILM_AUDIO), never committed. Plane take-off and landing, water, the card pops and the intro whoosh are synthesised in film.py and need no licence. Put the credit lines of the music and clips you used under a shared film (film.py make prints them).",
+ "files": {
+  "music-Inspired.mp3": {
+   "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Inspired.mp3",
+   "sha256": "40b1af74145cedac77814d060155ad4658e04efa14d1b649decedc98fbb25f69",
+   "credit": "Music: \"Inspired\" by Kevin MacLeod (incompetech.com), CC BY 4.0",
+   "used_for": "satellite look"
+  },
+  "music-Carefree.mp3": {
+   "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Carefree.mp3",
+   "sha256": "8433b770a630d9b1594fd484442c677907ece899a4d149954cd2e74fd733e311",
+   "credit": "Music: \"Carefree\" by Kevin MacLeod (incompetech.com), CC BY 4.0",
+   "used_for": "cartoon look"
+  },
+  "chime.ogg": {
+   "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Airplane_Chime_Sound_Effect.ogg",
+   "sha256": "cce5b73c814b7f8c501d0370ce27995c28fe2e6c2bed06547208cba00f285c2b",
+   "credit": "Airplane chime: Sharelk, Wikimedia Commons, CC0",
+   "used_for": "before a flight"
+  },
+  "vespa.ogg": {
+   "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Piaggio_Vespa_Suono_Motore.ogg",
+   "sha256": "d8011a525efaaf7145db57eaea22335ca719d3be071b12ace8503a78eae28eb1",
+   "credit": "Vespa engine: Dan1gia2, Wikimedia Commons, CC BY-SA 4.0",
+   "used_for": "motorbike legs"
+  },
+  "car.opus": {
+   "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Kia_Ceed_-_engine_and_exhaust_sound_(YouTube_g1jq9DLf0l8).opus",
+   "sha256": "ab823f41121933a0d79d2ad5cb4b8d50faba3324e964023b77fda8689729c6b4",
+   "credit": "Car engine: Digital Car Promotion, Wikimedia Commons, CC BY 3.0",
+   "used_for": "car and walking legs"
+  },
+  "train.ogg": {
+   "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Taiwan_railways_EP727_train_cars_sounds.ogg",
+   "sha256": "014f05f4424fcaa0c72899e40414d87d39c6fbe85bb79142f6df61548826c172",
+   "credit": "Train: Jidanni, Wikimedia Commons, CC0",
+   "used_for": "train legs"
+  },
+  "horn.ogg": {
+   "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Cruise_ship_Albatros_ship_horn.ogg",
+   "sha256": "63f21ca4f80d37e9503f7568d92f32593bba306eef084513ae1250304cd16198",
+   "credit": "Ship horn: Tvabutzku1234, Wikimedia Commons, CC0",
+   "used_for": "before a boat leg"
+  }
+ }
+}
