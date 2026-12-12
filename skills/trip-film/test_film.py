@@ -38,6 +38,18 @@ class Story(unittest.TestCase):
         self.assertTrue(all((self.out / x["photo"]).is_file() for x in s["stops"]))
         self.assertEqual(film.check_story(s, self.out), [])
 
+    def test_gallery(self):
+        # Seeberg has three photos: one on the card, two in the gallery; captions like "Bild 2" are left out
+        s = film.build_story(EXAMPLE, "beispielreise-2026", self.out, everything=True, gallery=4)
+        g = s["stops"][1]["gallery"]
+        self.assertEqual(len(g), 2)
+        self.assertTrue(all((self.out / x["src"]).is_file() and x["caption"] == "" for x in g))
+        self.assertNotIn("gallery", film.build_story(EXAMPLE, "beispielreise-2026", self.out, everything=True)["stops"][1])
+
+    def test_spread(self):
+        self.assertEqual(film.spread(list(range(10)), 3), [0, 4, 9])  # whole stay, not the first hour
+        self.assertEqual(film.spread([1, 2], 5), [1, 2])
+
     def test_too_few_places(self):
         with self.assertRaises(SystemExit):
             film.build_story(EXAMPLE, "beispielreise-2026", self.out)  # only one public place

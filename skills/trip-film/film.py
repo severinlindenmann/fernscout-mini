@@ -26,6 +26,7 @@ import math
 import mimetypes
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -56,14 +57,44 @@ def km(a, b):
 
 # ── 1. story ─────────────────────────────────────────────────────────────────
 
-def photo_copy(src: Path, dst: Path) -> None:
+def photo_copy(src: Path, dst: Path, size=720) -> None:
     """A small copy of a photo for the card (720 px with sips on a Mac, else the file as it is)."""
     dst.parent.mkdir(parents=True, exist_ok=True)
     if shutil.which("sips"):
-        r = subprocess.run(["sips", "-Z", "720", "-s", "format", "jpeg", str(src), "--out", str(dst)], capture_output=True)
+        r = subprocess.run(["sips", "-Z", str(size), "-s", "format", "jpeg", str(src), "--out", str(dst)], capture_output=True)
         if r.returncode == 0:
             return
     shutil.copyfile(src, dst)
+
+
+def clip_copy(src: Path, dst: Path, seconds=6) -> bool:
+    """A short, silent 720p H.264 copy of a video for a gallery (needs imageio-ffmpeg; False without it)."""
+    try:
+        import imageio_ffmpeg
+    except ImportError:
+        print(f"skipping clip {src.name}: no imageio-ffmpeg (run with uv run)")
+        return False
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    r = subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-i", str(src), "-t", str(seconds), "-an",
+                        "-vf", "scale='min(1280,iw)':-2", "-c:v", "libx264", "-crf", "26", "-pix_fmt", "yuv420p",
+                        "-movflags", "+faststart", str(dst)], capture_output=True)
+    return r.returncode == 0
+
+
+def spread(items: list, n: int) -> list:
+    """Up to n items, evenly spread over the list (so a gallery covers the whole stay, not its first hour)."""
+    if len(items) <= n:
+        return items
+    return [items[round(k * (len(items) - 1) / (n - 1))] for k in range(n)] if n > 1 else items[:1]
+
+
+def caption(m) -> str:
+    """The photo's caption from its day, unless it is a placeholder like "Bild 3"."""
+    for x in m.entry.data.get("media") or []:
+        if x.get("src") == m.src:
+            c = mc.str_of(x, "caption") or ""
+            return "" if re.fullmatch(r"(Bild|Photo|Foto|Image) ?\d*", c.strip()) else c.strip()
+    return ""
 
 
 def track_legs(trip_dir: Path) -> dict:
@@ -81,10 +112,11 @@ def track_legs(trip_dir: Path) -> dict:
 
 
 def build_story(content: Path, trip_id: str, out: Path, *, everything=False, ground="car", plane_km=400.,
-                merge_km=15., lang=None, subtitle=None) -> dict:
+                merge_km=15., lang=None, subtitle=None, gallery=0) -> dict:
     """One stop per place (days within merge_km merge; the day with most photos gives the card), one leg between
     stops: a flight above plane_km, else the arriving day's transportMode (or `ground`). Only public, published days
-    and photos unless `everything`."""
+    and photos unless `everything`. gallery=N adds up to N more photos or clips of the place to each stop (shown
+    one after the other after the card)."""
     cfg, trips = mc.load(content)
     trip = next((t for t in trips if t.id == trip_id), None)
     if not trip:
@@ -118,6 +150,19 @@ def build_story(content: Path, trip_id: str, out: Path, *, everything=False, gro
         stops.append({"name": mc.str_of(d, "location") or mc.str_of(d, "title") or "", "cc": mc.str_of(d, "countryCode"),
                       "date": g["days"][0].data.get("date", ""), "lat": g["pos"][1], "lng": g["pos"][0],
                       "title": mc.str_of(d, "title") or "", "photo": rel})
+        if gallery:
+            more = [m for day in g["days"] for m in day.media if m.path.is_file() and (m.public or everything)
+                    and m.kind in ("image", "video") and not (pick and m is pick[0])]
+            items = []
+            for j, m in enumerate(spread(more, gallery)):
+                rel_g = f"photos/s{i}-g{j}" + (".jpg" if m.kind == "image" else ".mp4")
+                if m.kind == "image":
+                    photo_copy(m.path, out / rel_g, 1280)
+                elif not clip_copy(m.path, out / rel_g):
+                    continue
+                items.append({"src": rel_g, "caption": caption(m)})
+            if items:
+                stops[-1]["gallery"] = items
         if i:
             first = g["days"][0].data
             far = km(groups[i - 1]["pos"], g["pos"]) > plane_km
@@ -190,7 +235,7 @@ def describe(story: dict) -> str:
             a = story["stops"][i - 1]
             d = km([a["lng"], a["lat"]], [s["lng"], s["lat"]])
             lines.append(f"     {leg['mode']:<5} {d:6.0f} km{'  (road/track)' if leg.get('coords') else ''}")
-        lines.append(f"  {i + 1:>2}. {s['date']}  {s['name']} ({s.get('cc') or '-'})  {'photo' if s.get('photo') else 'no photo'}  {s.get('title', '')}")
+        lines.append(f"  {i + 1:>2}. {s['date']}  {s['name']} ({s.get('cc') or '-'})  {'photo' if s.get('photo') else 'no photo'}{' +' + str(len(s['gallery'])) if s.get('gallery') else ''}  {s.get('title', '')}")
     return "\n".join(lines)
 
 
@@ -198,7 +243,7 @@ def cmd_story(a) -> Path:
     out = Path(a.film_dir)
     out.mkdir(parents=True, exist_ok=True)
     story = build_story(Path(a.content), a.trip, out, everything=a.everything, ground=a.ground, plane_km=a.plane_km,
-                        lang=a.lang, subtitle=a.subtitle)
+                        lang=a.lang, subtitle=a.subtitle, gallery=getattr(a, "gallery", 0))
     if a.roads:
         add_roads(story, out)
     (out / "story.json").write_text(json.dumps(story, ensure_ascii=False, indent=1))
@@ -429,7 +474,9 @@ def cmd_sound(a) -> Path:
         if e["kind"] == "intro":
             put(norm(sweep_noise(dur * .6, 300, 1800, lambda u: np.sin(np.pi * u) ** 2), -27), t0 + dur * .4)  # the dive
         elif e["kind"] == "stop" and e.get("photo"):
-            put(pop(soft=not toon), t0 + dur * .1)
+            put(pop(soft=not toon), t0 + (e.get("card") or dur) * .1)
+            for j in range(e.get("gallery") or 0):  # a softer pop for every gallery print
+                put(pop(soft=True), t0 + e["card"] + .15 + j * e["gallery_step"] + .1, .8)
         elif e["kind"] == "leg":
             s, n = int(t0 * SR), int(dur * SR)
             duck[s:s + n] = np.minimum(duck[s:s + n], .72)
@@ -506,6 +553,7 @@ def main(argv=None):
         p.add_argument("--plane-km", type=float, default=400, help="a hop longer than this is a flight (default 400)")
         p.add_argument("--lang", choices=["de", "en"], help="words in the film (default: the content's language, else de)")
         p.add_argument("--subtitle", help="line under the title (default: the trip's tagline)")
+        p.add_argument("--gallery", type=int, default=0, help="up to N more photos or clips per stop, shown after the card")
 
     def render_args(p):
         p.add_argument("--look", choices=list(LOOKS), default="cartoon", help="cartoon (bright toon globe) or satellite (polished)")

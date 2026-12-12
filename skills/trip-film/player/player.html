@@ -92,6 +92,15 @@
     box-shadow: 0 4px 0 rgba(10,18,56,.35); background: #fff; transform-origin: 50% 120%; }
   .bubble img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .bubble::after { content: ''; }
+  /* a stop's gallery: more photos (and short clips) as prints laid out over the dimmed map */
+  #dim { position: absolute; inset: 0; pointer-events: none; background: rgba(4,8,18,.5); opacity: 0; }
+  .print { position: absolute; background: #fff; padding: 10px 10px 34px; border-radius: 4px; box-shadow: 0 18px 40px rgba(0,0,0,.45); }
+  .print img, .print video { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 2px; }
+  .print .frame { overflow: hidden; width: 100%; height: 100%; }
+  .print .cap { position: absolute; left: 12px; right: 12px; bottom: 8px; font-size: 14px; color: #3a3a3c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.toon .print { border-radius: 22px; padding: 10px 10px 36px; border: 0; box-shadow: 0 10px 0 rgba(10,18,56,.25), 0 18px 40px rgba(0,0,0,.3); }
+  body.toon .print .frame, body.toon .print img, body.toon .print video { border-radius: 14px; }
+  body.toon .print .cap { font-family: Nunito; font-weight: 800; color: #5b6478; }
   .stem { position: absolute; width: 0; height: 0; margin: -22px 0 0 -9px; border: 9px solid transparent; border-top: 12px solid #fff; transform-origin: 50% 0; }
 </style>
 </head>
@@ -99,9 +108,11 @@
 <div id="stars"></div>
 <div id="map"></div>
 <div id="vignette"></div>
+<div id="dim"></div>
 <div id="overlay"></div>
 <div id="hud"><div class="trip"></div><div class="date"></div><div class="km"></div></div>
 <div id="title"><h1></h1><p></p></div>
+  <div class="bar"><div></div></div><div class="pct"></div><button></button></div></div>
 <script>
 const P = new URLSearchParams(location.search);
 const STYLE = P.get('style') || 'satellite';        // satellite | toon (cartoon); light and night are older tries
@@ -110,6 +121,7 @@ const STOP_ZOOM = +(P.get('zoom') || 8);
 const POLISH = P.get('polish') === '1' || STYLE === 'toon';
 const RELIEF = P.get('relief') !== '0';  // relief=0: no terrain tiles (a world-scale film waits seconds per frame for them)
 const DETAIL = +(P.get('detail') || (POLISH ? 2 : 1));
+const GALLERY_STEP = 1.5;  // seconds per gallery photo or clip
 if (STYLE === 'light') document.body.classList.add('light');
 if (STYLE === 'night') document.body.classList.add('night');
 if (STYLE === 'toon') document.body.classList.add('toon');
@@ -273,11 +285,16 @@ window.ready = (async () => {
 
   // the film: intro, then for every leg the move and the stop it reaches, then the outro
   const stopDur = st => st.dur ?? (st.quick ? .8 : 2.4 + .025 * (st.title || '').length);  // time to read the card (a story can set its own)
-  timeline = [{ kind: 'intro', dur: 4.5 }, { kind: 'stop', i: 0, dur: stops[0].photo ? stopDur(stops[0]) : 1 }];
+  // a stop with a gallery: the card, then one photo or clip after the other, then a moment to see them all
+  const stopItem = (i, card) => {
+    const g = stops[i].gallery || [];
+    return { kind: 'stop', i, card, dur: card + (g.length ? GALLERY_STEP * g.length + 1.2 : 0) };
+  };
+  timeline = [{ kind: 'intro', dur: 4.5 }, stopItem(0, stops[0].photo ? stopDur(stops[0]) : 1)];
   legs.forEach((l, i) => {
     const d = l.dur ?? (l.mode === 'plane' ? clamp(2 + l.total / 2500, 2.4, 4.2) : clamp(1.2 + .9 * Math.log10(Math.max(l.total, 1)), 1.6, 4.2));
     timeline.push({ kind: 'leg', i, dur: d });
-    timeline.push({ kind: 'stop', i: i + 1, dur: stopDur(stops[i + 1]) });
+    timeline.push(stopItem(i + 1, stopDur(stops[i + 1])));
   });
   // a trip round the world does not fit on one side of the globe: the outro spins the globe once instead
   const lngs = [...new Set(legs.flatMap(l => l.coords).map(p => Math.round(((p[0] + 540) % 360) - 180)))].sort((x, y) => x - y);
@@ -429,7 +446,9 @@ window.seek = async (t) => {
     const st = stops[s.i], p = map.project(st.pos);
     const r = 14 + 46 * ((c.f * 1.6) % 1);
     el('ring', '', { left: p.x - r / 2 + 'px', top: p.y - r / 2 + 'px', width: r + 'px', height: r + 'px', opacity: 1 - ((c.f * 1.6) % 1) });
-    const pop = clamp((c.f - .08) / .14, 0, 1), out = clamp((1 - c.f) / .08, 0, 1);
+    // the card's own time: the whole stop, or only its first part when a gallery follows
+    const ts = t - s.t0, cf = ts / s.card, gal = st.gallery || [];
+    const pop = clamp((cf - .08) / .14, 0, 1), out = gal.length ? clamp((s.card - ts) / .3, 0, 1) : clamp((1 - c.f) / .08, 0, 1);
     const k = Math.min(pop < 1 ? 1 - Math.pow(1 - pop, 3) * (1 - 1.7 * pop * (1 - pop)) : 1, out);
     // put the card on the side away from the route in and out of this stop
     const near = [s.i ? slice(legs[s.i - 1], .8).at(-1) : null, s.i < legs.length ? slice(legs[s.i], .2).at(-1) : null].filter(Boolean);
@@ -443,7 +462,8 @@ window.seek = async (t) => {
     Object.assign(card.style, { left: x + 'px', top: y + 'px', transformOrigin: `${p.x - x}px ${p.y - y}px`,
       transform: `scale(${k})${STYLE === 'toon' ? ' rotate(-2deg)' : ''}`, opacity: clamp(k / .25, 0, 1), display: k <= 0 ? 'none' : '' });
     if (st.photo) await imgReady(card.querySelector('img'));
-  }
+    if (gal.length) await gallery(gal, ts - s.card + .15, s.dur - ts, p);
+  } else document.getElementById('dim').style.opacity = 0;
   if (head) {
     const a = map.project(prev), b = map.project(head), mode = legs[s.i].mode, V = VEHICLES[mode] || VEHICLES.car;
     const angle = Math.atan2(b.x - a.x, a.y - b.y);
@@ -521,12 +541,60 @@ function ripples(p, ts) {  // rings on the water as the boat casts off
     el('ring', '', { left: p.x - r + 'px', top: p.y - r + 'px', width: 2 * r + 'px', height: 2 * r + 'px', opacity: 1 - age, borderColor: '#fff' });
   }
 }
+const isVideo = m => /\.(mp4|webm|m4v|mov)$/i.test(m.src || m);
+const clips = new Map();  // one <video> per clip, kept across frames
+async function gallery(items, gt, left, pin) {  // gt: seconds since the gallery began, left: until the stop ends
+  const n = items.length, port = innerHeight > innerWidth;
+  const dim = document.getElementById('dim');
+  dim.style.opacity = clamp(gt / .4, 0, 1) * clamp(left / .4, 0, 1);
+  // the prints lie in a loose row (two rows on 9:16); each flies in, the newest is big for a moment, then joins the row
+  const cols = port ? Math.min(n, 2) : Math.min(n, 4), rows = Math.ceil(n / cols);
+  const W = port ? innerWidth * .42 : Math.min(innerWidth * .8 / cols, innerWidth * .26), H = W * .75;
+  const waits = [];
+  for (let j = 0; j < n; j++) {
+    const g0 = j * GALLERY_STEP, a = gt - g0;
+    if (a < 0) break;
+    const m = items[j], src = m.src || m, cap = m.caption || '';
+    const col = j % cols, row = Math.floor(j / cols);
+    const rowN = Math.min(cols, n - row * cols);
+    const gx = innerWidth / 2 + (col - (rowN - 1) / 2) * W * 1.06, gy = innerHeight * (port ? .5 : .54) + (row - (rows - 1) / 2) * (H + 50);
+    const rot = [-4, 3, -2, 5, -3, 2][j % 6];
+    const inK = clamp(a / .45, 0, 1), e = 1 - Math.pow(1 - inK, 3);
+    const focus = clamp((a - .3) / .3, 0, 1) * clamp((GALLERY_STEP - a + .1) / .35, 0, 1) * (j < n ? 1 : 0);  // big while it is the newest
+    const big = j === n - 1 ? clamp((a - .3) / .3, 0, 1) * clamp((GALLERY_STEP + .6 - a) / .35, 0, 1) : focus;
+    const sc = (.6 + .4 * e) * (1 + .55 * big) * clamp(left / .35, 0, 1);
+    const cx = lerp(gx, innerWidth / 2, big), cy = lerp(gy, innerHeight / 2, big);
+    const fromY = innerHeight + H;
+    const x = lerp(pin.x, cx, e), y = lerp(fromY, cy, e);
+    const d = el('print', `<div class="frame"></div>${cap ? `<div class="cap">${cap}</div>` : ''}`, {
+      left: x - W / 2 + 'px', top: y - H / 2 + 'px', width: W + 'px', height: H + 'px', zIndex: 10 + j + (big > 0 ? 50 : 0),
+      transform: `rotate(${rot * (1 - big)}deg) scale(${sc})`, opacity: clamp(inK * 3, 0, 1) });
+    const frame = d.firstChild;
+    if (isVideo(src)) {
+      let v = clips.get(src);
+      if (!v) { v = document.createElement('video'); v.src = src; v.muted = true; v.playsInline = true; v.preload = 'auto'; clips.set(src, v); }
+      frame.appendChild(v);
+      if (Math.abs(v.currentTime - a) > .02) {
+        v.currentTime = Math.max(0, a);
+        waits.push(new Promise(r => { v.addEventListener('seeked', r, { once: true }); setTimeout(r, 3000); }));
+      }
+    } else {
+      const img = document.createElement('img');
+      img.src = src;
+      img.style.transform = `scale(${1.04 + .06 * clamp(a / (GALLERY_STEP * 2.5), 0, 1)})`;  // a slow push in
+      frame.appendChild(img);
+    }
+  }
+  await Promise.all(waits);
+}
 // what happens when, for the soundtrack (film.py render writes it next to the film as .cues.json)
 window.cues = async () => {
   await window.ready;
   return { duration, style: STYLE, polish: POLISH, events: timeline.map(x => ({ kind: x.kind, t0: x.t0, dur: x.dur,
     mode: x.kind === 'leg' ? legs[x.i].mode : undefined, km: x.kind === 'leg' ? legs[x.i].total : undefined,
-    photo: x.kind === 'stop' ? !!stops[x.i].photo && !stops[x.i].quick : undefined })),
+    photo: x.kind === 'stop' ? !!stops[x.i].photo && !stops[x.i].quick : undefined,
+    card: x.kind === 'stop' ? x.card : undefined, gallery: x.kind === 'stop' ? (stops[x.i].gallery || []).length : undefined,
+    gallery_step: GALLERY_STEP })),
     bubbles: stops.filter(st => st.photo && !st.quick).length };
 };
 function imgReady(img) {  // listeners, not onload: two waits on one photo must both end; never wait over 5 s

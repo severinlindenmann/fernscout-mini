@@ -51,6 +51,10 @@ water for boats, a pop for every card; the music steps back while something move
 
 `make` does 1, 4 and 5 in one go and prints the credit lines.
 
+**More photos, less route**: `--gallery N` (story or make) adds up to N more photos or clips of each place, spread
+over the stay. After the card they fly in one by one as prints over the dimmed map (the newest big for a moment),
+each with a soft pop; videos become short silent 720p clips (6 s). Each print adds 1.5 s to the stop.
+
 ## Put a film on the site (PER-147)
 
 Every trip, and the planned trip, can show one film: readers get a "Reisefilm ansehen" button under the title.
@@ -87,7 +91,8 @@ Every trip, and the planned trip, can show one film: readers get a "Reisefilm an
 - `stops[i]`: `name`, `cc` (two-letter country, gives the flag), `date` (YYYY-MM-DD), `lat`, `lng`, `title`
   (the line on the card), `photo` (path in the film folder, JPEG/PNG/SVG, or null). Optional: `quick: true` for a
   place passed through (airport: no card, short), `at: [lng, lat]` when the route ends somewhere else than the day's
-  place, `dur` (seconds on this stop).
+  place, `dur` (seconds on this stop), `gallery: [{"src": "photos/s3-g0.jpg", "caption": ""}, ...]` (more photos
+  or `.mp4` clips after the card).
 - `legs[i]` goes from stop i to stop i+1: `mode` is `plane`, `car`, `moto`, `train`, `boat` or `foot`; `coords`
   is the line as [lng, lat] (null: a great circle for planes, a soft curve otherwise); optional `dur` in seconds.
 - Optional: `lang` (`de` default, `en`), `outro: "ground"` (end on the ground part of a fly-in trip),
