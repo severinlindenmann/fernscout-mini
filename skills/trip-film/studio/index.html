@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reisefilm-Studio</title>
+<style>
+  /* severin.io brand (https://severin.io/branding/DESIGN.md): Ink on Paper, one Brick accent, system fonts, flat,
+     hairlines instead of shadows, dark mode by itself. Colours only from the --sv tokens. */
+  :root { --sv-bg: #ffffff; --sv-surface: #fafbfc; --sv-surface-2: #f1f3f5; --sv-line: #e6e8ec; --sv-line-strong: #cfd3d9;
+    --sv-text: #16181d; --sv-muted: #626772; --sv-accent: #d13b2e; --sv-accent-strong: #b32e22; --sv-on-accent: #ffffff;
+    --sv-accent-soft: rgba(209, 59, 46, 0.09); --sv-ink: #16181d; --sv-on-ink: #ffffff; --sv-warn: #b5541a;
+    --sv-font: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --sv-r-sm: 6px; --sv-r: 8px; --sv-r-lg: 10px; color-scheme: light; }
+  @media (prefers-color-scheme: dark) { :root { --sv-bg: #0f1115; --sv-surface: #161920; --sv-surface-2: #1d2128; --sv-line: #23262d;
+    --sv-line-strong: #353a43; --sv-text: #e9ecf1; --sv-muted: #969ca8; --sv-accent: #ff6b5a; --sv-accent-strong: #ff8576;
+    --sv-on-accent: #16181d; --sv-accent-soft: rgba(255, 107, 90, 0.12); --sv-ink: #e9ecf1; --sv-on-ink: #0f1115; --sv-warn: #f07a2e; color-scheme: dark; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--sv-bg); color: var(--sv-text); font: 400 16px/1.6 var(--sv-font); padding-bottom: 120px; }
+  .wrap { max-width: 780px; margin: 0 auto; padding: 0 20px; }
+  header { padding: 32px 0 8px; }
+  .brandrow { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+  .brandrow svg { width: 28px; height: 28px; }
+  .brandrow span { font-weight: 700; font-size: 15px; }
+  .eyebrow { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: var(--sv-accent); margin: 0 0 6px; }
+  header input { display: block; width: 100%; background: none; border: 0; color: var(--sv-text); font: 700 clamp(28px, 5vw, 36px)/1.15 var(--sv-font);
+    letter-spacing: -.02em; padding: 0; outline: none; }
+  header input.sub { font: 400 18px/1.55 var(--sv-font); color: var(--sv-muted); letter-spacing: 0; margin-top: 4px; }
+  header input:focus { box-shadow: inset 0 -1px 0 var(--sv-line-strong); }
+  .why { margin-top: 18px; border-left: 3px solid var(--sv-accent); background: var(--sv-accent-soft); border-radius: 0 var(--sv-r-lg) var(--sv-r-lg) 0; padding: 12px 16px; font-size: 15px; }
+  .why b { font-weight: 600; }
+  h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .09em; color: var(--sv-muted); border-bottom: 1px solid var(--sv-line);
+    padding-bottom: 6px; margin: 44px 0 14px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 620px) { .row { grid-template-columns: 1fr; } }
+  .choice { background: var(--sv-surface); border: 1px solid var(--sv-line); border-radius: var(--sv-r-lg); padding: 12px; cursor: pointer; display: flex; gap: 12px; align-items: center; }
+  .choice:hover { border-color: var(--sv-line-strong); }
+  .choice.on { border-color: var(--sv-accent); box-shadow: inset 0 0 0 1px var(--sv-accent); }
+  .choice img { width: 112px; height: 63px; object-fit: cover; border-radius: var(--sv-r-sm); flex: none; }
+  .choice b { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; }
+  .choice.on b::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--sv-accent); }
+  .choice span { color: var(--sv-muted); font-size: 13px; line-height: 1.45; display: block; }
+  .frame { flex: none; width: 112px; height: 63px; display: grid; place-items: center; }
+  .frame i { display: block; border: 2px solid var(--sv-text); border-radius: 5px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { border: 1px solid var(--sv-line); background: var(--sv-surface); border-radius: 999px; padding: 4px 12px; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .chip b { font-weight: 700; }
+  .slider { display: flex; align-items: center; gap: 14px; }
+  .slider input { flex: 1; accent-color: var(--sv-accent); }
+  .slider b { font-variant-numeric: tabular-nums; min-width: 1.5em; text-align: right; }
+  .leg { display: flex; align-items: center; gap: 10px; color: var(--sv-muted); font-size: 14px; margin: 0 0 0 14px; padding: 8px 0 8px 22px;
+    border-left: 1px dashed var(--sv-line-strong); font-variant-numeric: tabular-nums; }
+  .leg select { font: 600 14px var(--sv-font); border: 1px solid var(--sv-line); border-radius: var(--sv-r); padding: 3px 8px; background: var(--sv-bg); color: var(--sv-text); }
+  .stop { background: var(--sv-surface); border: 1px solid var(--sv-line); border-radius: var(--sv-r-lg); padding: 14px 16px; }
+  .stop.off { opacity: .5; }
+  .stop .top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .stop .num { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--sv-line-strong); color: var(--sv-text); display: grid; place-items: center;
+    font-weight: 700; font-size: 13px; flex: none; font-variant-numeric: tabular-nums; }
+  .stop input.name { font: 700 17px var(--sv-font); border: 0; width: 200px; max-width: 100%; color: var(--sv-text); background: none; padding: 0; }
+  .stop input.name:focus { outline: none; box-shadow: inset 0 -1px 0 var(--sv-line-strong); }
+  .stop .meta { color: var(--sv-muted); font-size: 13px; flex: 1; min-width: 160px; }
+  .stop label.inc { font-size: 13px; color: var(--sv-muted); display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  .stop label.inc input { accent-color: var(--sv-accent); }
+  .photos { display: flex; gap: 8px; overflow-x: auto; padding: 12px 0 2px; }
+  .ph { position: relative; flex: none; width: 84px; height: 84px; border-radius: var(--sv-r); overflow: hidden; cursor: pointer; background: var(--sv-surface-2);
+    outline: 1px solid var(--sv-line); outline-offset: -1px; }
+  .ph img, .ph video { width: 100%; height: 100%; object-fit: cover; display: block; opacity: .35; filter: grayscale(1); }
+  .ph.in img, .ph.in video, .ph.card img, .ph.card video { opacity: 1; filter: none; }
+  .ph.in { outline: 2px solid var(--sv-ink); outline-offset: -2px; }
+  .ph.card { outline: 3px solid var(--sv-accent); outline-offset: -3px; }
+  .ph .badge { position: absolute; left: 5px; top: 5px; background: var(--sv-ink); color: var(--sv-on-ink); border-radius: 999px; font-size: 11px; font-weight: 700;
+    letter-spacing: .06em; padding: 0 7px; line-height: 18px; text-transform: uppercase; font-variant-numeric: tabular-nums; }
+  .ph.card .badge { background: var(--sv-accent); color: var(--sv-on-accent); }
+  .ph .dot { position: absolute; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: var(--sv-accent); outline: 2px solid #fff; }
+  .ph .edit { position: absolute; bottom: 4px; width: 24px; height: 22px; display: grid; place-items: center; background: rgba(15,17,21,.72); color: #fff; border: 0;
+    border-radius: var(--sv-r-sm); cursor: pointer; padding: 0; }
+  .ph .edit svg { width: 14px; height: 14px; }
+  .hint { color: var(--sv-muted); font-size: 13px; margin-top: 6px; }
+  #fx { position: fixed; inset: 0; background: rgba(15,17,21,.78); display: none; place-items: center; z-index: 20; padding: 16px; }
+  #fx.on { display: grid; }
+  #fx .box { background: var(--sv-bg); border: 1px solid var(--sv-line); border-radius: var(--sv-r-lg); padding: 16px; max-width: 860px; width: 100%; }
+  #fx .stage { position: relative; display: inline-block; max-width: 100%; cursor: crosshair; }
+  #fx .stage img { display: block; max-width: 100%; max-height: 56vh; border-radius: var(--sv-r); }
+  #fx .stage .dot { position: absolute; width: 18px; height: 18px; margin: -9px; border-radius: 50%; background: var(--sv-accent); outline: 3px solid #fff; pointer-events: none; }
+  #fx .crops { display: flex; gap: 14px; align-items: flex-end; margin-top: 14px; flex-wrap: wrap; }
+  #fx .crops div { text-align: center; color: var(--sv-muted); font-size: 12px; }
+  #fx .crops img { display: block; object-fit: cover; border-radius: var(--sv-r-sm); border: 1px solid var(--sv-line); margin-bottom: 4px; }
+  #fx .btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+  button.b { font: 600 14px/1.3 var(--sv-font); border: 1px solid var(--sv-line-strong); border-radius: var(--sv-r); padding: 7px 14px; cursor: pointer;
+    background: transparent; color: var(--sv-text); }
+  button.b:hover { border-color: var(--sv-accent); color: var(--sv-accent); }
+  button.b.main { background: var(--sv-accent); border-color: var(--sv-accent); color: var(--sv-on-accent); }
+  button.b.main:hover { background: var(--sv-accent-strong); border-color: var(--sv-accent-strong); color: var(--sv-on-accent); }
+  button.b:disabled { opacity: .45; cursor: default; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--sv-bg); border-top: 1px solid var(--sv-line); padding: 12px 0; z-index: 10; }
+  #bar .wrap { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  #bar .info { flex: 1; min-width: 220px; }
+  #bar .info b { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  #bar.busy .info b::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--sv-accent); }
+  #bar .hint { margin-top: 0; font-variant-numeric: tabular-nums; }
+  #bar .prog { height: 6px; border-radius: 999px; background: var(--sv-surface-2); overflow: hidden; margin-top: 8px; display: none; }
+  #bar .prog div { height: 100%; width: 0; background: var(--sv-accent); transition: width .6s cubic-bezier(0.16, 1, 0.3, 1); }
+  #bar.busy .prog { display: block; }
+  #bar #gen { font-size: 15px; padding: 10px 20px; }
+  #result { display: none; margin-top: 32px; }
+  #result.on { display: block; }
+  #result video { width: 100%; max-height: 70vh; border-radius: var(--sv-r-lg); background: #000; display: block; }
+  #result a { display: inline-block; margin-top: 10px; color: var(--sv-text); font-weight: 600; font-size: 14px; }
+  #result a:hover { color: var(--sv-accent); }
+  footer { margin-top: 56px; padding-top: 12px; border-top: 1px solid var(--sv-line); display: flex; justify-content: space-between; color: var(--sv-muted); font-size: 13px; }
+  footer b { color: var(--sv-accent); font-weight: 700; }
+  .err { color: var(--sv-warn); white-space: pre-wrap; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="brandrow"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#d13b2e"/><path fill="#fff" d="M24.16 43.26C29.53 43.26 32.81 40.67 32.81 36.46C32.81 33.18 30.75 31.26 26.09 30.28L24.00 29.83C21.32 29.24 20.23 28.49 20.23 27.150C20.23 25.55 21.80 24.44 24.03 24.44C26.37 24.44 27.91 25.71 28.07 27.78H32.29C32.16 23.38 29.04 20.73 24.01 20.73C19.050 20.73 15.72 23.40 15.72 27.37C15.72 30.49 17.81 32.49 22.14 33.43L24.44 33.93C27.20 34.53 28.35 35.35 28.35 36.76C28.35 38.45 26.69 39.55 24.19 39.55C21.39 39.55 19.70 38.15 19.65 35.75H15.30C15.30 40.49 18.56 43.26 24.16 43.26ZM34.27 42.91H48.69V39.04H38.78V21.08H34.27Z"/></svg><span>severin.io</span></div>
+  <p class="eyebrow">Reisefilm · Studio</p>
+  <input id="title" aria-label="Titel">
+  <input id="subtitle" class="sub" aria-label="Untertitel" placeholder="Untertitel">
+  <div class="why" id="why"></div>
+</div></header>
+
+<main class="wrap">
+  <h2>Look</h2>
+  <div class="row" id="looks">
+    <div class="choice" data-look="cartoon"><img src="s/look-cartoon.jpg" alt=""><div><b>Cartoon</b><span>Bunter Comic-Globus, Wolken, runde Fotoblasen am Schluss. Musik «Carefree».</span></div></div>
+    <div class="choice" data-look="satellite"><img src="s/look-satellite.jpg" alt=""><div><b>Satellit</b><span>Echte Satellitenbilder, 3D-Relief, langsame Kamerafahrt. Musik «Inspired».</span></div></div>
+  </div>
+
+  <h2>Format</h2>
+  <div class="row" id="formats">
+    <div class="choice" data-format="landscape"><div class="frame"><i style="width:112px;height:63px"></i></div><div><b>Desktop · 16:9</b><span>1920 × 1080, für Bildschirm und Fernseher.</span></div></div>
+    <div class="choice" data-format="portrait"><div class="frame"><i style="width:40px;height:72px"></i></div><div><b>Handy · 9:16</b><span>1080 × 1920, für Stories und WhatsApp.</span></div></div>
+  </div>
+
+  <h2>Fotos pro Stopp</h2>
+  <div class="slider"><input type="range" id="gal" min="0" max="10"><b id="galv"></b></div>
+  <div class="hint">Ändert die Auswahl bei allen Stopps, die du noch nicht selbst angepasst hast.</div>
+
+  <h2>Stopps</h2>
+  <div class="chips" id="sum"></div>
+  <div class="hint">Tippe ein Foto an, um es in den Film zu nehmen oder herauszunehmen. Der Stern macht es zum Kartenbild, das Ziel setzt den Bildausschnitt.</div>
+  <div id="stops"></div>
+
+  <div id="result"><h2>Dein Film</h2><video id="film" controls playsinline></video><a id="dl" download>Video herunterladen</a></div>
+  <footer><span>Reisefilm · Karten: OpenFreeMap, OpenStreetMap, EOX · Musik: Kevin MacLeod (CC BY 4.0)</span><b>severin.io</b></footer>
+</main>
+
+<div id="bar"><div class="wrap">
+  <div class="info"><b id="state">Bereit</b><div id="sub" class="hint"></div><div class="prog"><div></div></div></div>
+  <button class="b main" id="gen">Film erstellen</button>
+</div></div>
+
+<div id="fx"><div class="box">
+  <div class="stage"><img id="fximg" alt=""><div class="dot" id="fxdot"></div></div>
+  <div class="crops"><div><img id="c43" style="width:160px;height:120px">Querformat</div><div><img id="c34" style="width:96px;height:128px">Hochformat</div>
+    <div><img id="c11" style="width:80px;height:80px;border-radius:50%">Blase</div></div>
+  <div class="hint">Klicke auf das, was im Bild bleiben soll (meist die Gesichter).</div>
+  <div class="btns"><button class="b" id="fxcancel">Abbrechen</button><button class="b main" id="fxok">Übernehmen</button></div>
+</div></div>
+
+<script>
+const MODES = { plane: 'Flug', car: 'Auto', moto: 'Motorrad', train: 'Zug', boat: 'Boot', foot: 'zu Fuss' };
+const ICON = { star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>',
+  target: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>' };
+let S, saveT, editing = null;
+const $ = id => document.getElementById(id);
+const R = Math.PI / 180, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const km = (a, b) => { const h = Math.sin((b[1] - a[1]) * R / 2) ** 2 + Math.cos(a[1] * R) * Math.cos(b[1] * R) * Math.sin((b[0] - a[0]) * R / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
+const fp = f => f ? `${f[0] * 100}% ${f[1] * 100}%` : '50% 40%';
+const fmtDate = d => { const [y, m, t] = d.split('-').map(Number); return `${t}. ${['Jan.', 'Feb.', 'März', 'April', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sept.', 'Okt.', 'Nov.', 'Dez.'][m - 1]} ${y}`; };
+const mins = s => s < 90 ? `${Math.round(s)} s` : `${Math.round(s / 60)} Min`;
+
+async function load() {
+  S = await (await fetch('api/state')).json();
+  $('title').value = S.story.title; $('subtitle').value = S.story.subtitle || '';
+  $('why').innerHTML = '<b>Mein Vorschlag.</b> ' + S.why;
+  draw();
+  poll();
+}
+function save() { clearTimeout(saveT); saveT = setTimeout(() => fetch('api/state', { method: 'POST', body: JSON.stringify(S) }), 400); }
+
+function legLen(i) {  // the leg into stop i (from the last kept stop), its km and mode
+  const st = S.story.stops; let j = i - 1;
+  while (j >= 0 && !st[j].include) j--;
+  if (j < 0) return null;
+  const legs = S.story.legs.slice(j, i);
+  const total = legs.reduce((a, l, k) => a + (l.coords ? l.coords.slice(1).reduce((s, p, n) => s + km(l.coords[n], p), 0) : km([st[j + k].lng, st[j + k].lat], [st[j + k + 1].lng, st[j + k + 1].lat])), 0);
+  return { km: total, mode: legs.some(l => l.mode === 'plane') ? 'plane' : legs[0].mode };
+}
+function estimate() {  // the film's length as the player will make it, and how long the render takes
+  let t = 4.5 + 6.5, n = 0, photos = 0;
+  S.story.stops.forEach((s, i) => {
+    if (!s.include) return;
+    const card = s.quick ? .8 : 2.4 + .025 * (s.title || '').length;
+    t += (n === 0 && !s.card ? 1 : card) + (s.gallery.length ? 1.5 * s.gallery.length + 1.2 : 0);
+    photos += s.gallery.length + (s.card ? 1 : 0);
+    const l = n ? legLen(i) : null;
+    if (l) t += l.mode === 'plane' ? clamp(2 + l.km / 2500, 2.4, 4.2) : clamp(1.2 + .9 * Math.log10(Math.max(l.km, 1)), 1.6, 4.2);
+    n++;
+  });
+  return { film: t, stops: n, photos, render: t * 30 * .6 + 20 };
+}
+
+function draw() {
+  document.querySelectorAll('#looks .choice').forEach(c => c.classList.toggle('on', c.dataset.look === S.look));
+  document.querySelectorAll('#formats .choice').forEach(c => c.classList.toggle('on', c.dataset.format === S.format));
+  $('gal').value = S.gallery; $('galv').textContent = S.gallery;
+  const box = $('stops'); box.innerHTML = '';
+  let n = 0;
+  S.story.stops.forEach((s, i) => {
+    if (s.include && n) {
+      const l = legLen(i), d = document.createElement('div');
+      d.className = 'leg';
+      const sel = document.createElement('select');
+      for (const [k, v] of Object.entries(MODES)) sel.add(new Option(v, k, false, k === S.story.legs[i - 1].mode));
+      sel.onchange = () => { S.story.legs[i - 1].mode = sel.value; save(); draw(); };
+      d.append(sel, ` ${Math.round(l.km).toLocaleString('de-CH')} km`);
+      box.append(d);
+    } else if (!s.include && n) { const d = document.createElement('div'); d.className = 'leg'; d.textContent = 'ausgelassen'; box.append(d); }
+    if (s.include) n++;
+    const el = document.createElement('div');
+    el.className = 'stop' + (s.include ? '' : ' off');
+    el.innerHTML = `<div class="top"><div class="num">${s.include ? n : '–'}</div><input class="name" value=""><div class="meta">${fmtDate(s.date)} · ${s.title || ''}</div>
+      <label class="inc"><input type="checkbox" ${s.include ? 'checked' : ''}> im Film</label></div><div class="photos"></div>`;
+    const name = el.querySelector('.name'); name.value = s.name;
+    name.oninput = () => { s.name = name.value; save(); };
+    el.querySelector('.inc input').onchange = e => { s.include = e.target.checked; save(); draw(); };
+    const strip = el.querySelector('.photos');
+    (s.pool || []).forEach(p => {
+      const k = s.gallery.indexOf(p.src), isCard = s.card === p.src;
+      const t = document.createElement('div');
+      t.className = 'ph' + (k >= 0 ? ' in' : '') + (isCard ? ' card' : '');
+      t.innerHTML = (p.kind === 'video' ? `<video src="f/${p.src}" muted preload="metadata"></video>` : `<img src="f/${p.src}" loading="lazy" style="object-position:${fp(p.focus)}">`) +
+        (isCard ? '<span class="badge">Karte</span>' : k >= 0 ? `<span class="badge">${k + 1}</span>` : '') +
+        (p.focus ? `<i class="dot" style="left:${p.focus[0] * 100}%;top:${p.focus[1] * 100}%"></i>` : '') +
+        `<button class="edit" style="right:4px" title="Als Kartenbild">${ICON.star}</button>` + (p.kind !== 'video' ? `<button class="edit" style="right:32px" title="Bildausschnitt setzen">${ICON.target}</button>` : '');
+      const [star, crop] = t.querySelectorAll('button');
+      star.onclick = e => { e.stopPropagation(); s.card = isCard ? null : p.src; s.gallery = s.gallery.filter(x => x !== p.src); s.custom = true; save(); draw(); };
+      if (crop) crop.onclick = e => { e.stopPropagation(); openFocus(p); };
+      t.onclick = () => {
+        if (isCard) return;
+        s.gallery = k >= 0 ? s.gallery.filter(x => x !== p.src) : [...s.gallery, p.src];
+        s.custom = true; save(); draw();
+      };
+      strip.append(t);
+    });
+    if (!(s.pool || []).length) strip.innerHTML = '<div class="hint">keine Fotos</div>';
+    box.append(el);
+  });
+  const e = estimate();
+  $('sum').innerHTML = `<span class="chip">Film <b>${mins(e.film)}</b></span><span class="chip"><b>${e.stops}</b> Stopps</span><span class="chip"><b>${e.photos}</b> Fotos</span><span class="chip">Erstellen ca. <b>${mins(e.render)}</b></span>`;
+}
+
+function spread(list, n) { if (list.length <= n) return list; if (n <= 1) return list.slice(0, n); return Array.from({ length: n }, (_, k) => list[Math.round(k * (list.length - 1) / (n - 1))]); }
+document.querySelectorAll('#looks .choice').forEach(c => c.onclick = () => { S.look = c.dataset.look; save(); draw(); });
+document.querySelectorAll('#formats .choice').forEach(c => c.onclick = () => { S.format = c.dataset.format; save(); draw(); });
+$('gal').oninput = () => {
+  S.gallery = +$('gal').value;
+  S.story.stops.forEach(s => { if (!s.custom) s.gallery = spread((s.pool || []).filter(p => p.src !== s.card).map(p => p.src), S.gallery); });
+  save(); draw();
+};
+$('title').oninput = () => { S.story.title = $('title').value; save(); };
+$('subtitle').oninput = () => { S.story.subtitle = $('subtitle').value; save(); };
+
+// the focus editor: click where the subject is; the three crops show what the film will keep
+function openFocus(p) {
+  editing = { p, f: [...(p.focus || [.5, .4])] };
+  for (const id of ['fximg', 'c43', 'c34', 'c11']) $(id).src = 'f/' + p.src;
+  showFocus(); $('fx').classList.add('on');
+}
+function showFocus() {
+  const f = editing.f;
+  Object.assign($('fxdot').style, { left: f[0] * 100 + '%', top: f[1] * 100 + '%' });
+  for (const id of ['c43', 'c34', 'c11']) $(id).style.objectPosition = fp(f);
+}
+$('fximg').onclick = e => { const r = e.target.getBoundingClientRect(); editing.f = [+((e.clientX - r.left) / r.width).toFixed(3), +((e.clientY - r.top) / r.height).toFixed(3)]; showFocus(); };
+$('fxcancel').onclick = () => $('fx').classList.remove('on');
+$('fxok').onclick = () => { editing.p.focus = editing.f; $('fx').classList.remove('on'); save(); draw(); };
+
+// generate, then follow the progress
+$('gen').onclick = async () => {
+  clearTimeout(saveT); await fetch('api/state', { method: 'POST', body: JSON.stringify(S) });
+  const r = await fetch('api/generate', { method: 'POST' });
+  if (!r.ok) { $('sub').textContent = (await r.json()).error; return; }
+  poll();
+};
+let pollT;
+async function poll() {
+  clearTimeout(pollT);
+  const j = await (await fetch('api/status')).json();
+  const busy = ['start', 'render', 'sound'].includes(j.phase);
+  $('bar').classList.toggle('busy', busy); $('gen').disabled = busy;
+  if (j.phase === 'idle') { $('state').textContent = 'Bereit'; $('sub').textContent = 'Wähle oben aus, dann «Film erstellen».'; return; }
+  const pct = j.phase === 'done' ? 100 : j.total ? Math.min(97, 97 * j.frame / j.total) : 1;
+  $('bar').querySelector('.prog div').style.width = pct + '%';
+  if (j.phase === 'start' || (j.phase === 'render' && !j.frame)) { $('state').textContent = 'Karte wird vorbereitet …'; $('sub').textContent = `seit ${mins(j.elapsed)}`; }
+  else if (j.phase === 'render') { $('state').textContent = `Bilder werden gezeichnet: ${Math.round(pct)} %`; $('sub').textContent = `Bild ${j.frame.toLocaleString('de-CH')} von ${j.total.toLocaleString('de-CH')} · seit ${mins(j.elapsed)} · noch ca. ${mins(j.left)}`; }
+  else if (j.phase === 'sound') { $('state').textContent = 'Musik und Geräusche …'; $('sub').textContent = `seit ${mins(j.elapsed)} · noch ca. ${mins(j.left)}`; }
+  else if (j.phase === 'error') { $('state').textContent = 'Das hat nicht geklappt'; $('sub').innerHTML = `<span class="err">${j.error}</span>`; }
+  else if (j.phase === 'done') {
+    $('state').textContent = 'Fertig'; $('sub').textContent = `in ${mins(j.elapsed)} erstellt`;
+    if ($('film').getAttribute('src') !== 'f/' + j.film) { $('film').src = 'f/' + j.film; $('dl').href = 'f/' + j.film; }
+    $('result').classList.add('on'); $('gen').textContent = 'Neu erstellen';
+  }
+  if (busy) pollT = setTimeout(poll, 2000);
+}
+load();
+</script>
+</body>
+</html>

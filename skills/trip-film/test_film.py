@@ -10,6 +10,7 @@ HERE = Path(__file__).resolve().parent
 EXAMPLE = HERE.parents[1] / "example" / "content"
 sys.path.insert(0, str(HERE))
 import film  # noqa: E402
+import studio  # noqa: E402
 
 
 class Story(unittest.TestCase):
@@ -45,6 +46,55 @@ class Story(unittest.TestCase):
         self.assertEqual(len(g), 2)
         self.assertTrue(all((self.out / x["src"]).is_file() and x["caption"] == "" for x in g))
         self.assertNotIn("gallery", film.build_story(EXAMPLE, "beispielreise-2026", self.out, everything=True)["stops"][1])
+
+    def test_time_order_and_gps_legs(self):
+        # a made-up day: hotel 09:00 (written then), drive to the beach, photos 13:00, drive back, dinner at the
+        # hotel 20:00; the GPS log has the drives. The film: hotel, drive, beach, drive, hotel (not hotel, beach).
+        c = self.out / "content"
+        trip = c / "trips" / "t"
+        (trip / "entries").mkdir(parents=True)
+        (c / "gps").mkdir()
+        (c / "config.json").write_text('{"visibility": "public"}')
+        (trip / "trip.json").write_text('{"title": "T", "visibility": "public"}')
+        hotel, beach = (37.12, -8.54), (37.10, -8.67)
+        for slug, time, (lat, lng), place in [("1-hotel", "09:00", hotel, "Hotel"), ("2-beach", "13:00", beach, "Beach"),
+                                               ("3-dinner", "20:00", hotel, "Hotel")]:
+            (trip / "entries" / f"2026-06-27-{slug}.json").write_text(json.dumps(
+                {"title": slug, "date": "2026-06-27", "time": time, "timezone": "Europe/Lisbon", "location": place,
+                 "coordinates": {"lat": lat, "lng": lng}, "transportMode": "car"}))
+        t9 = 1782547200  # 2026-06-27 09:00 Lisbon (08:00 UTC)
+        pts = [[t9 + 60 * k, hotel[0], hotel[1]] for k in range(0, 120, 10)]  # at the hotel until 11:00
+        pts += [[t9 + 7200 + 60 * k, hotel[0] - .002 * k, hotel[1] - .013 * k] for k in range(1, 11)]  # drive out
+        pts += [[t9 + 7200 + 60 * k, beach[0], beach[1]] for k in range(11, 300, 15)]  # the beach
+        pts += [[t9 + 25200 + 60 * k, beach[0] + .002 * k, beach[1] + .013 * k] for k in range(1, 11)]  # drive back
+        (c / "gps" / "2026-06.jsonl").write_text("".join(json.dumps(p) + "\n" for p in pts))
+        s = film.build_story(c, "t", self.out / "film")
+        self.assertEqual([x["name"] for x in s["stops"]], ["Hotel", "Beach", "Hotel"])
+        self.assertTrue(all(leg["coords"] and len(leg["coords"]) >= 10 for leg in s["legs"]), s["legs"])
+        out_leg = s["legs"][0]["coords"]
+        self.assertLess(film.km(out_leg[1], [hotel[1], hotel[0]]), 1.5)  # starts where the drive left the hotel
+        self.assertEqual(film.check_story(s, self.out / "film"), [])
+
+    def test_studio_proposal_and_compose(self):
+        s = film.build_story(EXAMPLE, "beispielreise-2026", self.out, everything=True, gallery=1, pool=True)
+        state = studio.proposal(s, gallery=1)
+        mid = state["story"]["stops"][1]
+        self.assertEqual(len(mid["pool"]), 3)
+        self.assertTrue(mid["card"] and len(mid["gallery"]) == 1 and mid["card"] not in mid["gallery"])
+        mid["pool"][0]["focus"] = [.2, .3]  # set in the focus editor
+        mid["card"] = mid["pool"][0]["src"]
+        story = studio.compose(state)
+        self.assertEqual(story["stops"][1]["photoFocus"], [.2, .3])
+        self.assertNotIn("pool", story["stops"][1])
+        self.assertEqual(film.check_story(story, self.out), [])
+        mid["include"] = False  # left out: one leg from the first to the last stop
+        story = studio.compose(state)
+        self.assertEqual(len(story["stops"]), 2)
+        self.assertEqual(len(story["legs"]), 1)
+
+    def test_jpeg_ratio(self):
+        img = next((EXAMPLE / "trips" / "beispielreise-2026" / "media").rglob("*.jpg"))
+        self.assertGreater(film.jpeg_ratio(img), 0)
 
     def test_spread(self):
         self.assertEqual(film.spread(list(range(10)), 3), [0, 4, 9])  # whole stay, not the first hour

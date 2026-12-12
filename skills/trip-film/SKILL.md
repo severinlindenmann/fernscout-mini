@@ -27,10 +27,14 @@ water for boats, a pop for every card; the music steps back while something move
 
        uv run skills/trip-film/film.py story <content> <trip-id> <film-dir> [--roads] [--lang en] [--plane-km 400]
 
-   One stop per place (days within 15 km merge; the day with the most photos gives the card photo, resized to
-   720 px), one leg between stops: a flight when the hop is longer than `--plane-km`, else the vehicle of the
-   arriving day's `transportMode` (bus and taxi count as car, ferry as boat, scooter as motorbike); a day's GPS
-   track (`track.json`) is used as the leg's line when it fits. **Only public, published days and public photos**:
+   The trip **in the order it happened**: every day entry is a moment (its date, time and place); entries in a
+   row at the same place (within 2 km with a GPS log, else 15 km, or the same place name) are one stop, and the
+   entry with the most photos gives the card photo (720 px). A day with a drive out, a stop and a drive back
+   becomes drive, photos, drive, photos. Legs: a flight when the hop is longer than `--plane-km`, else the vehicle
+   of the arriving entry's `transportMode` (bus and taxi count as car, ferry as boat, scooter as motorbike). The
+   line of a leg is the phone's GPS log (`gps/*.jsonl`) from when it last left the one place to when it reached
+   the other (an entry's time is when it was written, often later at the hotel, so the log decides when you were
+   really there); without a log the day's `track.json`, else a curve. **Only public, published days and photos**:
    the film is made to be shared. `--everything` adds guest days and photos (then the film is for guests only;
    say so). The command prints the stops: read them.
 2. **Fix the story by hand** where the list looks wrong: edit `<film-dir>/story.json` (format below). Typical:
@@ -48,6 +52,20 @@ water for boats, a pop for every card; the music steps back while something move
 6. **Check** the result: pull 6-8 frames with ffmpeg (`uv run --with imageio-ffmpeg python -c "import
    imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"` gives the binary) and look at them; check the audio
    is there (`ffmpeg -i film.mp4` shows an aac stream).
+
+**The film studio (the usual way for the owner)**: `film.py studio <content> <trip-id> <film-dir> --everything
+--port 8799 --link-host battlebox.nb.severin.io` makes a proposal and serves a private page (the printed link
+carries a random key): look, phone or desktop format, photos per stop, every stop with its photos (tap to take a
+photo in or out, ★ for the card, ⌖ to set the focus point; left-out stops join their legs), the length of the film
+and how long making it takes. **Film erstellen** renders and adds the sound in the background with a progress bar
+and the time left, then plays the film with a download link (Range requests, so Safari plays it too). The choices
+stay in `<film-dir>/studio.json` (start again with `--fresh`); films land in `<film-dir>/films/`. On BATTLEBOX use a
+free port of 8796-8799 (Management forwards them to the private network) and run it from the helper session with
+`nohup ... &`, not as an orch service. Before you send the link, read the printed stops and fix what is wrong.
+
+**Faces**: every photo gets a focus point so the crops keep the people: faces (Apple Vision on a Mac, OpenCV
+elsewhere), else what draws the eye, else the upper middle. Tall photos become tall prints. The proposal takes a
+photo with people for the card where there is one.
 
 `make` does 1, 4 and 5 in one go and prints the credit lines.
 
@@ -113,7 +131,8 @@ motorbike → Ajaccio → flight home) with drawn postcards instead of photos. T
 
 | File | What |
 |---|---|
-| `film.py` | the command: story, stills, render, sound, make, audio |
+| `film.py` | the command: story, stills, render, sound, make, studio, audio |
+| `studio.py`, `studio/` | the film studio: server, proposal, Generate with progress; the page and the two look pictures |
 | `player/player.html` | the film itself: MapLibre globe, camera, route, cards, HUD; `seek(t)` draws one frame |
 | `player/toon.js` | the cartoon map style and the clouds |
 | `player/vehicles.js` | the animated vehicles (style "A · Clean", picked by the owner in PER-140) |
