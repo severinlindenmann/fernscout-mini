@@ -20,6 +20,7 @@ SKILL.md.
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import json
 import math
@@ -32,6 +33,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+import zoneinfo
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -111,32 +113,118 @@ def track_legs(trip_dir: Path) -> dict:
     return out
 
 
+def moment(e) -> float | None:
+    """When a day entry happened, as a unix time (its date, time and timezone; noon when it has no time)."""
+    d = e.data
+    try:
+        day = datetime.date.fromisoformat(d.get("date", ""))
+        hh, mm = (int(x) for x in (mc.str_of(d, "time") or "12:00").split(":")[:2])
+        tz = zoneinfo.ZoneInfo(mc.str_of(d, "timezone") or "UTC")
+    except (ValueError, zoneinfo.ZoneInfoNotFoundError):
+        return None
+    return datetime.datetime(day.year, day.month, day.day, hh, mm, tzinfo=tz).timestamp()
+
+
+def gps_log(content: Path, t0: float, t1: float) -> list:
+    """The phone's GPS points [unix time, lat, lng] between two times, from gps/<YYYY-MM>.jsonl (UTC months)."""
+    months, d = set(), datetime.datetime.fromtimestamp(t0, datetime.timezone.utc).replace(day=1)
+    while d.timestamp() <= t1:
+        months.add(d.strftime("%Y-%m"))
+        d = (d + datetime.timedelta(days=32)).replace(day=1)
+    pts = []
+    for m in sorted(months):
+        f = content / "gps" / f"{m}.jsonl"
+        for line in f.read_text().splitlines() if f.is_file() else []:
+            try:
+                p = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(p, list) and len(p) >= 3 and t0 <= p[0] <= t1:
+                pts.append(p)
+    return sorted(pts)
+
+
+def gps_visits(log: list, groups: list, slack=12 * 3600, near_km=10.) -> list:
+    """When the phone was really at each stop: the first GPS point at its closest approach to the stop, after the
+    previous stop's visit and at most `slack` after the stop's last entry (an entry's time is when it was written,
+    often hours later at the hotel). None where the log never came within near_km."""
+    visits, after = [], -1.
+    for g in groups:
+        cand = [p for p in log if p[0] > after and (not g["t1"] or p[0] <= g["t1"] + slack)]
+        if not cand:
+            visits.append(None)
+            continue
+        dist = [km([p[2], p[1]], g["pos"]) for p in cand]
+        best = min(dist)
+        if best > near_km:
+            visits.append(None)
+            continue
+        k = next(k for k, d in enumerate(dist) if d <= best + .5)  # the first time it came that close
+        visits.append(cand[k][0])
+        after = cand[k][0]
+    return visits
+
+
+def gps_departures(log: list, groups: list, visits: list) -> list:
+    """When the phone last left each stop before reaching the next one (so a leg leaves out the drives around a
+    place where it stayed several days)."""
+    out = []
+    for i, (g, v) in enumerate(zip(groups, visits)):
+        nxt = next((x for x in visits[i + 1:] if x), None)
+        if not v:
+            out.append(None)
+            continue
+        near = [p for p in log if v <= p[0] < (nxt or float("inf"))]
+        best = min((km([p[2], p[1]], g["pos"]) for p in near), default=0)
+        out.append(max((p[0] for p in near if km([p[2], p[1]], g["pos"]) <= max(1.5, best + .5)), default=v))
+    return out
+
+
+def gps_leg(log: list, t0: float, t1: float, a: list, b: list):
+    """The route from place a to place b: the GPS points between the two visits, with the places at both ends."""
+    part = [[p[2], p[1]] for p in log if t0 <= p[0] <= t1]
+    return [a] + part + [b] if len(part) >= 2 else None
+
+
 def build_story(content: Path, trip_id: str, out: Path, *, everything=False, ground="car", plane_km=400.,
-                merge_km=15., lang=None, subtitle=None, gallery=0) -> dict:
-    """One stop per place (days within merge_km merge; the day with most photos gives the card), one leg between
-    stops: a flight above plane_km, else the arriving day's transportMode (or `ground`). Only public, published days
-    and photos unless `everything`. gallery=N adds up to N more photos or clips of the place to each stop (shown
-    one after the other after the card)."""
+                merge_km=None, lang=None, subtitle=None, gallery=0) -> dict:
+    """The trip in the order it happened: every day entry is a moment (its time and place); moments in a row at the
+    same place (within merge_km, or with the same place name) are one stop, and the day with most photos gives its card. A leg runs between two
+    stops: a flight above plane_km, else the arriving entry's transportMode (or `ground`), along the phone's GPS
+    log (gps/*.jsonl) from when the phone last left the one place to when it reached the other, else the day's track.json, else a
+    curve. So a day with a drive out,
+    a stop and a drive back shows: drive, photos, drive, photos. Only public, published days and photos unless
+    `everything`. gallery=N adds up to N more photos or clips of the place to each stop (after the card)."""
     cfg, trips = mc.load(content)
     trip = next((t for t in trips if t.id == trip_id), None)
     if not trip:
         raise SystemExit(f"no trip {trip_id!r} in {content / 'trips'} (there are: {', '.join(t.id for t in trips)})")
     if not (trip.public or everything):
         raise SystemExit(f"{trip_id} is not public; add --everything to film it anyway (then share the film only with guests)")
-    days = [e for e in trip.entries if (e.public and e.published) or everything]
-    groups = []
-    for e in days:
+    days = []
+    for e in trip.entries:
         c = e.data.get("coordinates") or {}
-        if not isinstance(c.get("lat"), (int, float)) or not isinstance(c.get("lng"), (int, float)):
-            continue
-        pos = [c["lng"], c["lat"]]
-        if groups and km(groups[-1]["pos"], pos) < merge_km:
+        if ((e.public and e.published) or everything) and isinstance(c.get("lat"), (int, float)) and isinstance(c.get("lng"), (int, float)):
+            days.append((moment(e) or 0, e.data.get("date", ""), e, [c["lng"], c["lat"]]))
+    days.sort(key=lambda x: (x[1], x[0]))  # by date, then time (an entry without a time counts as noon)
+    if not days:
+        raise SystemExit(f"{trip_id}: no day with coordinates; a film needs at least two places")
+    log = gps_log(content, days[0][0] - 86400, days[-1][0] + 86400) if days[0][0] else []
+    if merge_km is None:
+        merge_km = 2. if log else 15.  # with a GPS log a short hop is a real move; without one only towns count
+    groups = []
+    for t, _, e, pos in days:
+        same_name = groups and (mc.str_of(e.data, "location") or "-") == (mc.str_of(groups[-1]["days"][-1].data, "location") or "")
+        if groups and (km(groups[-1]["pos"], pos) < merge_km or (same_name and km(groups[-1]["pos"], pos) < 30)):
             groups[-1]["days"].append(e)
+            groups[-1]["t1"] = t
         else:
-            groups.append({"pos": pos, "days": [e]})
+            groups.append({"pos": pos, "days": [e], "t0": t, "t1": t})
     if len(groups) < 2:
         raise SystemExit(f"{trip_id}: {len(groups)} place(s) with coordinates; a film needs at least two")
     tracks = track_legs(trip.path)
+    visits = gps_visits(log, groups) if log else [None] * len(groups)
+    leaves = gps_departures(log, groups, visits) if log else visits
     photos = lambda e: [m for m in e.media if m.kind == "image" and m.path.is_file() and (m.public or everything)]
     stops, legs = [], []
     for i, g in enumerate(groups):
@@ -164,14 +252,19 @@ def build_story(content: Path, trip_id: str, out: Path, *, everything=False, gro
             if items:
                 stops[-1]["gallery"] = items
         if i:
-            first = g["days"][0].data
-            far = km(groups[i - 1]["pos"], g["pos"]) > plane_km
-            mode = "plane" if far else MODES.get(str(first.get("transportMode") or "").lower(), ground)
-            if mode == "plane" and not far and km(groups[i - 1]["pos"], g["pos"]) < 150:
+            prev, first = groups[i - 1], g["days"][0].data
+            hop = km(prev["pos"], g["pos"])
+            mode = "plane" if hop > plane_km else MODES.get(str(first.get("transportMode") or "").lower(), ground)
+            if mode == "plane" and hop <= plane_km and hop < 150:
                 mode = ground  # a "plane" day that ends 100 km away was a day trip from the airport
-            coords = tracks.get(first.get("date")) if mode != "plane" else None
-            if coords and (km(coords[0], groups[i - 1]["pos"]) > 50 or km(coords[-1], g["pos"]) > 50):
-                coords = None  # the day's track is not this leg
+            coords = None
+            if mode != "plane":
+                if leaves[i - 1] and visits[i]:
+                    coords = gps_leg(log, leaves[i - 1], visits[i], prev["pos"], g["pos"])
+                if not coords:
+                    coords = tracks.get(first.get("date"))
+                    if coords and (km(coords[0], prev["pos"]) > 50 or km(coords[-1], g["pos"]) > 50):
+                        coords = None  # the day's track is not this leg
             legs.append({"mode": mode, "coords": coords})
     t = trip.data
     return {"title": mc.str_of(t, "title") or trip_id, "subtitle": subtitle if subtitle is not None else mc.str_of(t, "tagline") or "",
@@ -242,7 +335,7 @@ def describe(story: dict) -> str:
 def cmd_story(a) -> Path:
     out = Path(a.film_dir)
     out.mkdir(parents=True, exist_ok=True)
-    story = build_story(Path(a.content), a.trip, out, everything=a.everything, ground=a.ground, plane_km=a.plane_km,
+    story = build_story(Path(a.content), a.trip, out, everything=a.everything, ground=a.ground, plane_km=a.plane_km, merge_km=a.merge_km,
                         lang=a.lang, subtitle=a.subtitle, gallery=getattr(a, "gallery", 0))
     if a.roads:
         add_roads(story, out)
@@ -551,6 +644,7 @@ def main(argv=None):
         p.add_argument("--everything", action="store_true", help="also guest-only and draft days and photos (the film is then not for the public)")
         p.add_argument("--ground", default="car", help="vehicle for a leg whose day names none (car, moto, train, boat, foot)")
         p.add_argument("--plane-km", type=float, default=400, help="a hop longer than this is a flight (default 400)")
+        p.add_argument("--merge-km", type=float, help="entries in a row closer than this are one stop (default 2 with a GPS log, else 15)")
         p.add_argument("--lang", choices=["de", "en"], help="words in the film (default: the content's language, else de)")
         p.add_argument("--subtitle", help="line under the title (default: the trip's tagline)")
         p.add_argument("--gallery", type=int, default=0, help="up to N more photos or clips per stop, shown after the card")

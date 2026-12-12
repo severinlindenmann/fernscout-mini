@@ -27,10 +27,14 @@ water for boats, a pop for every card; the music steps back while something move
 
        uv run skills/trip-film/film.py story <content> <trip-id> <film-dir> [--roads] [--lang en] [--plane-km 400]
 
-   One stop per place (days within 15 km merge; the day with the most photos gives the card photo, resized to
-   720 px), one leg between stops: a flight when the hop is longer than `--plane-km`, else the vehicle of the
-   arriving day's `transportMode` (bus and taxi count as car, ferry as boat, scooter as motorbike); a day's GPS
-   track (`track.json`) is used as the leg's line when it fits. **Only public, published days and public photos**:
+   The trip **in the order it happened**: every day entry is a moment (its date, time and place); entries in a
+   row at the same place (within 2 km with a GPS log, else 15 km, or the same place name) are one stop, and the
+   entry with the most photos gives the card photo (720 px). A day with a drive out, a stop and a drive back
+   becomes drive, photos, drive, photos. Legs: a flight when the hop is longer than `--plane-km`, else the vehicle
+   of the arriving entry's `transportMode` (bus and taxi count as car, ferry as boat, scooter as motorbike). The
+   line of a leg is the phone's GPS log (`gps/*.jsonl`) from when it last left the one place to when it reached
+   the other (an entry's time is when it was written, often later at the hotel, so the log decides when you were
+   really there); without a log the day's `track.json`, else a curve. **Only public, published days and photos**:
    the film is made to be shared. `--everything` adds guest days and photos (then the film is for guests only;
    say so). The command prints the stops: read them.
 2. **Fix the story by hand** where the list looks wrong: edit `<film-dir>/story.json` (format below). Typical:
