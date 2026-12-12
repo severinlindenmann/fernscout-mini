@@ -160,10 +160,10 @@
       minZoom: 1.5, maxZoom: 15, attributionControl: false, zoomControl: false,
       scrollWheelZoom: true, renderer: L.canvas({ padding: 0.5, tolerance: 8 }), worldCopyJump: false, zoomAnimation: true,
     }).setView([30, 20], 2); M._map = map;
-    /* PER-152: one pinch zooms M.PINCH levels each time the fingers move twice as far apart (owner: at least 5 times
-       more). Before: Leaflet's phone pinch was 1:1 (about 1.3 levels), a notebook trackpad pinch only 0.16 levels
+    /* PER-152: one pinch zooms M.PINCH levels each time the fingers move twice as far apart (owner: 5 was too fast,
+       half of it is right). Before: Leaflet's phone pinch was 1:1 (about 1.3 levels), a notebook trackpad pinch only 0.16 levels
        (Chrome and Firefox send it as ctrl+wheel, which Leaflet cut into 40 ms steps), Safari's gesture events nothing. */
-    M.PINCH = M.PINCH || 5;
+    M.PINCH = M.PINCH || 2.5;
     const tz = map.touchZoom, tzMove = tz._onTouchMove;
     tz._onTouchMove = function (e) {
       if (!e.touches || e.touches.length !== 2 || !this._zooming) return tzMove.call(this, e);
