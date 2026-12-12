@@ -219,6 +219,8 @@ if (POLISH && STYLE === 'satellite') {  // vector place names instead of the blu
       paint: { 'text-color': '#fff', 'text-opacity': .7, 'text-halo-color': 'rgba(0,0,0,.6)', 'text-halo-width': 1.2 } }];
   SAT.layers[0].paint = { 'raster-saturation': .18, 'raster-contrast': .12, 'raster-brightness-min': .05 };
 }
+// EOX refuses a burst of tiles (a long flight asks for hundreds at once): fewer at a time, so none are lost
+maplibregl.setMaxParallelImageRequests(6);
 const map = new maplibregl.Map({
   container: 'map', pixelRatio: devicePixelRatio,
   style: { light: 'https://tiles.openfreemap.org/styles/liberty', night: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
@@ -416,6 +418,16 @@ window.seek = async (t) => {
   map.getSource('cur').setData(fc(cur.length > 1 ? [cur] : []));
 
   await idle();
+  // a tile server under load refuses some tiles (EOX answers without CORS): they stay empty for the rest of the
+  // stop, a black band across the picture (PER-146). Ask for them again, a few times, before the frame is taken.
+  for (let k = 0; k < 3; k++) {
+    const bad = ['sat', 'ref'].map(id => (map.style.sourceCaches || map.style.tileManagers || {})[id])
+      .filter(c => c && Object.values(c._tiles || {}).some(x => x.state === 'errored'));
+    if (!bad.length) break;
+    await new Promise(r => setTimeout(r, 400 * (k + 1)));
+    bad.forEach(c => c.reload());
+    await idle();
+  }
 
   // overlay drawn on top of the settled map
   overlay.innerHTML = '';
