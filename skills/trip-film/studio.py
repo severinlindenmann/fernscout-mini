@@ -15,6 +15,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -152,7 +153,7 @@ def serve(film_dir: Path, state: dict, *, port: int, link_host: str) -> None:
                 self.wfile.write(body)
 
         def path_in(self):
-            p = self.path.split("?")[0]
+            p = urllib.parse.unquote(self.path.split("?")[0])  # photos with accents in their names (PER-141)
             if not p.startswith(f"/{key}/"):
                 return None
             return p[len(key) + 2:]

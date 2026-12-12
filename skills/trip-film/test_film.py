@@ -96,6 +96,12 @@ class Story(unittest.TestCase):
         img = next((EXAMPLE / "trips" / "beispielreise-2026" / "media").rglob("*.jpg"))
         self.assertGreater(film.jpeg_ratio(img), 0)
 
+    def test_url_path_decodes_accents(self):
+        # the world trip film showed empty cards for Hội An, Huế, Kumano Kodō ...: the asked-for name was not decoded
+        self.assertEqual(film.url_path("photos/h%E1%BB%99i_an.jpg?v=1"), "photos/hội_an.jpg")
+        self.assertEqual(film.url_path("photos/kumano_kod%C5%8D.jpg"), "photos/kumano_kodō.jpg")
+        self.assertEqual(film.url_path("player.html?style=toon&zoom=9"), "player.html")
+
     def test_spread(self):
         self.assertEqual(film.spread(list(range(10)), 3), [0, 4, 9])  # whole stay, not the first hour
         self.assertEqual(film.spread([1, 2], 5), [1, 2])
