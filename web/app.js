@@ -541,8 +541,13 @@
       const q = "b";
       {
         lines({ weight: 2, opacity: 0.9, dashArray: '4 6' }); dotsAt();
-        /* r7: one name per country (its first stop) plus the last stop; names that would overlap hide (declutter on zoom) */
-        let last = ''; PLAN.forEach((s2, i) => { if (s2.c !== last || i === PLAN.length - 1) { lab(pts[i], s2.n); last = s2.c; } });
+        /* r7: one name per country (its first stop) plus the last stop; names that would overlap hide (declutter on zoom).
+           PER-154 (owner: "when zooming, show the places we visit with names"): every stop gets its name; the country
+           names come first, then the longer stays, so zoomed out it looks as before and zooming in fills in the rest.
+           A place we come back to (Bangkok, then Bangkok (Zwischenhalt)) is named once. */
+        let last = ''; const key = new Set(); PLAN.forEach((s2, i) => { if (s2.c !== last || i === PLAN.length - 1) key.add(i); last = s2.c; });
+        const order = [...PLAN.keys()].sort((a, b) => key.has(b) - key.has(a) || (key.has(a) ? 0 : (PLAN[b].d || 0) - (PLAN[a].d || 0)) || a - b);
+        const named = new Set(); order.forEach(i => { const at = pts[i][0].toFixed(2) + ',' + pts[i][1].toFixed(2); if (!named.has(at)) { named.add(at); lab(pts[i], PLAN[i].n); } });
         /* r7 (owner): the optional places from the old severin.io plan: dashed rings in the warn colour, name with '(offen)' */
         const wc = cssv('--sv-warn');
         OPTS.forEach(o => { const ll = [o.lat, shL(o.lon)];
@@ -728,6 +733,7 @@
   function declutterPlan() {
     const spans = [...document.querySelectorAll('.plab span')]; if (!spans.length) return;
     const placed = [], pad = 2, hit = (a, b) => a.left - pad < b.right && b.left - pad < a.right && a.top - pad < b.bottom && b.top - pad < a.bottom;
+    { const pm = document.querySelector('.pmark span'); if (pm) placed.push(pm.getBoundingClientRect()); } /* PER-154: the tapped stop's pill already names it */
     spans.sort((a, b) => a.closest('.plab').classList.contains('opt') - b.closest('.plab').classList.contains('opt'))
       .forEach(el => { el.classList.remove('dc'); const r = el.getBoundingClientRect(); if (placed.some(q => hit(r, q))) el.classList.add('dc'); else placed.push(r); });
   }
