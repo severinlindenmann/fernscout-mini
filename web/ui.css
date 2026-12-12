@@ -442,7 +442,12 @@ html:root #phead .sub{white-space:normal}html:root #range{white-space:normal;ove
 html:root body[data-snap=peek] #range{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #fromStart{display:inline-flex;align-self:flex-start;margin-top:12px;min-height:44px;padding:0 16px 0 14px;gap:8px;font-size:1rem;font-weight:600;color:var(--ink)}#fromStart svg{flex:none}
 #fromStart[hidden],body.dayopen #fromStart,html:root body.hcol #fromStart,html:root body[data-snap=peek] #fromStart{display:none}
-#filmBtn{display:inline-flex;align-self:flex-start;margin-top:8px;min-height:44px;padding:0 16px 0 14px;gap:8px;font-size:1rem;font-weight:600;color:var(--ink)}#filmBtn svg{flex:none}
+/* PER-147 (owner pick A): the film as a card under the title: poster, play sign, length */
+#filmBtn{display:flex;align-items:center;gap:12px;align-self:stretch;margin-top:12px;min-height:44px;padding:6px 14px 6px 6px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);text-align:left;cursor:pointer;font:inherit}
 #filmBtn[hidden],body.dayopen #filmBtn,html:root body.hcol #filmBtn,html:root body[data-snap=peek] #filmBtn{display:none}
+#filmBtn .fthumb{flex:none;width:96px;height:54px;border-radius:8px;background:#1b2330 center/cover;display:grid;place-items:center}
+#filmBtn .fthumb i{width:32px;height:32px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:grid;place-items:center}
+#filmBtn .ftxt{display:flex;flex-direction:column;gap:2px;min-width:0}#filmBtn b{font-size:1rem;font-weight:600}#filmBtn small{font-size:.875rem;color:var(--mute);min-height:1.2em}
+@media (hover:hover){#filmBtn:hover{border-color:var(--ink)}}
 #lb .filmv{position:absolute;inset:0;display:grid;place-items:center;padding:56px 0 calc(16px + env(safe-area-inset-bottom))}
 #lb .filmv video{width:100%;max-height:100%;background:#000}
