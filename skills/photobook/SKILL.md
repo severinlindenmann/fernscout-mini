@@ -99,6 +99,51 @@ If the folder is unusable the tool says which field, in one sentence: fix `book.
    already ordered, so a page that stopped mid-order never orders twice. Give the owner the editor link when the
    book is ready to buy, and start it detached (`nohup … & disown`) so it does not stop with the helper session.
 
+## A book from camera raw files, with people pages (learned on PER-158)
+
+The wedding book of Anett & Anders (1,237 Olympus raw photos in iCloud Drive) is the worked example; its scripts
+are in `/Volumes/2TB_M2/Personal/photobook-anett-anders/tools/` and `design/` on BATTLEBOX (`README.md` there,
+run in that order). Reuse them for the next book of this kind.
+
+- **Low power, always**: one batch or one model run at a time, every job under `nice -n 15`, at most 2 workers
+  (`xargs -P 2`). Never a job limit with `jobs -r` in zsh: it never waits (368 `sips` at once crashed the Mac on
+  13 Dec 2026). No local model next to a copy or `sips` batch.
+- **iCloud Drive files are often "dataless"**: `brctl download`, wait until `ls -lO` no longer shows `dataless`,
+  copy with retries ("Resource deadlock avoided" while iCloud writes), then `brctl evict` so the system disk stays
+  empty. Originals go to the 2TB disk outside the workspace backup (they stay in iCloud).
+- **Raw files**: macOS `sips` reads them (no extra tools). `sips` keeps the camera's orientation tag: turn the
+  pixels once (`ImageOps.exif_transpose`) for previews and full-size copies, or every later step sees them sideways.
+- **Pre-sort before the folder**: Apple Vision aesthetics + face capture quality + sharpness as the score;
+  near-duplicates join the group of any of the last 15 photos within 90 s (two cameras shoot the same pose in
+  turn); the best of each group goes on. The book folder gets only the picks (`photos.json` with times).
+- **Curation the second reviewer asked for** (apply before the layout, not after): no photo without people except
+  at most 2 details per chapter; no people without a detected face (backs of heads); no near-duplicate anywhere
+  in a chapter (dHash distance <= 14); at most 3 photos per 10 minutes (a scene split by pauses fails at dinner,
+  where the camera never pauses); every chapter opens on a photo of the couple; the same photo never twice
+  (fillers added for page parity count as used).
+- **Faces, local**: InsightFace `buffalo_l` with the CPU provider (CoreML caches into `~/.insightface`; model root
+  on the 2TB disk). Cluster at cosine distance 0.55, then merge groups whose centres are more alike than 0.4
+  (measured: duplicates 0.43-0.73, different people <= 0.31); drop groups with fewer than 4 sharp faces >= 90 px.
+  The owner names them on a drafts board (one card per person, name in the comment + send arrow; the drafts
+  tool counts cards past Z by number). Names are never guessed.
+- **Round portraits**: one square cut per person from the full-size original, face in the middle (side 2.8 x
+  face width): big, sharp, well-lit, frontal faces with nobody else in the square; hand-pick where it still
+  chooses badly (eyes closed, a hand on the chin). A new crop under the same file name keeps showing the old one
+  until you delete `.photobook/previews/photos__portraits__*`.
+- **Focal points on the faces** for every grid photo (centre of the faces at least 3 % wide, a bit above), or the
+  cover crop cuts heads.
+- **Text in photos** (signs, cards, guest book): Apple Vision text recognition on the previews finds them; cut the
+  text out of the original with the boxes found on the preview, and print the original words with a translation.
+- **Photo ids in a free layout are `photos/<name>`** (the path below the folder), never the bare file name.
+- **Page parity**: chapter openers on a left page, two portrait pages facing each other; when a design changes
+  size (square 200 -> portrait 210 x 280), centre the free elements by the height difference.
+- **Owner's own photo choice**: the `photo-review` page (`/Volumes/2TB_M2/Personal/photo-review/`, port 8795) with a
+  set of the top N (`tools/review_set.py <set> "<title>" --top 200 --heart-book <design>`): suggestions start as
+  Yes, hearts mark what the book prints now; test Yes, No and notes on a throwaway copy before the owner starts.
+  The layout then reads only the Yes photos (`design/gen.py portrait --select <set>`).
+- **Show every draft on one page**: preview PDFs, spreads and links on a private BATTLEBOX share
+  (`orch services share <folder>`), next to the drafts board.
+
 ## Never
 
 - **No real order by a helper, ever.** Never press or call the page's order step (`/api/order/real`), never script
