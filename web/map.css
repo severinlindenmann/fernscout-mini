@@ -116,6 +116,10 @@ html:root #ctl button::before{content:'';position:absolute;inset:-4px 0}
 
 /* ---- r7 plan: optional places, tappable stops, mark ---- */
 .plab.opt span{font-weight:500;font-size:0.875rem;color:var(--sv-muted)}
+/* PER-154: start and end of the trip */
+.plab.se span{font-weight:700}
+.plab.se b,.pmark b{font:700 0.6875rem/1 var(--f);text-transform:uppercase;letter-spacing:.04em;color:var(--sv-on-accent,#fff);background:var(--sv-accent);padding:3px 6px;border-radius:5px;vertical-align:2px;text-shadow:none}
+.stops .setag{font-style:normal;font-size:0.75rem;font-weight:600;white-space:nowrap;padding:1px 7px;margin-left:6px;border-radius:6px;vertical-align:2px;background:var(--sv-accent);color:var(--sv-on-accent,#fff)}
 .stops li{padding:0;display:block}
 .stops .pgo{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;min-height:56px;padding:8px 4px;background:none;border:0;color:inherit;font:inherit;text-align:left;border-radius:8px;transition:background-color .15s ease}
 .stops .pgo:active,.stops .pgo.on{background:var(--sv-surface-2)}
