@@ -1,5 +1,5 @@
 import { loadServerConfig } from "../app/config";
-import { buildGelatoRequest, type BookOrder } from "./providers";
+import { buildGelatoBundleRequest, buildGelatoRequest, type BookOrder, type BundleOrder } from "./providers";
 
 /**
  * Talking to Gelato — the same discipline as `paid/postcard/lib/postcard/stannp.ts`, for the
@@ -234,6 +234,89 @@ export async function submitBookPrint(
     console.error("gelato: order response had no id");
     return { error: "refused" };
   }
+  return { providerRef: result.id };
+}
+
+/** One price for several books sent together (PER-235): each book's print price and one postage for the parcel. */
+export type BundleQuoteResult = {
+  printMinor: number[];
+  shipMinor: number;
+  currency: string;
+  shipmentMethodUid: string;
+  minDeliveryDays?: number;
+  maxDeliveryDays?: number;
+};
+
+export async function quoteBooks(
+  items: { productUid: string; pageCount: number }[],
+  country: string,
+  currency = "CHF",
+): Promise<BundleQuoteResult | { error: GelatoFailure }> {
+  const key = process.env.GELATO_API_KEY;
+  if (!key) return { error: "no_key" };
+  const result = await post<{
+    quotes?: {
+      products?: { itemReferenceId?: string; price: number; currency: string }[];
+      shipmentMethods?: { shipmentMethodUid: string; price: number; currency: string; minDeliveryDays?: unknown; maxDeliveryDays?: unknown }[];
+    }[];
+  }>(QUOTE_URL, key, {
+    orderReferenceId: `quote-${Date.now()}`,
+    products: items.map((item, i) => ({ itemReferenceId: `book-${i + 1}`, productUid: item.productUid, pageCount: item.pageCount, quantity: 1 })),
+    recipient: { country },
+    currency,
+  });
+  if ("error" in result) return result;
+  // Gelato may split a big order into several shipments: one quote each. Every book must be priced exactly once.
+  const quotes = result.quotes ?? [];
+  const prices = new Map<string, number>();
+  let shipMinor = 0;
+  let method = "";
+  let minDays = 0;
+  let maxDays = 0;
+  for (const quote of quotes) {
+    for (const p of quote.products ?? []) if (p.itemReferenceId) prices.set(p.itemReferenceId, toMinor(p.price));
+    const methods = quote.shipmentMethods ?? [];
+    if (!methods.length) return { error: "refused" };
+    const cheapest = methods.reduce((a, b) => (b.price < a.price ? b : a));
+    shipMinor += toMinor(cheapest.price);
+    method ||= cheapest.shipmentMethodUid;
+    if (cheapest.shipmentMethodUid !== method) return { error: "refused" };
+    const min = typeof cheapest.minDeliveryDays === "number" ? cheapest.minDeliveryDays : 0;
+    const max = typeof cheapest.maxDeliveryDays === "number" ? cheapest.maxDeliveryDays : 0;
+    minDays = Math.max(minDays, min);
+    maxDays = Math.max(maxDays, max);
+  }
+  const printMinor = items.map((_, i) => prices.get(`book-${i + 1}`));
+  if (!quotes.length || printMinor.some((p) => p === undefined)) {
+    console.error("gelato: bundle quote did not price every book");
+    return { error: "refused" };
+  }
+  return {
+    printMinor: printMinor as number[],
+    shipMinor,
+    currency,
+    shipmentMethodUid: method,
+    ...(minDays && maxDays >= minDays ? { minDeliveryDays: minDays, maxDeliveryDays: maxDays } : {}),
+  };
+}
+
+/** Several books in one Gelato order. Draft unless live, exactly like `submitBookPrint`. */
+export async function submitBundlePrint(
+  order: BundleOrder,
+  opts: { draft?: boolean } = {},
+): Promise<{ providerRef: string } | { error: GelatoFailure; message?: string }> {
+  const key = process.env.GELATO_API_KEY;
+  if (!key) return { error: "no_key" };
+  let request;
+  try {
+    request = buildGelatoBundleRequest({ ...order, test: opts.draft === true || !isLive() });
+  } catch (error) {
+    console.error("gelato: could not build request:", error);
+    return { error: "refused" };
+  }
+  const result = await post<{ id?: string }>(request.url, key, request.body);
+  if ("error" in result) return result;
+  if (!result.id) return { error: "refused" };
   return { providerRef: result.id };
 }
 

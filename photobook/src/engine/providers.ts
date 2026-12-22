@@ -140,17 +140,7 @@ export function buildGelatoRequest(order: BookOrder): PreparedRequest {
         },
       ],
       shipmentMethodUid: order.shipmentMethodUid,
-      shippingAddress: {
-        firstName: order.to.name.split(" ").slice(0, -1).join(" ") || order.to.name,
-        lastName: order.to.name.split(" ").slice(-1).join(" "),
-        addressLine1: order.to.line1,
-        addressLine2: order.to.line2,
-        city: order.to.city,
-        postCode: order.to.postcode,
-        country: order.to.country,
-        email: order.to.email,
-        phone: order.to.phone,
-      },
+      shippingAddress: gelatoAddress(order.to),
     },
     requires: [
       "GELATO_API_KEY",
@@ -158,6 +148,77 @@ export function buildGelatoRequest(order: BookOrder): PreparedRequest {
       "orderType 'draft' first: Gelato validates the files without printing",
       "This create-order shape confirmed against a live call — only the quote endpoint has been, so far",
     ],
+  };
+}
+
+function gelatoAddress(to: ShippingAddress) {
+  return {
+    firstName: to.name.split(" ").slice(0, -1).join(" ") || to.name,
+    lastName: to.name.split(" ").slice(-1).join(" "),
+    addressLine1: to.line1,
+    addressLine2: to.line2,
+    city: to.city,
+    postCode: to.postcode,
+    country: to.country,
+    email: to.email,
+    phone: to.phone,
+  };
+}
+
+/** One book in a bundle: its own files and page count, one line of the Gelato order. */
+export type BundleBook = {
+  /** The book's own reference; the order line is `<reference>-book`. */
+  reference: string;
+  interiorUrl: string;
+  coverUrl: string;
+  pageCount: number;
+  productUid: string;
+  copies: number;
+};
+
+/**
+ * Several books in one Gelato order (PER-235): one parcel, one postage. The
+ * same rules as `BookOrder`, with one line per book.
+ */
+export type BundleOrder = {
+  reference: string;
+  books: BundleBook[];
+  to: ShippingAddress;
+  test: boolean;
+  shipmentMethodUid: string;
+  paymentRef: string;
+};
+
+export function buildGelatoBundleRequest(order: BundleOrder): PreparedRequest {
+  if (!order.paymentRef) throw new Error("photobook provider: refusing to build a request with no recorded payment");
+  if (!order.books.length) throw new Error("photobook provider: a bundle needs at least one book");
+  const lines = new Set(order.books.map((b) => b.reference));
+  if (lines.size !== order.books.length) throw new Error("photobook provider: the same book twice in one bundle");
+  return {
+    provider: "gelato",
+    method: "POST",
+    url: "https://order.gelatoapis.com/v4/orders",
+    authHeaders: ["X-API-KEY"],
+    transfer: "fetches-from-url",
+    body: {
+      orderType: order.test ? "draft" : "order",
+      orderReferenceId: order.reference,
+      customerReferenceId: order.reference,
+      currency: "CHF",
+      items: order.books.map((b) => ({
+        itemReferenceId: `${b.reference}-book`,
+        productUid: b.productUid,
+        pageCount: b.pageCount,
+        quantity: b.copies,
+        files: [
+          { type: "cover", url: b.coverUrl },
+          { type: "default", url: b.interiorUrl },
+        ],
+      })),
+      shipmentMethodUid: order.shipmentMethodUid,
+      shippingAddress: gelatoAddress(order.to),
+    },
+    requires: ["GELATO_API_KEY", "Every book's PDFs reachable at a public HTTPS URL", "orderType 'draft' first"],
   };
 }
 

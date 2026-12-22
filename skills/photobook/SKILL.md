@@ -98,6 +98,13 @@ If the folder is unusable the tool says which field, in one sentence: fix `book.
    surcharges included; the quote has neither), and before ordering the page asks Gelato whether this book is
    already ordered, so a page that stopped mid-order never orders twice. Give the owner the editor link when the
    book is ready to buy, and start it detached (`nohup … & disown`) so it does not stop with the helper session.
+8. **Several books in one parcel** (one Gelato order, one postage; PER-235): make a bundle folder with `bundle.json`
+   (`{"title": "...", "books": [{"content": "<content-dir>", "trip": "<trip-id>"}, {"folder": "<photo folder>"}]}`,
+   paths from the bundle folder; each book's design chosen with `design use` first). `photobook prepare-bundle <dir>`
+   builds and checks every book and takes one Gelato price for all; `photobook draft-bundle <dir>` is one free draft
+   with one line per book (ask first, as in 6). `photobook bundle <dir> --port <p> --link-host <name>` is the page the
+   owner orders from: the same three steps and locks as 7, for all books at once (any edit of one book locks it),
+   and after the real order every book counts as ordered, alone too. A book already ordered cannot join a bundle.
 
 ## A book from camera raw files, with people pages (learned on PER-158)
 

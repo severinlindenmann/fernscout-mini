@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Order books together</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    .wrap { max-width: 760px; margin: 0 auto; padding: 20px 16px 60px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0 4px; }
+    th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    tfoot td { font-weight: 650; border-bottom: 0; }
+    .bad { color: var(--accent); }
+    .steps { padding-left: 0; list-style: none; }
+    .steps li { padding: 14px 0; border-top: 1px solid var(--line); }
+    .steps p { margin: 0 0 8px; }
+    .small { font-size: 13px; }
+    #error { background: var(--accent); color: var(--accent-ink); padding: 10px 14px; border-radius: 8px; }
+    label input { margin-top: 4px; max-width: 220px; display: block; }
+    button { margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <span class="mark">SL</span>
+    <div class="what">
+      <h1 id="title">Books</h1>
+      <span id="facts" class="muted">All in one parcel: one Gelato order, one postage</span>
+    </div>
+  </header>
+  <main class="wrap">
+    <p id="error" hidden></p>
+    <section class="card">
+      <p class="eyebrow">The books</p>
+      <table>
+        <thead><tr><th>Book</th><th class="num">Pages</th><th class="num">Print</th></tr></thead>
+        <tbody id="books"></tbody>
+        <tfoot id="sum"></tfoot>
+      </table>
+      <p class="muted small">Prices are Gelato's, without VAT. The free test shows Gelato's full bill with VAT; that is the price you confirm.</p>
+    </section>
+    <section class="card">
+      <p class="eyebrow">Order them together</p>
+      <ol class="steps">
+        <li>
+          <p><b>1 · Check and price</b> <span id="o-check" class="muted small"></span></p>
+          <p class="muted small">Builds every book's print files and checks them. Nothing leaves the Mac. Takes a few minutes for many books.</p>
+          <button id="check" type="button" class="ghost">Check and price</button>
+        </li>
+        <li>
+          <p><b>2 · Free test at Gelato</b> <span id="o-draft" class="muted small"></span></p>
+          <p class="muted small">Gelato fetches and checks all files as one order and prints nothing. Free.</p>
+          <button id="draft" type="button" class="ghost">Send the free test</button>
+        </li>
+        <li>
+          <p><b>3 · Order for real</b> <span id="o-real" class="muted small"></span></p>
+          <p id="o-to" class="muted small"></p>
+          <label>Type the price to order <input id="confirm" type="text" inputmode="decimal" autocomplete="off"></label>
+          <button id="real" type="button" class="danger" disabled>Order</button>
+          <p id="o-blocked" class="muted small" role="status"></p>
+        </li>
+      </ol>
+    </section>
+  </main>
+<script>
+const $ = (id) => document.getElementById(id);
+let s = null;
+const money = (minor, currency) => new Intl.NumberFormat("de-CH", { style: "currency", currency: currency || "CHF" }).format(minor / 100);
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+function showError(text) {
+  $("error").textContent = text;
+  $("error").hidden = false;
+  setTimeout(() => ($("error").hidden = true), 8000);
+}
+
+async function call(url, body) {
+  const res = await fetch(url, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `The page answered ${res.status}`);
+  return data;
+}
+
+function lockReason(b) {
+  if (/prepare the order first/.test(b)) return "Press Check and price first.";
+  if (/no draft order yet/.test(b)) return "Send the free test first; the order unlocks when Gelato has taken it.";
+  if (/changed since/.test(b)) return `${b}. Press Check and price again, then send the free test again.`;
+  if (/real orders are off/.test(b)) return "Real orders are switched off on this Mac. Say on the ticket if they should be switched on, with a price limit.";
+  if (/no price limit/.test(b)) return "No price limit is set yet. Say on the ticket which limit you want.";
+  if (/over the limit/.test(b)) return `The ${b.replace(/^the /, "")}. Raise the limit on the ticket for this order.`;
+  if (/full price/.test(b)) return "Gelato's full price with VAT is not known for this test yet: send the free test again.";
+  return b.charAt(0).toUpperCase() + b.slice(1) + ".";
+}
+
+function render() {
+  document.title = `Order: ${s.title}`;
+  $("title").textContent = s.title;
+  const cur = s.checked && s.checked.price ? s.checked.price.currency : "CHF";
+  $("books").innerHTML = s.books.map((b) => `<tr><td>${esc(b.title)}${b.ok === false ? `<div class="bad small">did not pass: ${esc(b.lines.join("; "))}</div>` : ""}</td><td class="num">${b.pages ?? "–"}</td><td class="num">${b.printMinor != null ? money(b.printMinor, cur) : "–"}</td></tr>`).join("");
+  const p = s.checked && s.checked.price;
+  $("sum").innerHTML = p
+    ? `<tr><td>Postage, one parcel${p.days ? ` (${p.days[0]}–${p.days[1]} days)` : ""}</td><td></td><td class="num">${money(p.shipMinor, cur)}</td></tr><tr><td>${s.books.length} books together, without VAT</td><td></td><td class="num">${money(p.totalMinor, cur)}</td></tr>`
+    : "";
+  $("o-check").textContent = !s.checked ? "not checked yet" : s.checked.error ? `no price (${s.checked.error})` : `${s.books.every((b) => b.ok) ? "all passed" : "not all passed"} · ${s.checked.at.slice(0, 16).replace("T", " ")}`;
+  const bill = s.draft && s.draft.bill;
+  const total = bill ? money(bill.totalMinor, bill.currency) : null;
+  $("o-draft").textContent = s.draft ? `Gelato took the test (${s.draft.at.slice(0, 16).replace("T", " ")})${total ? ` · Gelato's bill: ${total} incl. VAT` : ""}` : "not sent yet";
+  $("draft").disabled = Boolean(s.draftBlocked);
+  $("draft").textContent = s.draft ? "Send the free test again" : "Send the free test";
+  $("check").disabled = Boolean(s.real);
+  $("o-to").textContent = s.address ? `Delivered to ${s.address}` : "No delivery address on the Mac yet.";
+  $("o-real").textContent = s.real ? `ordered (Gelato ${s.real.ref.slice(0, 8)}…, ${s.real.at.slice(0, 10)})` : "";
+  const expected = bill ? (bill.totalMinor / 100).toFixed(2) : "";
+  $("confirm").placeholder = expected;
+  $("confirm").disabled = Boolean(s.blocked);
+  $("real").textContent = total ? `Order ${s.books.length} books for ${total}` : "Order";
+  $("real").disabled = Boolean(s.blocked) || $("confirm").value.trim() !== expected;
+  $("o-blocked").textContent = s.blocked ? `Locked. ${lockReason(s.blocked)}` : `Type ${expected} above to unlock the button.`;
+}
+
+async function step(button, url, busy, body) {
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = busy;
+  try {
+    s = await call(url, body ?? {});
+  } catch (error) {
+    showError(error.message);
+    s = await call("/api/bundle").catch(() => s);
+  } finally {
+    button.textContent = label;
+    render();
+  }
+}
+
+$("check").addEventListener("click", () => step($("check"), "/api/bundle/check", "Checking… (a few minutes)"));
+$("draft").addEventListener("click", () => step($("draft"), "/api/bundle/draft", "Sending…"));
+$("confirm").addEventListener("input", render);
+$("real").addEventListener("click", () => {
+  const price = $("real").textContent.replace(/^Order \d+ books for /, "");
+  if (!window.confirm(`Order ${s.books.length} printed books for ${price} in one parcel, delivered to ${s.address}? This is a real order and costs money.`)) return;
+  step($("real"), "/api/bundle/real", "Ordering…", { confirm: $("confirm").value.trim() });
+});
+call("/api/bundle").then((data) => { s = data; render(); }).catch((error) => showError(error.message));
+</script>
+</body>
+</html>
