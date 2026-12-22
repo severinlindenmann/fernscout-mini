@@ -13,6 +13,9 @@
  *   npm run photobook -- describe|story <folder> [--limit 1] [--again]   the same through the API (needs a key)
  *   npm run photobook -- prepare-order <folder> [--country CH]   build, check and price the order; nothing is sent
  *   npm run photobook -- draft-order <folder>   the free Gelato draft order (needs prepare-order first)
+ *   npm run photobook -- prepare-bundle <bundle-dir>   several books (bundle.json): build, check, one price; nothing is sent
+ *   npm run photobook -- draft-bundle <bundle-dir>     one free Gelato draft order for all of them
+ *   npm run photobook -- bundle <bundle-dir> [--port 4331] [--host 127.0.0.1] [--link-host <name>]   the page that orders them together
  *   npm run photobook -- edit <folder> [--port 4330] [--host 127.0.0.1] [--link-host <name the owner opens>] [--ticket PER-n]
  *
  * Reads a standard photo folder (or a fernscout-mini trip), plans the book and
@@ -43,6 +46,8 @@ import { createEditor, editorToken, loadGelatoKey, optionsFor } from "./editor/s
 import { checkReport } from "./order/check.ts";
 import { prepareOrder, readAddress, submitDraft } from "./order/order.ts";
 import { TravelHost } from "./order/travel.ts";
+import { prepareBundle, submitBundleDraft } from "./order/bundle.ts";
+import { createBundleServer, loadBundleFolders } from "./editor/bundle.ts";
 
 function fail(message: string): never {
   console.error(`photobook: ${message}`);
@@ -321,6 +326,50 @@ async function draftOrder(argv: string[]) {
   console.log(`The files' link works until ${record.draft!.expiresAt}.`);
 }
 
+const chf = (minor: number) => (minor / 100).toFixed(2);
+
+async function prepareBundleCmd(argv: string[]) {
+  const { positionals } = parseArgs({ args: argv, allowPositionals: true });
+  if (!positionals[0]) fail("name the bundle folder (with bundle.json)");
+  const dir = here(positionals[0]);
+  const record = await prepareBundle(dir, await loadBundleFolders(dir));
+  for (const b of record.books) console.log(`${b.ok ? "passed" : "FAILED"}  ${b.title}: ${b.pages} pages${b.printMinor != null ? `, print ${chf(b.printMinor)}` : ""}`);
+  const q = record.quote;
+  console.log("error" in q ? `Price: none (${q.error})` : `Price: ${chf(q.totalMinor)} ${q.currency} (print ${chf(q.printMinor)} + one postage ${chf(q.shipMinor)}, ${q.shipmentMethodUid}), without VAT`);
+  console.log("Nothing was sent.");
+}
+
+async function draftBundleCmd(argv: string[]) {
+  const { positionals } = parseArgs({ args: argv, allowPositionals: true });
+  if (!positionals[0]) fail("name the bundle folder (with bundle.json)");
+  const dir = here(positionals[0]);
+  const to = readAddress();
+  if (!to) fail("no address yet: ~/.config/photobook/address.json");
+  const record = await submitBundleDraft(dir, await loadBundleFolders(dir), new TravelHost(), to!);
+  const bill = record.draft!.bill;
+  console.log(`Gelato took the draft ${record.draft!.providerRef} for ${record.books.length} books: it checks the files and prints nothing.`);
+  console.log(bill ? `Gelato's bill for it: ${chf(bill.totalMinor)} ${bill.currency} incl. VAT ${chf(bill.vatMinor)}` : "Gelato's bill is not known yet.");
+}
+
+async function bundleCmd(argv: string[]) {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: { port: { type: "string", default: "4331" }, host: { type: "string", default: "127.0.0.1" }, "link-host": { type: "string" } },
+  });
+  if (!positionals[0]) fail("name the bundle folder (with bundle.json)");
+  const dir = here(positionals[0]);
+  await loadBundleFolders(dir);
+  const port = Number(values.port);
+  const hosts = values.host!.split(",").map((h) => h.trim()).filter(Boolean);
+  for (const host of hosts) {
+    await new Promise<void>((resolve, reject) => createBundleServer({ dir }).once("error", reject).listen(port, host, () => resolve()));
+  }
+  const token = editorToken(dir);
+  for (const host of hosts) console.log(`bundle: http://${host}:${port}/?t=${token}`);
+  if (values["link-host"]) console.log(`private link: http://${values["link-host"]}:${port}/?t=${token}`);
+}
+
 /** design options | list | add <file> | use <name>: the agent's own designs (see src/design.ts). */
 async function design(argv: string[]) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { trip: { type: "boolean", default: false }, json: { type: "boolean", default: false } } });
@@ -387,7 +436,7 @@ async function design(argv: string[]) {
   fail("design options | list <folder> | add <folder> <file>... | use <folder> <name> | lint <folder> [<name>] [--json]");
 }
 
-const commands: Record<string, (argv: string[]) => Promise<void>> = { design, build, clean, keep, "ai-ok": aiOk, describe, story, edit, "prepare-order": prepare, "draft-order": draftOrder, "describe-import": describeImport, "story-import": storyImport };
+const commands: Record<string, (argv: string[]) => Promise<void>> = { design, build, clean, keep, "ai-ok": aiOk, describe, story, edit, "prepare-order": prepare, "draft-order": draftOrder, "prepare-bundle": prepareBundleCmd, "draft-bundle": draftBundleCmd, bundle: bundleCmd, "describe-import": describeImport, "story-import": storyImport };
 loadGelatoKey();
 const [command, ...rest] = process.argv.slice(2);
 if (!commands[command ?? ""]) fail(`unknown command "${command ?? ""}". Commands: ${Object.keys(commands).join(", ")}`);
