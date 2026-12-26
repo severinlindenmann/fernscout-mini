@@ -2596,7 +2596,7 @@
          (never from the start). Nothing new: back to the trip and day the reader looked at last. First visit: no replay. */
       const sv = startView(), E = LIVET ? LIVET.entries : [], seen = S.seenTo && LIVET ? S.seenTo[LIVET.id] : null;
       const fresh = seen ? E.findIndex(e => e.date > seen) : -1;
-      const pos = S.pos && INDEX.trips.some(x => x.id === S.pos.trip) ? S.pos : null;
+      const pos = S.pos && sv !== 'plan' && INDEX.trips.some(x => x.id === S.pos.trip) ? S.pos : null; /* PER-277: with a planned trip and no trip running, everyone opens on the plan, not on the old trip they looked at last */
       if (LIVET && E.length) { S.seenTo = { ...(S.seenTo || {}), [LIVET.id]: E[E.length - 1].date }; save(); }
       const dayOf = d => TRIP.entries.findIndex(e => e.date === d);
       if (fresh >= 0 && sv === LIVE) {
