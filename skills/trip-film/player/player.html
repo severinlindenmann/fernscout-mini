@@ -552,7 +552,9 @@ window.seek = async (t) => {
   const kmSoFar = legs.slice(0, legsDone).reduce((a, l) => a + l.total, 0) + (s.kind === 'leg' ? legs[s.i].total * c.e : 0);
   document.querySelector('#hud .date').textContent = fmtDate(dateStop.date);
   document.querySelector('#hud .km').textContent = `${fmtKm(kmSoFar)} km`;
-  document.getElementById('hud').style.opacity = s.kind === 'intro' ? clamp((c.f - .8) / .2, 0, 1) : 1;
+  // while a stop's gallery prints lie over the dimmed map the date and km step back (the prints would cover them)
+  const galDim = s.kind === 'stop' && (stops[s.i].gallery || []).length ? +document.getElementById('dim').style.opacity || 0 : 0;
+  document.getElementById('hud').style.opacity = (s.kind === 'intro' ? clamp((c.f - .8) / .2, 0, 1) : 1) * (1 - galDim);
   const title = document.getElementById('title');
   title.classList.toggle('top', s.kind === 'outro');
   if (s.kind === 'intro') title.style.opacity = Math.min(clamp(c.f / .08, 0, 1), clamp((.5 - c.f) / .1, 0, 1));
