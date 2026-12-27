@@ -46,12 +46,20 @@ water for boats, a pop for every card; the music steps back while something move
 4. **Render**: `film.py render <film-dir> <film>.mp4 --look cartoon|satellite [--portrait]`. About 0.7-1.2 s per
    frame at 1080p (a 60 s film at 30 fps: 20-35 min; run it in the background). Writes `<film>.cues.json` (what
    happens when). `--size 1280x720` for a quicker try; `--zoom` sets how close the camera goes at a stop (default
-   from the hop lengths: 11 for short hops, 8.6 for country hopping).
+   from the hop lengths: 11 for short hops, 8.6 for country hopping). Render satellite films one at a time: two or
+   more at once make the EOX tile server refuse requests, the render slows to about 3.5 s a frame and black tile
+   squares can appear. Text, pills and cards are drawn bigger than
+   the page size (`--ui`, default 1.5 on 9:16 and 1.25 on 16:9; the film keeps its pixels), so they read on a phone:
+   every text is at least 30 px in a 9:16 film. `--ui 1` gives the old small look.
 5. **Sound**: `film.py sound <film>.mp4` adds the music and sounds in place (the first time it fetches them,
    checked by sha256, into `skills/trip-film/.audio/`; `audio-sources.json` lists where they come from).
 6. **Check** the result: pull 6-8 frames with ffmpeg (`uv run --with imageio-ffmpeg python -c "import
    imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"` gives the binary) and look at them; check the audio
    is there (`ffmpeg -i film.mp4` shows an aac stream).
+7. **Web copy**: `film.py web <film>.mp4` writes `<film>-web.mp4`: H.264 at CRF 25 (`tune animation` for cartoon,
+   `film` for satellite), which looks the same as the render (VMAF about 95). A moving map is full of fine lines:
+   a fixed 2.2 Mbit/s copy scored VMAF 71 (roads and text smear), 4.5 Mbit/s 88. Expect 6-12 Mbit/s at CRF 25,
+   about 50-90 MB a minute; for a long film `--crf 28` (VMAF about 92) is the smaller fair choice (PER-278).
 
 **The film studio (the usual way for the owner)**: `film.py studio <content> <trip-id> <film-dir> --everything
 --port 8799 --link-host battlebox.nb.severin.io` makes a proposal and serves a private page (the printed link
@@ -84,7 +92,7 @@ Every trip, and the planned trip, can show one film: readers get a "Reisefilm an
    folder shows it to visitors too (only when the trip or plan is public). Never for a film made with
    `--everything`, and ask the owner first.
 3. `mini sync` uploads the folder (videos up to `MINI_MAX_VIDEO_MB`, 500 MB); the page shows it at once.
-   Keep films small: 1080p at `--crf 20` is about 15-25 MB a minute.
+   Upload the web copy (step 7), not the render: the render (CRF 20) is two to three times bigger.
 
 ## Rules
 

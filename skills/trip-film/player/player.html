@@ -28,14 +28,14 @@
   .pin { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--accent);
     border: 2.5px solid #fff; box-shadow: 0 0 10px rgba(0,0,0,.5); }
   .ring { position: absolute; border-radius: 50%; border: 2px solid var(--accent); }
-  .tag { position: absolute; transform: translate(10px, -50%); font-size: 13px; font-weight: 650; color: #fff;
+  .tag { position: absolute; transform: translate(10px, -50%); font-size: 18px; font-weight: 650; color: #fff;
     text-shadow: 0 1px 3px rgba(0,0,0,.9); white-space: nowrap; }
   body.light .tag { color: #1d1d1f; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
-  .card { position: absolute; width: 230px; background: var(--card); color: var(--card-ink); border-radius: 14px; padding: 8px 8px 10px;
+  .card { position: absolute; width: 270px; background: var(--card); color: var(--card-ink); border-radius: 14px; padding: 8px 8px 10px;
     box-shadow: 0 12px 34px rgba(0,0,0,.35); transform-origin: 50% 100%; }
-  .card img { width: 100%; height: 160px; object-fit: cover; border-radius: 9px; display: block; }
-  .card .city { font-size: 19px; font-weight: 750; margin: 8px 4px 0; letter-spacing: -.2px; }
-  .card .meta { font-size: 12.5px; color: #6e6e73; margin: 2px 4px 0; }
+  .card img { width: 100%; height: 185px; object-fit: cover; border-radius: 9px; display: block; }
+  .card .city { font-size: 23px; font-weight: 750; margin: 8px 4px 0; letter-spacing: -.2px; }
+  .card .meta { font-size: 16px; color: #6e6e73; margin: 2px 4px 0; }
   .card.noimg { width: auto; padding: 8px 14px; }
   .card.noimg .city { margin: 0; font-size: 17px; }
   .vehicle { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; display: grid; place-items: center; }
@@ -45,30 +45,39 @@
   #title { position: absolute; left: 0; right: 0; top: 38%; text-align: center; color: #fff; text-shadow: 0 2px 18px rgba(0,0,0,.7); }
   body.light #title { color: #1d1d1f; text-shadow: 0 0 20px #fff, 0 0 8px #fff; }
   #title h1 { margin: 0; font-size: 64px; font-weight: 800; letter-spacing: -1.5px; }
-  #title p { margin: 6px 0 0; font-size: 22px; font-weight: 500; opacity: .85; }
-  #hud { position: absolute; left: 28px; bottom: 26px; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.8); }
+  #title p { margin: 6px 0 0; font-size: 26px; font-weight: 500; opacity: .85; }
+  #hud { position: absolute; left: 4%; bottom: 6%; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.8); }
   body.light #hud { color: #1d1d1f; text-shadow: 0 0 6px #fff; }
-  #hud .trip { font-size: 15px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; opacity: .85; }
-  #hud .date { font-size: 28px; font-weight: 750; letter-spacing: -.5px; }
-  #hud .km { font-size: 15px; font-variant-numeric: tabular-nums; opacity: .9; }
-  body.portrait #hud { left: 0; right: 0; bottom: 70px; text-align: center; }
+  #hud .trip { font-size: 19px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; opacity: .85; }
+  #hud .date { font-size: 34px; font-weight: 750; letter-spacing: -.5px; }
+  #hud .km { font-size: 19px; font-variant-numeric: tabular-nums; opacity: .9; }
+  body.portrait #hud { left: 0; right: 0; bottom: 9%; text-align: center; }
   body.portrait #title h1 { font-size: 54px; }
-  body.portrait .card { width: 300px; }
-  body.portrait .card img { height: 210px; }
-  body.portrait .card .city { font-size: 24px; }
-  body.portrait .card .meta { font-size: 15px; }
-  body.portrait .tag { font-size: 16px; }
-  #title.top { top: 0; padding: 34px 0 60px; background: linear-gradient(rgba(4,8,18,.72), rgba(4,8,18,0)); }
+  body.portrait .card { width: 360px; }
+  body.portrait #hud .trip, body.portrait #hud .km { font-size: 20px; }
+  body.portrait #hud .date { font-size: 34px; }
+  body.portrait .card img { height: 250px; }
+  body.portrait .card .city { font-size: 30px; }
+  body.portrait .card .meta { font-size: 20px; }
+  body.portrait .tag, body.portrait.toon .tag { font-size: 20px; }
+  /* a soft dark patch behind the opening title, so it reads over the globe's country names */
+  #title { isolation: isolate; }
+  #title::before { content: ''; position: absolute; z-index: -1; left: 50%; top: 50%; width: min(1100px, 120%); height: 280%;
+    transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(4,8,18,.62), rgba(4,8,18,.35) 55%, transparent); }
+  body.toon #title::before { background: radial-gradient(closest-side, rgba(10,18,56,.6), rgba(10,18,56,.3) 55%, transparent); }
+  #title.top::before { height: 200%; top: 40%; }
+  #title.top { top: 0; padding: max(34px, 6vh) 0 60px; background: linear-gradient(rgba(4,8,18,.85), rgba(4,8,18,.5) 60%, rgba(4,8,18,0)); }
   body.light #title.top { background: linear-gradient(rgba(255,255,255,.85), rgba(255,255,255,0)); }
   .vehicle.big { width: 60px; height: 60px; margin: -30px 0 0 -30px; }
   .vehicle.big svg { width: 60px; height: 60px; filter: drop-shadow(0 5px 6px rgba(0,0,0,.5)); }
   .puff { position: absolute; border-radius: 50%; filter: blur(1.5px); }
-  .chip { position: absolute; left: 50%; top: 30px; display: flex; align-items: center; gap: 9px; padding: 8px 18px 8px 10px; border-radius: 999px;
-    background: rgba(8,14,26,.62); color: #fff; font-size: 17px; white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,.3); backdrop-filter: blur(6px); }
+  .chip { position: absolute; left: 50%; top: 5%; display: flex; align-items: center; gap: 9px; padding: 8px 18px 8px 10px; border-radius: 999px;
+    background: rgba(8,14,26,.62); color: #fff; font-size: 21px; white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,.3); backdrop-filter: blur(6px); }
   .chip .ic svg { width: 30px; height: 30px; display: block; }
-  .chip .arr { opacity: .7; } .chip .km { opacity: .8; margin-left: 6px; font-size: 15px; }
+  .chip .arr { opacity: .7; } .chip .km { opacity: .8; margin-left: 6px; font-size: 19px; }
   body.toon .chip { background: #fff; color: #1d2633; font-family: Nunito; font-weight: 800; box-shadow: 0 4px 0 rgba(10,18,56,.3); }
-  body.portrait .chip { top: 60px; font-size: 19px; }
+  body.portrait .chip { top: 6%; font-size: 22px; }
+  body.portrait .chip .km { font-size: 20px; }
   #vignette { position: absolute; inset: 0; pointer-events: none; display: none;
     background: radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,.38) 100%); }
   body.polish #vignette { display: block; }
@@ -80,14 +89,15 @@
   body.toon .card { border-radius: 26px; padding: 10px 10px 14px; border: 4px solid #fff; background: #fff;
     box-shadow: 0 10px 0 rgba(10,18,56,.25), 0 18px 40px rgba(0,0,0,.3); }
   body.toon .card img { border-radius: 18px; }
-  body.toon .card .city { font-weight: 900; font-size: 23px; }
+  body.toon .card .city { font-weight: 900; font-size: 26px; }
+  body.portrait.toon .card .city { font-size: 31px; }
   body.toon .card .meta { font-weight: 700; color: #5b6478; }
   body.toon .pin { width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 3.5px solid #fff; box-shadow: 0 3px 0 rgba(10,18,56,.35); }
-  body.toon .tag { font-family: Nunito; font-weight: 900; font-size: 15px; color: #1d2633; background: #fff; padding: 3px 10px; border-radius: 999px;
+  body.toon .tag { font-family: Nunito; font-weight: 900; font-size: 19px; color: #1d2633; background: #fff; padding: 3px 10px; border-radius: 999px;
     transform: translate(14px, -50%); text-shadow: none; box-shadow: 0 3px 0 rgba(10,18,56,.3); }
   body.toon #title h1 { font-weight: 900; font-size: 72px; letter-spacing: -1px; text-shadow: 0 5px 0 #ff3d7f, 0 10px 30px rgba(0,0,0,.4); }
   body.toon #hud .date, body.toon #hud .trip { font-weight: 900; }
-  body.toon #title.top { background: linear-gradient(rgba(10,18,56,.6), rgba(10,18,56,0)); }
+  body.toon #title.top { background: linear-gradient(rgba(10,18,56,.8), rgba(10,18,56,.45) 60%, rgba(10,18,56,0)); }
   .bubble { position: absolute; width: 64px; height: 64px; margin: -84px 0 0 -32px; border-radius: 50%; border: 4px solid #fff; overflow: hidden;
     box-shadow: 0 4px 0 rgba(10,18,56,.35); background: #fff; transform-origin: 50% 120%; }
   .bubble img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -97,7 +107,7 @@
   .print { position: absolute; background: #fff; padding: 10px 10px 34px; border-radius: 4px; box-shadow: 0 18px 40px rgba(0,0,0,.45); }
   .print img, .print video { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 2px; }
   .print .frame { overflow: hidden; width: 100%; height: 100%; }
-  .print .cap { position: absolute; left: 12px; right: 12px; bottom: 8px; font-size: 14px; color: #3a3a3c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .print .cap { position: absolute; left: 12px; right: 12px; bottom: 8px; font-size: 18px; color: #3a3a3c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   body.toon .print { border-radius: 22px; padding: 10px 10px 36px; border: 0; box-shadow: 0 10px 0 rgba(10,18,56,.25), 0 18px 40px rgba(0,0,0,.3); }
   body.toon .print .frame, body.toon .print img, body.toon .print video { border-radius: 14px; }
   body.toon .print .cap { font-family: Nunito; font-weight: 800; color: #5b6478; }
@@ -112,7 +122,6 @@
 <div id="overlay"></div>
 <div id="hud"><div class="trip"></div><div class="date"></div><div class="km"></div></div>
 <div id="title"><h1></h1><p></p></div>
-  <div class="bar"><div></div></div><div class="pct"></div><button></button></div></div>
 <script>
 const P = new URLSearchParams(location.search);
 const STYLE = P.get('style') || 'satellite';        // satellite | toon (cartoon); light and night are older tries
@@ -193,7 +202,8 @@ const SAT = {
 };
 // a 256 px tile declared smaller makes MapLibre load the next zoom level: twice the detail at the same screen size
 SAT.sources.sat.tileSize = 256 / DETAIL;
-const DEM = { type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 14, attribution: 'Mapzen terrain (AWS open data)',
+// relief tiles at the film's pixels, not the page's: drawn bigger (film.py --ui) they were stretched and soft
+const DEM = { type: 'raster-dem', encoding: 'terrarium', tileSize: 256 / Math.max(1, devicePixelRatio), maxzoom: 14, attribution: 'Mapzen terrain (AWS open data)',
   tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'] };
 const OMT = { type: 'vector', url: 'https://tiles.openfreemap.org/planet' };
 if (POLISH && STYLE === 'satellite') {  // vector place names instead of the blurry raster label layer, plus relief
@@ -234,7 +244,7 @@ const LINE = {
   light: { glow: '#ff5a36', core: '#ff5a36', plane: '#1f3b73', glowOpacity: .28, w: 4 },
   night: { glow: '#19e3d0', core: '#d9fffb', plane: '#ff9ef0', glowOpacity: .75, w: 3 },
   toon: { glow: '#ff3d7f', core: '#ffe14d', plane: '#ff3d7f', airOpacity: .9, glowOpacity: .0, w: 5.5, casing: '#1d2633' },
-}[STYLE] || { glow: '#ffb347', core: '#fff4dc', plane: '#fff4dc', glowOpacity: .6, w: 3.5 };
+}[STYLE] || { glow: '#ffb347', core: '#fff4dc', plane: '#fff4dc', airOpacity: .8, glowOpacity: .6, w: 3.5 };
 
 window.ready = (async () => {
   story = await (await fetch('story.json')).json();
@@ -277,7 +287,8 @@ window.ready = (async () => {
   map.addLayer({ id: 'core', type: 'line', source: 'done', layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': LINE.core, 'line-width': ['interpolate', ['linear'], ['zoom'], 3, LINE.w, 9, LINE.w + 1.5] } });
   map.addLayer({ id: 'air', type: 'line', source: 'doneAir', layout: { 'line-cap': 'round' },
-    paint: { 'line-color': LINE.plane, 'line-width': 2.5, 'line-dasharray': [2, 2.2], 'line-opacity': LINE.airOpacity || .5 } });
+    // wider when far out, so a flight still shows on the whole globe at the end
+    paint: { 'line-color': LINE.plane, 'line-width': ['interpolate', ['linear'], ['zoom'], 1.5, 3.5, 6, 2.5], 'line-dasharray': [2, 2.2], 'line-opacity': LINE.airOpacity || .5 } });
   map.addLayer({ id: 'curglow', type: 'line', source: 'cur', layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': LINE.glow, 'line-width': 18, 'line-blur': 10, 'line-opacity': LINE.glowOpacity } });
   if (LINE.casing) map.addLayer({ id: 'curcasing', type: 'line', source: 'cur', layout: { 'line-cap': 'round', 'line-join': 'round' },
@@ -359,11 +370,18 @@ function camera(t) {
   }
   if (s.kind === 'leg') {
     const leg = legs[s.i], e = ease(f);
-    const head = slice(leg, clamp(e + .15 * Math.sin(Math.PI * e), 0, 1)).at(-1);  // look a little ahead
     const zA = stopZoom(s.i, 1), zB = stopZoom(s.i + 1, 0);
-    const zFit = Math.min(fitZoom(leg.coords, .22), Math.min(zA, zB));
+    // .4 less: the tilted map is bigger below the middle, and on 9:16 the middle sits low
+    const zFit = Math.min(fitZoom(leg.coords, .22) - .4, Math.min(zA, zB));
     const base = lerp(zA, zB, e), hop = Math.max(0, lerp(zA, zB, .5) - zFit);
-    return { s, f, e, center: head, zoom: base - hop * Math.sin(Math.PI * e) };
+    // the camera leans from the vehicle towards the middle of the leg, so where it left and where it goes stay in
+    // the frame (following the vehicle alone pushed the start off the edge on short boat and car legs)
+    // only as far as the whole leg fits at this zoom: on a long flight seen close up, the plane stays in the middle
+    const zoom = base - hop * Math.sin(Math.PI * e), fits = clamp(1 - (zoom - (fitZoom(leg.coords, .22) - .4)), 0, 1);
+    // look a little ahead, but only as far as the screen shows: close up, 15 % of a long flight is far off screen
+    const head = slice(leg, clamp(e + .15 * Math.sin(Math.PI * e) * fits, 0, 1)).at(-1);
+    const mid = legMid(s.i), w = .8 * Math.sin(Math.PI * e) * fits;
+    return { s, f, e, center: lerpP(head, mid, w), zoom };
   }
   // outro: the whole trip at once
   // a trip that is one place (fly there, drive around, fly home) can end on the ground part: story.outro = 'ground'
@@ -377,6 +395,11 @@ function camera(t) {
     return { s, f, padK: 1 - e1, center: [last.end[0] + 360 * ease(clamp((f - .1) / .9, 0, 1)), lerp(last.end[1], 15, e1)], zoom: lerp(stopZoom(stops.length - 1, 1), z, e1) };
   }
   return { s, f, padK: 1 - e, center: [lerp(last.end[0], cam.center.lng, e), lerp(last.end[1], cam.center.lat, e)], zoom: lerp(stopZoom(stops.length - 1, 1), cam.zoom, e) };
+}
+const legMids = {};
+function legMid(i) {  // the middle of a leg's bounds (not of its points: a curve bunches them)
+  if (!legMids[i]) { const c = bounds(legs[i].coords).getCenter(); legMids[i] = [c.lng, c.lat]; }
+  return legMids[i];
 }
 const lerpP = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
 function stopZoom(i, f) {  // a stop pushes in a little; a day place far from the route end zooms out to show both
@@ -449,10 +472,15 @@ window.seek = async (t) => {
     }
     const showTag = s.kind === 'outro' || (!(s.kind === 'stop' && s.i === i) && c.zoom > 5);
     if (!showTag || seen.has(st.name) || (s.kind === 'outro' && st.quick && i !== 0)) return;
-    const box = [p.x + 8, p.y - 11, p.x + 14 + st.name.length * 8.5, p.y + 11];  // skip a label that would overlap another
-    if (boxes.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) return;
+    const tag = el('tag', st.name, { left: p.x + 'px', top: p.y + 'px' });
+    // near the right edge the name goes on the left of the pin; near any edge it fades instead of being cut
+    const mx = innerWidth * .04, my = innerHeight * .04;
+    if (p.x + 14 + tag.offsetWidth > innerWidth - mx) tag.style.transform = 'translate(calc(-100% - 14px), -50%)';
+    const r = tag.getBoundingClientRect(), box = [r.left - 4, r.top - 2, r.right + 4, r.bottom + 2];
+    if (boxes.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) { tag.remove(); return; }  // overlaps another
     boxes.push(box); seen.add(st.name);
-    el('tag', st.name, { left: p.x + 'px', top: p.y + 'px' });
+    const d = Math.min(r.left - mx, innerWidth - mx - r.right, r.top - my, innerHeight - my - r.bottom);
+    if (d < 0) tag.style.opacity = clamp(1 + d / 30, 0, 1);
   });
   if (s.kind === 'stop') {
     const st = stops[s.i], p = map.project(st.pos);
@@ -469,7 +497,15 @@ window.seek = async (t) => {
       (st.photo ? `<img src="${st.photo}"${st.photoFocus ? ` style="object-position:${st.photoFocus[0] * 100}% ${st.photoFocus[1] * 100}%"` : ''}>` : '') + `<div class="city">${flag(st.cc)} ${st.name}</div>` +
       (st.photo ? `<div class="meta">${fmtDate(st.date)} · ${st.title}</div>` : ''));
     const w = card.offsetWidth, h = card.offsetHeight;
-    const x = clamp(p.x - w / 2, 16, innerWidth - w - 16), y = clamp(routeUp ? p.y + 26 : p.y - h - 26, 16, innerHeight - h - 16);
+    // inside the safe margins and never over the date and km at the bottom: below the pin only when there is room
+    const mx = innerWidth * .04, x = clamp(p.x - w / 2, mx, innerWidth - w - mx);
+    const hud = document.getElementById('hud').getBoundingClientRect();
+    const overHud = x < hud.right && x + w > hud.left;
+    const lo = innerHeight * .04, hi = overHud ? hud.top - 14 : innerHeight * .95;
+    let y = routeUp ? p.y + 26 : p.y - h - 26;
+    if (y + h > hi) y = p.y - h - 26;
+    if (y < lo) y = p.y + 26;
+    y = clamp(y, lo, hi - h);
     // grow out of the pin and shrink back into it (no slow fade that leaves a grey ghost)
     Object.assign(card.style, { left: x + 'px', top: y + 'px', transformOrigin: `${p.x - x}px ${p.y - y}px`,
       transform: `scale(${k})${STYLE === 'toon' ? ' rotate(-2deg)' : ''}`, opacity: clamp(k / .25, 0, 1), display: k <= 0 ? 'none' : '' });

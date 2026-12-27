@@ -457,7 +457,7 @@ def url_path(part: str) -> str:
 class Player:
     """player.html with a story folder in a headless Chromium; seek(t) draws the frame at t seconds."""
 
-    def __init__(self, film_dir: Path, look: str, size: str, zoom: float | None, scale: float):
+    def __init__(self, film_dir: Path, look: str, size: str, zoom: float | None, scale: float, ui: float | None = None):
         from playwright.sync_api import sync_playwright
         self.film_dir = film_dir
         story = json.loads((film_dir / "story.json").read_text())
@@ -465,6 +465,11 @@ class Player:
         if bad:
             raise SystemExit("story.json: " + "; ".join(bad))
         w, h = map(int, size.split("x"))
+        # ui: how much bigger text, pills and cards are drawn; the page is laid out at size/ui and taken at ui x the
+        # pixels, so the film keeps its size and the map stays sharp. Phones show films small: 1.5 on 9:16, 1.25 on 16:9.
+        ui = ui or (1.5 if h > w else 1.25)
+        w, h = round(w / ui), round(h / ui)
+        scale *= ui
         self.pw = sync_playwright().start()
         args = ["--use-mock-keychain", "--password-store=basic", "--enable-gpu", "--ignore-gpu-blocklist"]
         if platform.system() == "Darwin":
@@ -508,7 +513,7 @@ def cmd_render(a) -> Path:
     import imageio_ffmpeg
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    p = Player(Path(a.film_dir), a.look, size_of(a), a.zoom, a.scale)
+    p = Player(Path(a.film_dir), a.look, size_of(a), a.zoom, a.scale, a.ui)
     cues = p.cues()
     out.with_suffix(".cues.json").write_text(json.dumps(cues, indent=1))
     n = int(p.info["duration"] * a.fps)
@@ -531,13 +536,27 @@ def cmd_render(a) -> Path:
 def cmd_stills(a) -> None:
     out = Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    p = Player(Path(a.film_dir), a.look, size_of(a), a.zoom, 1)
+    p = Player(Path(a.film_dir), a.look, size_of(a), a.zoom, 1, a.ui)
     print(f"film is {p.info['duration']:.1f} s long")
     for t in [float(x) for x in a.at.split(",")]:
         f = out / f"{a.look}-{t:05.1f}s.jpg"
         f.write_bytes(p.frame(t, type="jpeg", quality=88))
         print("wrote", f)
     p.close()
+
+
+def cmd_web(a) -> Path:
+    """A copy for the web: H.264 at a quality where the picture stays the same to the eye (VMAF about 95, PER-278).
+    A moving map is full of fine lines; a fixed low bitrate (2.2 Mbit/s gave VMAF 71) turns roads and text to mush."""
+    import imageio_ffmpeg
+    src = Path(a.film)
+    out = Path(a.out) if a.out else src.with_name(src.stem + "-web.mp4")
+    tune = a.tune or ("animation" if "cartoon" in src.name or a.cartoon else "film")
+    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-i", str(src), "-c:v", "libx264", "-preset", "slow",
+                    "-tune", tune, "-crf", str(a.crf), "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
+                    str(out)], check=True)
+    print(f"wrote {out} ({out.stat().st_size / 1e6:.1f} MB, crf {a.crf}, tune {tune})")
+    return out
 
 
 # ── 3. sound ─────────────────────────────────────────────────────────────────
@@ -763,6 +782,7 @@ def main(argv=None):
         p.add_argument("--portrait", action="store_true", help="9:16 (1080x1920) instead of 16:9 (1920x1080)")
         p.add_argument("--size", help="viewport WxH (overrides --portrait), e.g. 1280x720 for a quick try")
         p.add_argument("--zoom", type=float, help="camera zoom at a stop (default from the hop lengths: 8.6 to 11)")
+        p.add_argument("--ui", type=float, help="text and card size factor (default 1.5 for 9:16, 1.25 for 16:9; 1 = as before)")
 
     p = sub.add_parser("story", help="trip -> FILM_DIR/story.json and photos")
     story_args(p)
@@ -791,6 +811,14 @@ def main(argv=None):
     p.add_argument("--out", help="default: replace FILM")
     p.add_argument("--music", help="music file name in the audio folder or a path (default: Carefree for cartoon, Inspired for satellite)")
     p.set_defaults(fn=cmd_sound)
+
+    p = sub.add_parser("web", help="a smaller copy for the web that looks the same (H.264, VMAF about 95)")
+    p.add_argument("film")
+    p.add_argument("--out", help="default: FILM-web.mp4")
+    p.add_argument("--crf", type=int, default=25, help="25 keeps VMAF about 95 on moving maps; higher is smaller and softer")
+    p.add_argument("--tune", choices=["animation", "film"], help="default: animation for cartoon films, film for satellite")
+    p.add_argument("--cartoon", action="store_true", help="use the animation tune even when the name has no 'cartoon'")
+    p.set_defaults(fn=cmd_web)
 
     p = sub.add_parser("make", help="story, render and sound in one step")
     story_args(p)
