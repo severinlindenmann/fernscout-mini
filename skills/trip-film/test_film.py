@@ -10,6 +10,7 @@ HERE = Path(__file__).resolve().parent
 EXAMPLE = HERE.parents[1] / "example" / "content"
 sys.path.insert(0, str(HERE))
 import film  # noqa: E402
+import geo  # noqa: E402
 import studio  # noqa: E402
 
 
@@ -137,6 +138,67 @@ class Story(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("Andermatt", r.stdout)
         self.assertTrue((self.out / "story.json").is_file())
+
+
+
+class Surface(unittest.TestCase):
+    """Where a vehicle must change (PER-278: a car on the Bodensee, a train across the sea to Hanoi)."""
+
+    @staticmethod
+    def samples(pattern, step=.5):
+        # one character per sample: '.' land, '~' water; step km apart
+        n = len(pattern) - 1
+        return [(i / n, i * step, c == "~") for i, c in enumerate(pattern)]
+
+    def test_ferry_on_a_road_trip_is_a_boat(self):
+        s = self.samples("....." + "~" * 20 + ".....")
+        sur = geo.surface_of(s, "car", lambda i0, i1, w: 5)
+        self.assertEqual(len(sur), 1)
+        self.assertEqual(sur[0][2], "boat")
+        self.assertAlmostEqual(sur[0][0], 5 / 29, places=2)
+
+    def test_bridge_and_coast_road_stay_a_car(self):
+        s = self.samples("....." + "~" * 20 + ".....")
+        self.assertEqual(geo.surface_of(s, "car", lambda i0, i1, w: .3), [])  # never far from the shore
+        self.assertEqual(geo.surface_of(self.samples("..........~~..........") , "car", lambda *a: 5), [])  # 1 km
+
+    def test_gps_needs_more_and_joins_crossings(self):
+        s = self.samples("." * 10 + "~" * 12 + ".." + "~" * 6 + "." * 10)
+        self.assertEqual(geo.surface_of(s, "car", lambda i0, i1, w: 1.2, gps=True), [])
+        sur = geo.surface_of(s, "car", lambda i0, i1, w: 2 if i1 - i0 > 8 else .5, gps=True)
+        self.assertEqual(len(sur), 1)  # the small island between does not make the boat a car for a moment
+        self.assertAlmostEqual(sur[0][1], 29 / 39, places=2)
+
+    def test_land_on_a_boat_trip_is_a_car(self):
+        sur = geo.surface_of(self.samples("." * 12 + "~" * 20), "boat", lambda *a: 3)
+        self.assertEqual([x[2] for x in sur], ["car"])
+
+    def test_fractions_join_parts(self):
+        coords, sur = film.fractions([([[0, 0], [0, 1]], "car"), ([[0, 1], [0, 3]], None), ([[0, 3], [0, 4]], "car")])
+        self.assertEqual(coords, [[0, 0], [0, 1], [0, 3], [0, 4]])
+        self.assertEqual([x[2] for x in sur], ["car", "car"])
+        self.assertAlmostEqual(sur[0][1], .25, places=2)
+        self.assertAlmostEqual(sur[1][0], .75, places=2)
+
+    def test_curve_matches_the_player(self):
+        c = film.curve([0, 0], [10, 0])
+        self.assertEqual((c[0], c[-1]), ([0, 0], [10, 0]))
+        self.assertAlmostEqual(c[24][1], .6, places=6)  # the bend goes to the left of the way, as in player.html
+
+    def test_ski_is_a_vehicle(self):
+        self.assertEqual(film.MODES["ski"], "ski")
+        story = {"stops": [{"name": "A", "lat": 46.8, "lng": 9.8, "date": "2026-01-30"},
+                           {"name": "B", "lat": 46.81, "lng": 9.82, "date": "2026-01-31"}], "legs": [{"mode": "ski"}]}
+        self.assertEqual(film.check_story(story, Path(".")), [])
+        self.assertIn("ski", (HERE / "player" / "icons.js").read_text())
+
+    def test_prepare_offline_keeps_the_story(self):
+        # no network, no map: the story comes back as it was (a warning, no crash)
+        story = {"stops": [{"name": "A", "lat": 46.8, "lng": 9.8, "date": "2026-01-30"},
+                           {"name": "B", "lat": 46.81, "lng": 9.82, "date": "2026-01-31"}], "legs": [{"mode": "foot"}]}
+        with tempfile.TemporaryDirectory() as d:
+            out = film.prepare_legs(story, Path(d), quiet=True)
+        self.assertEqual(out["legs"][0]["mode"], "foot")
 
 
 if __name__ == "__main__":
