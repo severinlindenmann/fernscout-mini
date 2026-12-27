@@ -202,7 +202,8 @@ const SAT = {
 };
 // a 256 px tile declared smaller makes MapLibre load the next zoom level: twice the detail at the same screen size
 SAT.sources.sat.tileSize = 256 / DETAIL;
-const DEM = { type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 14, attribution: 'Mapzen terrain (AWS open data)',
+// relief tiles at the film's pixels, not the page's: drawn bigger (film.py --ui) they were stretched and soft
+const DEM = { type: 'raster-dem', encoding: 'terrarium', tileSize: 256 / Math.max(1, devicePixelRatio), maxzoom: 14, attribution: 'Mapzen terrain (AWS open data)',
   tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'] };
 const OMT = { type: 'vector', url: 'https://tiles.openfreemap.org/planet' };
 if (POLISH && STYLE === 'satellite') {  // vector place names instead of the blurry raster label layer, plus relief
