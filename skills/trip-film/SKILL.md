@@ -46,7 +46,9 @@ water for boats, a pop for every card; the music steps back while something move
 4. **Render**: `film.py render <film-dir> <film>.mp4 --look cartoon|satellite [--portrait]`. About 0.7-1.2 s per
    frame at 1080p (a 60 s film at 30 fps: 20-35 min; run it in the background). Writes `<film>.cues.json` (what
    happens when). `--size 1280x720` for a quicker try; `--zoom` sets how close the camera goes at a stop (default
-   from the hop lengths: 11 for short hops, 8.6 for country hopping). Text, pills and cards are drawn bigger than
+   from the hop lengths: 11 for short hops, 8.6 for country hopping). Render satellite films one at a time: two or
+   more at once make the EOX tile server refuse requests, the render slows to about 3.5 s a frame and black tile
+   squares can appear. Text, pills and cards are drawn bigger than
    the page size (`--ui`, default 1.5 on 9:16 and 1.25 on 16:9; the film keeps its pixels), so they read on a phone:
    every text is at least 30 px in a 9:16 film. `--ui 1` gives the old small look.
 5. **Sound**: `film.py sound <film>.mp4` adds the music and sounds in place (the first time it fetches them,
