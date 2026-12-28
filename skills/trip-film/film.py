@@ -919,7 +919,12 @@ def cmd_sound(a) -> Path:
                 put(pop(), t0 + dur * (.35 + i * .03) + .05, .7)
 
     # music under everything: fades in and out, ducked during legs (smoothed so it breathes, not jumps)
-    music = norm(load(music_file, 0, cues["duration"] + .5), -21)[:N]
+    plan = music_plan(cues, json.loads(Path(a.story).read_text()), Path(getattr(a, "music_dir", None) or AUDIO)) if getattr(a, "story", None) else []
+    if any(f for _, _, f in plan):
+        music = region_music(plan, music_file, N, SR, load, norm, fade)
+        print("music by region: " + ", ".join(f"{Path(f).stem if f else 'main'} {t0:.0f}s" for t0, _, f in plan))
+    else:
+        music = norm(load(music_file, 0, cues["duration"] + .5), -21)[:N]
     music = fade(music, 1.5, 3.5)
     k = int(.4 * SR)
     duck = np.convolve(duck, np.ones(k) / k, mode="same").astype(np.float32)
@@ -958,6 +963,82 @@ def cmd_studio(a) -> None:
     studio.serve(film_dir, state, port=a.port, link_host=a.link_host)
 
 
+REGIONS = HERE / "music-regions.json"
+
+
+def music_region(stop: dict) -> str | None:
+    """The music region of a stop: its own "music", else by country (Hawaii is its own region)."""
+    if stop.get("music"):
+        return stop["music"]
+    cc = (stop.get("cc") or "").upper()
+    if cc == "US" and stop.get("lng", 0) < -150:
+        cc = "US-HI"
+    return next((r for r, v in json.loads(REGIONS.read_text())["regions"].items() if cc in v["cc"]), None)
+
+
+def music_plan(cues: dict, story: dict, music_dir: Path) -> list:
+    """[(t0, t1, music file or None)] over the film: a region holds from its first stop, and the change happens in the
+    middle of the leg that goes there (the crossfade runs under the vehicle, not under a photo card)."""
+    ev, stops = cues["events"], story["stops"]
+    st = [e for e in ev if e["kind"] == "stop"]
+    if len(st) != len(stops):
+        print(f"music by region skipped: {len(st)} stops in the cues, {len(stops)} in the story")
+        return []
+    legs = [e for e in ev if e["kind"] == "leg"]
+    def file(s):
+        r = music_region(s)
+        f = music_dir / f"music-{r}.mp3" if r else None
+        return str(f) if f and f.is_file() else None
+    plan, cur, t0 = [], file(stops[0]), 0.
+    for i in range(1, len(stops)):
+        f = file(stops[i])
+        if f != cur:
+            cut = legs[i - 1]["t0"] + legs[i - 1]["dur"] / 2
+            plan.append((t0, cut, cur))
+            cur, t0 = f, cut
+    plan.append((t0, cues["duration"] + .5, cur))
+    return plan
+
+
+def trim_quiet(x, SR, db=-40.):
+    """Cut the quiet lead-in and tail off a piece (generated music often has a second or two), so a loop has no gap."""
+    import numpy as np
+    w = int(.05 * SR)
+    lvl = np.sqrt(np.convolve((x ** 2).mean(1), np.ones(w) / w, mode="same"))
+    loud = np.flatnonzero(lvl > 10 ** (db / 20))
+    return x[loud[0]:loud[-1] + 1] if len(loud) else x
+
+
+def loop(clip, n, SR, xf=1.2):
+    """n samples of a piece played again and again, each repeat crossfading into the next over xf seconds."""
+    import numpy as np
+    k = min(int(xf * SR), len(clip) // 3)
+    out = np.zeros((n + len(clip), 2), np.float32)
+    ramp = np.linspace(0, 1, k, dtype=np.float32)[:, None]
+    body = clip.copy()
+    body[:k] *= ramp
+    body[-k:] *= ramp[::-1]
+    pos, step = 0, len(clip) - k
+    while pos < n:
+        out[pos:pos + len(clip)] += body if pos else np.concatenate([clip[:k], body[k:]])
+        pos += step
+    return out[:n]
+
+
+def region_music(plan, main, N, SR, load, norm, fade, xf=2.5):
+    """One music track from the plan: each piece loops for its stretch and crossfades into the next (xf seconds).
+    A region that comes back starts again from the top, so each country opens with its theme."""
+    import numpy as np
+    out = np.zeros((N, 2), np.float32)
+    for k, (t0, t1, f) in enumerate(plan):
+        clip = norm(trim_quiet(load(f or main), SR), -21)
+        a, b = max(0, int((t0 - xf / 2) * SR)), min(N, int((t1 + xf / 2) * SR))
+        x = loop(clip, b - a, SR)
+        x = fade(x, xf if k else .01, xf if k < len(plan) - 1 else .01)
+        out[a:b] += x
+    return out
+
+
 def credits(music_file: str | None = None) -> str:
     """The lines to put under a shared film (the music and clips are CC BY / CC BY-SA)."""
     files = json.loads(SOURCES.read_text())["files"]
@@ -975,6 +1056,7 @@ def cmd_make(a) -> None:
     cmd_render(a)
     a.cues = None
     a.out = None
+    a.story = str(film_dir / "story.json")  # music by country when music-<region>.mp3 pieces are there
     cmd_sound(a)
     print("\nCredits for the description when you share it:\n" + credits(a.music or ("music-Carefree.mp3" if a.look == "cartoon" else "music-Inspired.mp3")))
 
@@ -1035,6 +1117,8 @@ def main(argv=None):
     p.add_argument("--cues", help="default: FILM with .cues.json")
     p.add_argument("--out", help="default: replace FILM")
     p.add_argument("--music", help="music file name in the audio folder or a path (default: Carefree for cartoon, Inspired for satellite)")
+    p.add_argument("--story", help="story.json of the film: music by country (music-regions.json) with crossfades")
+    p.add_argument("--music-dir", help="where the music-<region>.mp3 pieces are (default: the audio folder)")
     p.set_defaults(fn=cmd_sound)
 
     p = sub.add_parser("web", help="a smaller copy for the web that looks the same (H.264, VMAF about 95)")

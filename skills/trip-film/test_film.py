@@ -192,6 +192,42 @@ class Surface(unittest.TestCase):
         self.assertEqual(film.check_story(story, Path(".")), [])
         self.assertIn("ski", (HERE / "player" / "icons.js").read_text())
 
+    def test_music_by_region(self):
+        # each country gets its region's piece; the change sits in the middle of the leg into the new region
+        self.assertEqual(film.music_region({"cc": "VN"}), "vietnam")
+        self.assertEqual(film.music_region({"cc": "US", "lng": -157.8}), "hawaii")
+        self.assertEqual(film.music_region({"cc": "US", "lng": -118.2}), "usa")
+        self.assertEqual(film.music_region({"cc": "VN", "music": "china"}), "china")
+        self.assertIsNone(film.music_region({"cc": "XX"}))
+        story = {"stops": [{"cc": "TH"}, {"cc": "TH"}, {"cc": "VN"}]}
+        cues = {"duration": 30, "events": [{"kind": "intro", "t0": 0, "dur": 4}, {"kind": "stop", "t0": 4, "dur": 2},
+                {"kind": "leg", "t0": 6, "dur": 4}, {"kind": "stop", "t0": 10, "dur": 2}, {"kind": "leg", "t0": 12, "dur": 6},
+                {"kind": "stop", "t0": 18, "dur": 4}, {"kind": "outro", "t0": 22, "dur": 8}]}
+        with tempfile.TemporaryDirectory() as d:
+            for r in ("thailand", "vietnam"):
+                (Path(d) / f"music-{r}.mp3").write_bytes(b"x")
+            plan = film.music_plan(cues, story, Path(d))
+            self.assertEqual([(a, b, Path(f).name) for a, b, f in plan],
+                             [(0., 15., "music-thailand.mp3"), (15., 30.5, "music-vietnam.mp3")])
+            (Path(d) / "music-vietnam.mp3").unlink()  # a missing piece: the main music
+            self.assertEqual(film.music_plan(cues, story, Path(d))[-1][2], None)
+        regions = json.loads(film.REGIONS.read_text())["regions"]
+        ccs = [c for v in regions.values() for c in v["cc"]]
+        self.assertEqual(len(ccs), len(set(ccs)), "a country is in two regions")
+
+    def test_music_loops_without_a_gap(self):
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("numpy is only there in the film's uv environment")
+        SR = 1000
+        clip = np.concatenate([np.zeros((1500, 2)), np.full((4000, 2), .5), np.zeros((2000, 2))]).astype(np.float32)
+        x = film.trim_quiet(clip, SR)
+        self.assertLess(abs(len(x) - 4000), 60)  # the quiet lead-in and tail are gone
+        y = film.loop(x, 20000, SR)
+        self.assertEqual(len(y), 20000)
+        self.assertGreater(np.abs(y[100:-100]).min(), .2)  # never silent where one repeat meets the next
+
     def test_bus_and_taxi_are_vehicles(self):
         # no hire car everywhere: a bus or a taxi shows as itself, drives on the road and has a label and an icon
         self.assertEqual((film.MODES["bus"], film.MODES["taxi"], film.MODES["grab"], film.MODES["van"]), ("bus", "taxi", "taxi", "car"))
