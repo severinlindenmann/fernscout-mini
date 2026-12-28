@@ -31,7 +31,7 @@ water for boats, a pop for every card; the music steps back while something move
    row at the same place (within 2 km with a GPS log, else 15 km, or the same place name) are one stop, and the
    entry with the most photos gives the card photo (720 px). A day with a drive out, a stop and a drive back
    becomes drive, photos, drive, photos. Legs: a flight when the hop is longer than `--plane-km`, else the vehicle
-   of the arriving entry's `transportMode` (bus and taxi count as car, ferry as boat, scooter as motorbike). The
+   of the arriving entry's `transportMode` (bus and coach show a bus, taxi and Grab a taxi, van and camper a car, ferry a boat, scooter a motorbike). The
    line of a leg is the phone's GPS log (`gps/*.jsonl`) from when it last left the one place to when it reached
    the other (an entry's time is when it was written, often later at the hotel, so the log decides when you were
    really there); without a log the day's `track.json`, else a curve. **Only public, published days and photos**:
@@ -123,9 +123,9 @@ Every trip, and the planned trip, can show one film: readers get a "Reisefilm an
   place passed through (airport: no card, short), `at: [lng, lat]` when the route ends somewhere else than the day's
   place, `dur` (seconds on this stop), `gallery: [{"src": "photos/s3-g0.jpg", "caption": ""}, ...]` (more photos
   or `.mp4` clips after the card).
-- `legs[i]` goes from stop i to stop i+1: `mode` is `plane`, `car`, `moto`, `train`, `boat`, `foot` or `ski`;
+- `legs[i]` goes from stop i to stop i+1: `mode` is `plane`, `car` (hire car), `bus`, `taxi`, `moto`, `train`, `boat`, `foot` or `ski`;
   `coords` is the line as [lng, lat] (GPS track), or null. With null, render finds the way itself: a great circle
-  for planes, the road for car, motorbike and train (with any ferry on it shown as a boat), the water for boats
+  for planes, the road for car, bus, taxi, motorbike and train (with any ferry on it shown as a boat), the water for boats
   (with the drive to the water when a stop is inland), a soft curve for walks and ski. A GPS track that crosses
   open water shows a boat there. Land and water come from Natural Earth 10m (`geo.py`, fetched once into `.geo/`
   or `TRIP_FILM_GEO`); optional `dur` in seconds.

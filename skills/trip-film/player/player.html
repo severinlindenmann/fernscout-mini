@@ -144,9 +144,9 @@ const R = Math.PI / 180;
 // the words of the film; story.lang picks them (de by default)
 const WORDS = {
   de: { months: ['Jan.', 'Feb.', 'März', 'April', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sept.', 'Okt.', 'Nov.', 'Dez.'], date: (d, m, y) => `${d}. ${m} ${y}`,
-        modes: { plane: 'Flug', car: 'Auto', moto: 'Motorrad', train: 'Zug', boat: 'Boot', foot: 'zu Fuss', ski: 'Ski' }, days: 'Tage', countries: 'Länder', num: 'de-CH' },
+        modes: { plane: 'Flug', car: 'Auto', bus: 'Bus', taxi: 'Taxi', moto: 'Motorrad', train: 'Zug', boat: 'Boot', foot: 'zu Fuss', ski: 'Ski' }, days: 'Tage', countries: 'Länder', num: 'de-CH' },
   en: { months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], date: (d, m, y) => `${d} ${m} ${y}`,
-        modes: { plane: 'Flight', car: 'Car', moto: 'Motorbike', train: 'Train', boat: 'Boat', foot: 'On foot', ski: 'Skiing' }, days: 'days', countries: 'countries', num: 'en-GB' },
+        modes: { plane: 'Flight', car: 'Car', bus: 'Bus', taxi: 'Taxi', moto: 'Motorbike', train: 'Train', boat: 'Boat', foot: 'On foot', ski: 'Skiing' }, days: 'days', countries: 'countries', num: 'en-GB' },
 };
 let W = WORDS.de;
 function km(a, b) {

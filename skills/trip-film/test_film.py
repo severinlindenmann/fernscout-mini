@@ -192,6 +192,18 @@ class Surface(unittest.TestCase):
         self.assertEqual(film.check_story(story, Path(".")), [])
         self.assertIn("ski", (HERE / "player" / "icons.js").read_text())
 
+    def test_bus_and_taxi_are_vehicles(self):
+        # no hire car everywhere: a bus or a taxi shows as itself, drives on the road and has a label and an icon
+        self.assertEqual((film.MODES["bus"], film.MODES["taxi"], film.MODES["grab"], film.MODES["van"]), ("bus", "taxi", "taxi", "car"))
+        for m in ("bus", "taxi"):
+            self.assertIn(m, film.ROAD)
+            story = {"stops": [{"name": "A", "lat": 21.03, "lng": 105.85, "date": "2027-04-07"},
+                               {"name": "B", "lat": 20.25, "lng": 105.97, "date": "2027-04-08"}], "legs": [{"mode": m}]}
+            self.assertEqual(film.check_story(story, Path(".")), [])
+            self.assertIn(f"VEHICLES.{m} =", (HERE / "player" / "icons.js").read_text())
+            self.assertIn(f'"{m}": {{', (HERE / "player" / "vehicles.js").read_text())
+            self.assertIn(f"{m}: 'Bus'" if m == "bus" else f"{m}: 'Taxi'", (HERE / "player" / "player.html").read_text())
+
     def test_prepare_offline_keeps_the_story(self):
         # no network, no map: the story comes back as it was (a warning, no crash)
         story = {"stops": [{"name": "A", "lat": 46.8, "lng": 9.8, "date": "2026-01-30"},
