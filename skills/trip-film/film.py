@@ -47,12 +47,14 @@ SOURCES = HERE / "audio-sources.json"
 AUDIO = Path(os.environ.get("TRIP_FILM_AUDIO") or HERE / ".audio")
 LOOKS = {"cartoon": "style=toon", "satellite": "style=satellite&polish=1"}
 MODES = {  # transportMode of a day (fernscout words) -> the film's vehicle
-    "plane": "plane", "flight": "plane", "fly": "plane", "car": "car", "bus": "car", "taxi": "car", "van": "car",
+    "plane": "plane", "flight": "plane", "fly": "plane", "car": "car", "bus": "bus", "coach": "bus", "shuttle": "bus", "taxi": "taxi", "grab": "taxi", "uber": "taxi",
+    "van": "car",
     "camper": "car", "motorbike": "moto", "motorcycle": "moto", "moto": "moto", "scooter": "moto", "train": "train",
     "tram": "train", "boat": "boat", "ferry": "boat", "ship": "boat", "sail": "boat", "walk": "foot", "foot": "foot",
     "on_foot": "foot", "hike": "foot", "bike": "foot", "bicycle": "foot", "ski": "ski", "skiing": "ski", "snowboard": "ski",
 }
-GROUND = ("car", "moto", "train", "boat", "foot", "ski")
+GROUND = ("car", "bus", "taxi", "moto", "train", "boat", "foot", "ski")
+ROAD = ("car", "bus", "taxi", "moto", "train")  # follow the real road (no rail router: the road is close enough)
 
 
 def km(a, b):
@@ -373,7 +375,7 @@ def add_roads(story: dict, out: Path) -> dict:
     cache = out / "routes"
     cache.mkdir(exist_ok=True)
     for i, leg in enumerate(story["legs"]):
-        if leg.get("coords") or leg["mode"] not in ("car", "moto", "train"):
+        if leg.get("coords") or leg["mode"] not in ROAD:
             continue
         a, b = story["stops"][i], story["stops"][i + 1]
         try:
@@ -484,7 +486,7 @@ def prepare_legs(story: dict, film_dir: Path, quiet=False) -> dict:
             leg["way"] = "track"
             if m and mode != "boat":
                 leg["surface"] = geo.surface(m, leg["coords"], mode, gps=True)
-        elif mode in ("car", "moto", "train"):
+        elif mode in ROAD:
             r = road(A, B)
             if r:
                 coords, fer = r
@@ -538,7 +540,8 @@ def leg_problems(story: dict, m) -> tuple[list[str], list[str]]:
     (often a day trip at the stop, so a person looks at it)."""
     import geo
     words = {"boat": r"boot|schiff|fähre|faehre|raddampfer|regatta|segel|kreuzfahrt|cruise|ferry|kajak|kanu|paddle|ship|boat|sail",
-             "train": r"\bzug\b|bahn\b|train|shinkansen", "ski": r"\bski|piste|snowboard|langlauf", "foot": r"wander|hike|trek|zu fuss|walk"}
+             "train": r"\bzug\b|bahn\b|train|shinkansen", "ski": r"\bski|piste|snowboard|langlauf", "foot": r"wander|hike|trek|zu fuss|walk",
+             "bus": r"\bbus\b|\bbusse?\b|shuttle", "taxi": r"\btaxi|\bgrab\b|\buber\b"}
     probs, hints = [], []
     for i, leg in enumerate(story["legs"]):
         a, b = story["stops"][i], story["stops"][i + 1]
@@ -904,7 +907,7 @@ def cmd_sound(a) -> Path:
             elif m == "moto":
                 put(vespa_rev, t0 - .1, .9)
                 put(fade(run(vespa_run, dur + .3), .3, .5), t0 + .3)
-            elif m in ("car", "foot"):
+            elif m in ("car", "bus", "taxi", "foot"):
                 put(fade(run(car_run, dur + .3), .25, .5), t0)
             elif m == "train":
                 put(fade(run(train_run, dur + .3), .35, .6), t0)
@@ -1067,7 +1070,7 @@ def main(argv=None):
         p.add_argument("trip", help="trip id (the folder name under trips/)")
         p.add_argument("--roads", action="store_true", help="car, motorbike and train legs follow the road (asks the public OSRM server)")
         p.add_argument("--everything", action="store_true", help="also guest-only and draft days and photos (the film is then not for the public)")
-        p.add_argument("--ground", default="car", help="vehicle for a leg whose day names none (car, moto, train, boat, foot)")
+        p.add_argument("--ground", default="car", help="vehicle for a leg whose day names none (car, bus, taxi, moto, train, boat, foot)")
         p.add_argument("--plane-km", type=float, default=400, help="a hop longer than this is a flight (default 400)")
         p.add_argument("--merge-km", type=float, help="entries in a row closer than this are one stop (default 2 with a GPS log, else 15)")
         p.add_argument("--lang", choices=["de", "en"], help="words in the film (default: the content's language, else de)")
