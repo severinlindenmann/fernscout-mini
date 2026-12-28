@@ -997,16 +997,40 @@ def music_plan(cues: dict, story: dict, music_dir: Path) -> list:
     return plan
 
 
+def trim_quiet(x, SR, db=-40.):
+    """Cut the quiet lead-in and tail off a piece (generated music often has a second or two), so a loop has no gap."""
+    import numpy as np
+    w = int(.05 * SR)
+    lvl = np.sqrt(np.convolve((x ** 2).mean(1), np.ones(w) / w, mode="same"))
+    loud = np.flatnonzero(lvl > 10 ** (db / 20))
+    return x[loud[0]:loud[-1] + 1] if len(loud) else x
+
+
+def loop(clip, n, SR, xf=1.2):
+    """n samples of a piece played again and again, each repeat crossfading into the next over xf seconds."""
+    import numpy as np
+    k = min(int(xf * SR), len(clip) // 3)
+    out = np.zeros((n + len(clip), 2), np.float32)
+    ramp = np.linspace(0, 1, k, dtype=np.float32)[:, None]
+    body = clip.copy()
+    body[:k] *= ramp
+    body[-k:] *= ramp[::-1]
+    pos, step = 0, len(clip) - k
+    while pos < n:
+        out[pos:pos + len(clip)] += body if pos else np.concatenate([clip[:k], body[k:]])
+        pos += step
+    return out[:n]
+
+
 def region_music(plan, main, N, SR, load, norm, fade, xf=2.5):
     """One music track from the plan: each piece loops for its stretch and crossfades into the next (xf seconds).
     A region that comes back starts again from the top, so each country opens with its theme."""
     import numpy as np
     out = np.zeros((N, 2), np.float32)
     for k, (t0, t1, f) in enumerate(plan):
-        clip = norm(load(f or main), -21)
+        clip = norm(trim_quiet(load(f or main), SR), -21)
         a, b = max(0, int((t0 - xf / 2) * SR)), min(N, int((t1 + xf / 2) * SR))
-        n = b - a
-        x = np.tile(clip, (n // len(clip) + 1, 1))[:n]
+        x = loop(clip, b - a, SR)
         x = fade(x, xf if k else .01, xf if k < len(plan) - 1 else .01)
         out[a:b] += x
     return out

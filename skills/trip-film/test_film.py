@@ -215,6 +215,19 @@ class Surface(unittest.TestCase):
         ccs = [c for v in regions.values() for c in v["cc"]]
         self.assertEqual(len(ccs), len(set(ccs)), "a country is in two regions")
 
+    def test_music_loops_without_a_gap(self):
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("numpy is only there in the film's uv environment")
+        SR = 1000
+        clip = np.concatenate([np.zeros((1500, 2)), np.full((4000, 2), .5), np.zeros((2000, 2))]).astype(np.float32)
+        x = film.trim_quiet(clip, SR)
+        self.assertLess(abs(len(x) - 4000), 60)  # the quiet lead-in and tail are gone
+        y = film.loop(x, 20000, SR)
+        self.assertEqual(len(y), 20000)
+        self.assertGreater(np.abs(y[100:-100]).min(), .2)  # never silent where one repeat meets the next
+
     def test_prepare_offline_keeps_the_story(self):
         # no network, no map: the story comes back as it was (a warning, no crash)
         story = {"stops": [{"name": "A", "lat": 46.8, "lng": 9.8, "date": "2026-01-30"},
