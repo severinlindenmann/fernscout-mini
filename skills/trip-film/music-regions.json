@@ -1,0 +1,25 @@
+{
+ "note": "Music per country for the trip films (PER-278). `film.py sound --story story.json` plays music-<region>.mp3 from the music folder (--music-dir, default the audio folder) while the film is in a country of that region, and crossfades on the leg into the next region. A missing piece falls back to the film's main music. A stop can name its own with \"music\": \"<region>\". Prompts are what the pieces were generated from (ElevenLabs music, instrumental, loopable).",
+ "regions": {
+  "alps": {"cc": ["CH", "AT", "LI"], "prompt": "light modern Swiss alpine folk, accordion, hackbrett dulcimer, gentle cowbells, soft acoustic guitar, warm and hopeful travel mood, 100 bpm, instrumental, seamless loop"},
+  "thailand": {"cc": ["TH", "LA", "KH"], "prompt": "modern Thai travel music, ranat ek bamboo xylophone, khim hammered dulcimer, phin lute, soft electronic beat, bright tropical island mood, instrumental, seamless loop"},
+  "vietnam": {"cc": ["VN"], "prompt": "calm modern Vietnamese music, dan bau monochord melody, dan tranh zither, bamboo flute, light percussion, misty river and rice terraces mood, instrumental, seamless loop"},
+  "china": {"cc": ["CN", "HK", "TW", "MO"], "prompt": "uplifting Chinese travel music, guzheng, erhu melody, dizi bamboo flute, pentatonic, soft drums, grand landscapes and old cities mood, instrumental, seamless loop"},
+  "korea": {"cc": ["KR"], "prompt": "modern Korean fusion, gayageum zither, daegeum flute, janggu drum rhythm, light synth pads, lively Seoul city mood, instrumental, seamless loop"},
+  "japan": {"cc": ["JP"], "prompt": "modern Japanese travel music, koto, shakuhachi flute, light taiko, soft piano, onsen and temples in spring mood, instrumental, seamless loop"},
+  "hawaii": {"cc": ["US-HI"], "prompt": "relaxed Hawaiian music, slack key guitar, ukulele, lap steel guitar, gentle waves feeling, sunny beach mood, instrumental, seamless loop"},
+  "usa": {"cc": ["US", "CA"], "prompt": "California road trip music, clean electric guitar, indie folk drums, sunny optimistic west coast mood, instrumental, seamless loop"},
+  "mexico": {"cc": ["MX", "GT", "BZ"], "prompt": "joyful Mexican music, mariachi trumpets, vihuela and guitarron, Yucatan trova guitar, marimba, colourful festive mood, instrumental, seamless loop"},
+  "central-america": {"cc": ["CR", "PA", "NI"], "prompt": "Costa Rican tropical music, marimba, Caribbean calypso guitar, light percussion, rainforest and pura vida mood, instrumental, seamless loop"},
+  "andes": {"cc": ["PE", "BO", "EC", "CL"], "prompt": "Andean music, quena and siku pan flutes, charango, bombo drum, wide mountain and Machu Picchu mood, uplifting, instrumental, seamless loop"},
+  "hungary": {"cc": ["HU"], "prompt": "light Hungarian folk music, cimbalom, violin csardas melody that starts slow, double bass, warm homecoming mood, instrumental, seamless loop"},
+  "nordic": {"cc": ["SE", "FI", "NO", "DK", "IS", "AX"], "prompt": "Swedish and Nordic folk, nyckelharpa, fiddle, acoustic guitar, airy pads, lakes and summer light mood, instrumental, seamless loop"},
+  "iberia": {"cc": ["ES", "PT", "AD"], "prompt": "Spanish and Portuguese travel music, flamenco guitar, light cajon, Portuguese guitar touch, sunny coast mood, instrumental, seamless loop"},
+  "italy": {"cc": ["IT", "SM", "VA", "MT"], "prompt": "Italian travel music, mandolin, accordion, pizzicato strings, light and sunny piazza mood, instrumental, seamless loop"},
+  "germany": {"cc": ["DE"], "prompt": "light German and Bavarian music, accordion, clarinet, tuba bass, cheerful lakeside and beer garden mood, not too heavy, instrumental, seamless loop"},
+  "france-benelux": {"cc": ["FR", "BE", "NL", "LU", "MC"], "prompt": "French musette, accordion waltz, acoustic guitar, upright bass, charming old town mood, instrumental, seamless loop"},
+  "greece": {"cc": ["GR", "CY"], "prompt": "Greek island music, bouzouki, baglama, light percussion, turquoise sea and sunshine mood, instrumental, seamless loop"},
+  "britain": {"cc": ["GB", "IE"], "prompt": "British and Celtic travel music, tin whistle, fiddle, acoustic guitar, bodhran, lively city and countryside mood, instrumental, seamless loop"},
+  "levant": {"cc": ["IL", "JO", "PS"], "prompt": "Middle Eastern travel music, oud, qanun, darbuka, warm desert and old city mood, instrumental, seamless loop"}
+ }
+}
