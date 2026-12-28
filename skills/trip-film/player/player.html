@@ -144,9 +144,9 @@ const R = Math.PI / 180;
 // the words of the film; story.lang picks them (de by default)
 const WORDS = {
   de: { months: ['Jan.', 'Feb.', 'März', 'April', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sept.', 'Okt.', 'Nov.', 'Dez.'], date: (d, m, y) => `${d}. ${m} ${y}`,
-        modes: { plane: 'Flug', car: 'Auto', moto: 'Motorrad', train: 'Zug', boat: 'Boot', foot: 'zu Fuss' }, days: 'Tage', countries: 'Länder', num: 'de-CH' },
+        modes: { plane: 'Flug', car: 'Auto', moto: 'Motorrad', train: 'Zug', boat: 'Boot', foot: 'zu Fuss', ski: 'Ski' }, days: 'Tage', countries: 'Länder', num: 'de-CH' },
   en: { months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], date: (d, m, y) => `${d} ${m} ${y}`,
-        modes: { plane: 'Flight', car: 'Car', moto: 'Motorbike', train: 'Train', boat: 'Boat', foot: 'On foot' }, days: 'days', countries: 'countries', num: 'en-GB' },
+        modes: { plane: 'Flight', car: 'Car', moto: 'Motorbike', train: 'Train', boat: 'Boat', foot: 'On foot', ski: 'Skiing' }, days: 'days', countries: 'countries', num: 'en-GB' },
 };
 let W = WORDS.de;
 function km(a, b) {
@@ -172,6 +172,15 @@ function curve(a, b, n = 48, bend = .12) {  // a gentle bend for ground legs wit
     const t = i / n;
     return [lerp(lerp(a[0], m[0], t), lerp(m[0], b[0], t), t), lerp(lerp(a[1], m[1], t), lerp(m[1], b[1], t), t)];
   });
+}
+function modeAt(leg, f) {  // the vehicle at fraction f of a leg: a ferry on a road trip is a boat (surface from film.py)
+  for (const [a, b, v] of leg.surface || []) if (f >= a && f <= b) return v;
+  return leg.mode;
+}
+function swapK(leg, f) {  // the vehicle dips small where it changes (car to boat at the harbour), so the swap reads
+  let d = 1;
+  for (const [a, b] of leg.surface || []) d = Math.min(d, Math.abs(f - a), Math.abs(f - b));
+  return (leg.surface || []).length ? .45 + .55 * clamp(d / .015, 0, 1) : 1;
 }
 function prep(coords) {
   const cum = [0];
@@ -513,14 +522,15 @@ window.seek = async (t) => {
     if (gal.length) await gallery(gal, ts - s.card + .15, s.dur - ts, p);
   } else document.getElementById('dim').style.opacity = 0;
   if (head) {
-    const a = map.project(prev), b = map.project(head), mode = legs[s.i].mode, V = VEHICLES[mode] || VEHICLES.car;
+    const a = map.project(prev), b = map.project(head), mode = modeAt(legs[s.i], c.e), V = VEHICLES[mode] || VEHICLES.car;
     const angle = Math.atan2(b.x - a.x, a.y - b.y);
     const ts = t - s.t0, tr = s.t0 + s.dur - t;  // seconds since the leg began and until it ends
     // polish: the vehicle pops in at the start (getting in) and shrinks into the pin on arrival
     const backOut = k => k >= 1 ? 1 : 1 + 2.7 * Math.pow(k - 1, 3) + 1.7 * Math.pow(k - 1, 2);
-    const inK = POLISH ? backOut(clamp(ts / .45, 0, 1)) : 1, outK = POLISH ? clamp(tr / .35, 0, 1) : 1, k = Math.min(inK, outK);
+    const inK = POLISH ? backOut(clamp(ts / .45, 0, 1)) : 1, outK = POLISH ? clamp(tr / .35, 0, 1) : 1;
+    const k = Math.min(inK, outK) * swapK(legs[s.i], c.e);
     if (POLISH && mode !== 'plane') puffs(b, a, ts, mode);
-    if (POLISH && mode === 'boat') ripples(map.project(legs[s.i].coords[0]), ts);
+    if (POLISH && legs[s.i].mode === 'boat' && mode === 'boat') ripples(map.project(legs[s.i].coords[0]), ts);  // casting off: only a boat leg
     // polish: the animated vehicles of vehicles.js (wheels, lights, wake); the film clock drives the animation
     const A = POLISH && window.ICON_STYLES && ICON_STYLES['a-clean'].VEHICLES[mode];
     const v = el('vehicle big', A ? A.anim : V.svg, { left: b.x + 'px', top: b.y + 'px' });
@@ -537,7 +547,7 @@ window.seek = async (t) => {
       v.firstChild.style.transform = `translateY(${hop}px) rotate(${angle + wob * R}rad) scale(${(POLISH ? .95 : .8) * k})`;
     } else {
       // the motorbike pulls a short wheelie as it sets off, and leans back down on arrival
-      const lift = POLISH ? -22 * Math.sin(Math.PI * clamp(ts / .8, 0, 1)) * (1 - clamp(ts / .8, 0, 1) * .3) : 0;
+      const lift = POLISH && mode === 'moto' ? -22 * Math.sin(Math.PI * clamp(ts / .8, 0, 1)) * (1 - clamp(ts / .8, 0, 1) * .3) : 0;
       const dir = b.x < a.x ? -1 : 1;
       v.firstChild.style.transformOrigin = '30% 85%';
       v.firstChild.style.transform = `translateY(${hop - 8}px) scaleX(${dir}) rotate(${lift}deg) scale(${k})`;
@@ -570,7 +580,8 @@ function legChip(i, ts, tr) {  // a pill at the top: where from, where to, how, 
   const leg = legs[i], from = stops[i].name, to = stops[i + 1].name;
   const o = Math.min(clamp(ts / .4, 0, 1), clamp(tr / .4, 0, 1));
   const icon = VEHICLES[leg.mode] || VEHICLES.car;
-  el('chip', `<span class="ic">${icon.svg}</span><b>${from}</b><span class="arr">→</span><b>${to}</b><span class="km">${W.modes[leg.mode] || ''} · ${fmtKm(leg.total)} km</span>`,
+  const how = [...new Set([leg.mode, ...(leg.surface || []).map(x => x[2])])].map(m => W.modes[m]).filter(Boolean).join(' + ');
+  el('chip', `<span class="ic">${icon.svg}</span><b>${from}</b><span class="arr">→</span><b>${to}</b><span class="km">${how} · ${fmtKm(leg.total)} km</span>`,
     { opacity: o, transform: `translate(-50%, ${(1 - o) * -14}px)` });
 }
 function puffs(b, a, ts, mode) {  // exhaust or spray behind the vehicle, stronger while it sets off

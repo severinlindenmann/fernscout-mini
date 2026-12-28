@@ -41,6 +41,10 @@ water for boats, a pop for every card; the music steps back while something move
    a building or district as the place name (rename it to the town), a missed airport (insert a quick stop, e.g.
    from Tân Lạc you fly out of Hanoi), the wrong vehicle, a first day photographed at home. Never invent places
    or photos.
+   **Check the vehicles**: `film.py check <film-dir> ... [--hints]` lists a car, train or walk over open water,
+   a boat over land and a flight for a short hop, as the film will draw them (`--hints`: a day whose title names
+   another vehicle, e.g. "Skitag" on a car leg; often a day trip at the stop, so decide by hand). A ski day is
+   `mode: "ski"` (a skier); a regatta or a lake crossing is `boat`, even when the phone's track says car.
 3. **Look before the long render**: `film.py stills <film-dir> <out-dir> --look cartoon --at 3,10,20` writes a
    few frames (each takes some seconds); look at them with the Read tool.
 4. **Render**: `film.py render <film-dir> <film>.mp4 --look cartoon|satellite [--portrait]`. About 0.7-1.2 s per
@@ -119,8 +123,12 @@ Every trip, and the planned trip, can show one film: readers get a "Reisefilm an
   place passed through (airport: no card, short), `at: [lng, lat]` when the route ends somewhere else than the day's
   place, `dur` (seconds on this stop), `gallery: [{"src": "photos/s3-g0.jpg", "caption": ""}, ...]` (more photos
   or `.mp4` clips after the card).
-- `legs[i]` goes from stop i to stop i+1: `mode` is `plane`, `car`, `moto`, `train`, `boat` or `foot`; `coords`
-  is the line as [lng, lat] (null: a great circle for planes, a soft curve otherwise); optional `dur` in seconds.
+- `legs[i]` goes from stop i to stop i+1: `mode` is `plane`, `car`, `moto`, `train`, `boat`, `foot` or `ski`;
+  `coords` is the line as [lng, lat] (GPS track), or null. With null, render finds the way itself: a great circle
+  for planes, the road for car, motorbike and train (with any ferry on it shown as a boat), the water for boats
+  (with the drive to the water when a stop is inland), a soft curve for walks and ski. A GPS track that crosses
+  open water shows a boat there. Land and water come from Natural Earth 10m (`geo.py`, fetched once into `.geo/`
+  or `TRIP_FILM_GEO`); optional `dur` in seconds.
 - Optional: `lang` (`de` default, `en`), `outro: "ground"` (end on the ground part of a fly-in trip),
   `outroText` (the line at the end; `{km}` is replaced by the distance).
 
@@ -139,7 +147,8 @@ motorbike → Ajaccio → flight home) with drawn postcards instead of photos. T
 
 | File | What |
 |---|---|
-| `film.py` | the command: story, stills, render, sound, make, studio, audio |
+| `film.py` | the command: story, check, stills, render, sound, make, studio, audio |
+| `geo.py` | land and water: the boat's way over water, where a vehicle changes, what `check` finds |
 | `studio.py`, `studio/` | the film studio: server, proposal, Generate with progress; the page and the two look pictures |
 | `player/player.html` | the film itself: MapLibre globe, camera, route, cards, HUD; `seek(t)` draws one frame |
 | `player/toon.js` | the cartoon map style and the clouds |

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["playwright", "imageio-ffmpeg", "numpy", "scipy",
+# dependencies = ["playwright", "imageio-ffmpeg", "numpy", "scipy", "shapely>=2", "pyshp",
 #   "pyobjc-framework-Vision; sys_platform == 'darwin'", "opencv-python-headless==4.10.0.84; sys_platform != 'darwin'"]
 # ///
 """trip-film: an animated map film of a trip (globe, route drawing, vehicles, photo cards, music and sounds).
@@ -50,8 +50,9 @@ MODES = {  # transportMode of a day (fernscout words) -> the film's vehicle
     "plane": "plane", "flight": "plane", "fly": "plane", "car": "car", "bus": "car", "taxi": "car", "van": "car",
     "camper": "car", "motorbike": "moto", "motorcycle": "moto", "moto": "moto", "scooter": "moto", "train": "train",
     "tram": "train", "boat": "boat", "ferry": "boat", "ship": "boat", "sail": "boat", "walk": "foot", "foot": "foot",
-    "on_foot": "foot", "hike": "foot", "bike": "foot", "bicycle": "foot",
+    "on_foot": "foot", "hike": "foot", "bike": "foot", "bicycle": "foot", "ski": "ski", "skiing": "ski", "snowboard": "ski",
 }
+GROUND = ("car", "moto", "train", "boat", "foot", "ski")
 
 
 def km(a, b):
@@ -382,6 +383,216 @@ def add_roads(story: dict, out: Path) -> dict:
     return story
 
 
+def curve(a, b, n=48, bend=.12):
+    """The player's soft bend for a ground leg without a real way (same as curve() in player.html)."""
+    m = [(a[0] + b[0]) / 2 - (b[1] - a[1]) * bend, (a[1] + b[1]) / 2 + (b[0] - a[0]) * bend]
+    L = lambda x, y, t: x + (y - x) * t
+    return [[L(L(a[0], m[0], t), L(m[0], b[0], t), t), L(L(a[1], m[1], t), L(m[1], b[1], t), t)] for t in (i / n for i in range(n + 1))]
+
+
+def leg_ends(story: dict, i: int):
+    a, b = story["stops"][i], story["stops"][i + 1]
+    return a.get("at") or [a["lng"], a["lat"]], [b["lng"], b["lat"]]
+
+
+def osrm_ferries(a, b, cache: Path):
+    """Like osrm(), with the ferries on the way: (coords, [[from, to], ...] as fractions of the length) or None.
+    The router knows a ferry from a bridge; the coarse coastline of a world map does not."""
+    key = f"{a[0]:.4f},{a[1]:.4f};{b[0]:.4f},{b[1]:.4f}"
+    f = cache / (key.replace(";", "_") + "_steps.json")
+    if not f.exists():
+        cache.mkdir(parents=True, exist_ok=True)
+        url = f"https://router.project-osrm.org/route/v1/driving/{key}?overview=false&steps=true&geometries=geojson"
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "fernscout-mini trip-film"}), timeout=30) as r:
+            f.write_bytes(r.read())
+    data = json.loads(f.read_text())
+    if not data.get("routes"):
+        return None
+    coords, parts = [], []
+    for leg in data["routes"][0]["legs"]:
+        for st in leg["steps"]:
+            g = st["geometry"]["coordinates"]
+            if coords and g and coords[-1] == g[0]:
+                g = g[1:]
+            parts.append((len(coords), len(coords) + len(g), st.get("mode") == "ferry"))
+            coords += g
+    if len(coords) < 2:
+        return None
+    cum = [0.0]
+    for p, q in zip(coords, coords[1:]):
+        cum.append(cum[-1] + km(p, q))
+    tot = cum[-1] or 1e-9
+    ferries = []
+    for i, j, ferry in parts:
+        if ferry and j > i:
+            f0, f1 = cum[max(i - 1, 0)] / tot, cum[j - 1] / tot
+            if ferries and f0 - ferries[-1][1] < .01:
+                ferries[-1][1] = f1
+            else:
+                ferries.append([f0, f1])
+    return coords, [[round(x, 4), round(y, 4)] for x, y in ferries]
+
+
+def fractions(parts):
+    """[(coords, vehicle or None), ...] joined into one line, and the stretches with a vehicle as fractions."""
+    coords, marks = [], []
+    for c, v in parts:
+        c = c[1:] if coords and c and c[0] == coords[-1] else c
+        marks.append((len(coords), len(coords) + len(c), v))
+        coords += c
+    cum = [0.0]
+    for p, q in zip(coords, coords[1:]):
+        cum.append(cum[-1] + km(p, q))
+    tot = cum[-1] or 1e-9
+    out = [[round(cum[max(i - 1, 0)] / tot, 4), round(cum[j - 1] / tot, 4), v] for i, j, v in marks if v and j > i]
+    return coords, [x for x in out if x[1] - x[0] >= .02]
+
+
+def prepare_legs(story: dict, film_dir: Path, quiet=False) -> dict:
+    """What the player draws, made right before a render (story.json itself stays as it is). Each ground leg gets a
+    real way and its `surface`, the stretches where the vehicle changes ([from, to, vehicle] as fractions):
+      - car, motorbike and train without a track follow the road (a train used to get a free curve that cut 386 km
+        across the sea, PER-278); a ferry on that road is a boat;
+      - a boat without a track sails over water (geo.water_route) and drives the bit to the water when a stop lies
+        inland; two places on different water get the road (car) with its ferries;
+      - a GPS track that crosses open water is a boat there (a long, offshore stretch, so no bridge or coastline);
+      - a walk or ski leg keeps the soft curve.
+    Offline or without the land/water map it works as before and says so."""
+    story = json.loads(json.dumps(story))
+    say = (lambda *_: None) if quiet else print
+    cache = film_dir / "routes"
+    try:
+        import geo
+        m = geo.Map()
+    except Exception as e:  # no shapely/pyshp or offline
+        say(f"no land/water map ({e}): boats sail the soft curve, ferries on GPS tracks are not found")
+        m = None
+
+    def road(a, b):
+        try:
+            return osrm_ferries(a, b, cache)
+        except Exception as e:
+            say(f"no road from {a} to {b}: {e}")
+            return None
+    for i, leg in enumerate(story["legs"]):
+        mode = leg["mode"]
+        if mode == "plane":
+            continue
+        A, B = leg_ends(story, i)
+        here = f"leg {i + 1} {story['stops'][i]['name']} -> {story['stops'][i + 1]['name']} ({mode})"
+        if leg.get("coords"):  # a GPS track (or a hand-drawn way)
+            leg["way"] = "track"
+            if m and mode != "boat":
+                leg["surface"] = geo.surface(m, leg["coords"], mode, gps=True)
+        elif mode in ("car", "moto", "train"):
+            r = road(A, B)
+            if r:
+                coords, fer = r
+                leg["way"] = "road"
+                parts = [(coords, None)]
+                # the road ends at the shore but the stop is out on the water (a night on a boat in a bay): sail there
+                for end, near, first in ((B, coords[-1], False), (A, coords[0], True)):
+                    if m and km(end, near) > 1.5 and m.wet([end])[0][0]:
+                        w = m.water_route(near, end) if not first else m.water_route(end, near)
+                        if w:
+                            parts.insert(0 if first else len(parts), ([end] + w[0] if first else w[0] + [end], "boat"))
+                if len(parts) == 1:
+                    leg["coords"], leg["surface"] = coords, [[f0, f1, "boat"] for f0, f1 in fer]
+                else:  # the ferries move with the added water part
+                    n0 = sum(km(p, q) for p, q in zip(parts[0][0], parts[0][0][1:])) if parts[0][1] else 0
+                    leg["coords"], sur = fractions(parts)
+                    tot = sum(km(p, q) for p, q in zip(leg["coords"], leg["coords"][1:])) or 1e-9
+                    rk = sum(km(p, q) for p, q in zip(coords, coords[1:]))
+                    sur += [[round((n0 + f0 * rk) / tot, 4), round((n0 + f1 * rk) / tot, 4), "boat"] for f0, f1 in fer]
+                    leg["surface"] = sorted(sur)
+        elif mode == "boat" and m:
+            w = m.water_route(A, B)
+            way = w and sum(km(p, q) for p, q in zip(w[0], w[0][1:]))
+            # mostly by road with a bit of water on the way (two lakes, or a place far inland): the road is the way
+            land_km = (w[1] if w and w[1] > 5 else 0) + (w[2] if w and w[2] > 5 else 0)
+            if w and way <= 4 * km(A, B) + 8 and land_km < way:
+                pts, s_km, g_km = w
+                # a stop up to 2.6 km from the water of the coarse world map is a harbour in a fjord the map lacks:
+                # the boat goes straight there; farther inland it drives to the water first
+                head = (road(A, pts[0]) or ([A, pts[0]], []))[0] if s_km > 2.6 else [A]
+                tail = (road(pts[-1], B) or ([pts[-1], B], []))[0] if g_km > 2.6 else [B]
+                leg["way"] = "water"
+                leg["coords"], leg["surface"] = fractions([(head, "car" if s_km > 2.6 else None), (pts, None),
+                                                           (tail, "car" if g_km > 2.6 else None)])
+            else:
+                r = road(A, B)
+                if r:  # not on the same water (two lakes): by road, with any ferry on it
+                    leg["coords"], fer = r
+                    leg["way"] = "road"
+                    cuts = [0.0] + [x for f in fer for x in f] + [1.0]
+                    leg["surface"] = [[cuts[k], cuts[k + 1], "car"] for k in range(0, len(cuts), 2) if cuts[k + 1] - cuts[k] >= .02]
+                    say(f"{here}: no way over water, it drives (and takes any ferry)")
+        for f0, f1, v in leg.get("surface") or []:
+            say(f"{here}: {v} from {f0:.0%} to {f1:.0%} of the way")
+    return story
+
+
+def leg_problems(story: dict, m) -> tuple[list[str], list[str]]:
+    """After prepare_legs: (problems, hints). A problem is a land vehicle on open water or a boat far over land
+    with no change of vehicle there, or a plane for a short hop. A hint is a day whose title names another vehicle
+    (often a day trip at the stop, so a person looks at it)."""
+    import geo
+    words = {"boat": r"boot|schiff|fähre|faehre|raddampfer|regatta|segel|kreuzfahrt|cruise|ferry|kajak|kanu|paddle|ship|boat|sail",
+             "train": r"\bzug\b|bahn\b|train|shinkansen", "ski": r"\bski|piste|snowboard|langlauf", "foot": r"wander|hike|trek|zu fuss|walk"}
+    probs, hints = [], []
+    for i, leg in enumerate(story["legs"]):
+        a, b = story["stops"][i], story["stops"][i + 1]
+        name = f"leg {i + 1} {a['name']} -> {b['name']} ({leg['mode']})"
+        A, B = leg_ends(story, i)
+        if leg["mode"] == "plane":
+            if km(A, B) < 80:
+                probs.append(f"{name}: a flight of {km(A, B):.0f} km")
+        else:
+            if leg.get("way") == "road":
+                continue  # the router knows bridges and ferries better than the coarse coastline
+            samples, dry, total = m.stretches(leg.get("coords") or curve(A, B))
+            ch = leg.get("surface") or []
+            at = lambda f: next((v for f0, f1, v in ch if f0 - .01 <= f <= f1 + .01), leg["mode"])
+            for i0, i1, w in geo.runs([x[2] for x in samples]):
+                along = samples[i1][1] - samples[i0][1]
+                mid = (samples[i0][0] + samples[i1][0]) / 2
+                if along < 4 or w == (at(mid) == "boat"):
+                    continue
+                idx = range(i0, i1 + 1, max(1, (i1 - i0) // 24))
+                if max(m.shore_km(dry, samples[k][3], w) for k in idx) < 1.5:
+                    continue  # a bridge, a coast road or the coarse coastline
+                probs.append(f"{name}: {along:.0f} km over {'water' if w else 'land'} at {mid:.0%} of the way")
+        text = f"{b.get('title', '')}".lower()
+        for v, rx in words.items():
+            if re.search(rx, text) and v != leg["mode"] and not any(x[2] == v for x in leg.get("surface") or []):
+                hints.append(f"{name}: the day \"{b.get('title')}\" sounds like {v}")
+    return probs, hints
+
+
+def cmd_check(a) -> None:
+    import geo
+    m = geo.Map()
+    bad = 0
+    for d in a.film_dirs:
+        d = Path(d)
+        if not (d / "story.json").is_file():
+            continue
+        story = prepare_legs(json.loads((d / "story.json").read_text()), d, quiet=True)
+        probs, hints = leg_problems(story, m)
+        bad += len(probs)
+        for p in probs:
+            print(f"{d.name}: PROBLEM {p}")
+        for p in hints if a.hints else []:
+            print(f"{d.name}: hint {p}")
+        if a.surface:
+            for i, leg in enumerate(story["legs"]):
+                for f0, f1, v in leg.get("surface") or []:
+                    print(f"{d.name}: leg {i + 1} ({leg['mode']}) is a {v} from {f0:.0%} to {f1:.0%}")
+    print(f"{bad} problems" if bad else "every vehicle is on its ground")
+    if bad and a.strict:
+        raise SystemExit(1)
+
+
 def check_story(story: dict, film_dir: Path) -> list[str]:
     """Problems that would break the player, in plain words (empty when fine)."""
     bad = []
@@ -398,8 +609,8 @@ def check_story(story: dict, film_dir: Path) -> list[str]:
         if s.get("photo") and not (film_dir / s["photo"]).is_file():
             bad.append(f"stop {i + 1} ({s.get('name')}): photo {s['photo']} is missing")
     for i, leg in enumerate(legs):
-        if leg.get("mode") not in ("plane", "car", "moto", "train", "boat", "foot"):
-            bad.append(f"leg {i + 1}: mode {leg.get('mode')!r} is not plane, car, moto, train, boat or foot")
+        if leg.get("mode") not in ("plane",) + GROUND:
+            bad.append(f"leg {i + 1}: mode {leg.get('mode')!r} is not plane, {', '.join(GROUND)}")
     return bad
 
 
@@ -464,6 +675,8 @@ class Player:
         bad = check_story(story, film_dir)
         if bad:
             raise SystemExit("story.json: " + "; ".join(bad))
+        story = prepare_legs(story, film_dir)
+        self.story_bytes = json.dumps(story, ensure_ascii=False).encode()
         w, h = map(int, size.split("x"))
         # ui: how much bigger text, pills and cards are drawn; the page is laid out at size/ui and taken at ui x the
         # pixels, so the film keeps its size and the map stays sharp. Phones show films small: 1.5 on 9:16, 1.25 on 16:9.
@@ -486,6 +699,8 @@ class Player:
 
     def serve(self, route):
         path = url_path(route.request.url.split("film.local/", 1)[1])
+        if path == "story.json":
+            return route.fulfill(body=self.story_bytes, content_type="application/json")
         f = (PLAYER / path) if (PLAYER / path).is_file() and path != "story.json" else self.film_dir / path
         if ".." in path or not f.is_file():
             return route.fulfill(status=404)
@@ -797,6 +1012,13 @@ def main(argv=None):
     p.add_argument("--fps", type=int, default=30)
     p.add_argument("--crf", type=int, default=20, help="x264 quality (lower = bigger and sharper)")
     p.set_defaults(fn=cmd_render)
+
+    p = sub.add_parser("check", help="look for a car on the water, a boat on land or a day that names another vehicle")
+    p.add_argument("film_dirs", nargs="+")
+    p.add_argument("--surface", action="store_true", help="also list where a vehicle changes (ferry, the drive to a harbour)")
+    p.add_argument("--hints", action="store_true", help="also list days whose title names another vehicle")
+    p.add_argument("--strict", action="store_true", help="exit 1 when a problem is found")
+    p.set_defaults(fn=cmd_check)
 
     p = sub.add_parser("stills", help="a few frames as JPEG to check a story before the long render")
     p.add_argument("film_dir")
